@@ -1,41 +1,42 @@
 # AGENTS.md - DMAA Protocol v0.1 - Instructions for AI Agents in `cppIsekai`
 
-> Powered by [OKF Agent Memory](https://github.com/okf-memory/okf-agent-memory) -- Open Knowledge Format (OKF) v0.2 persistent project memory for AI agents.
+> Powered by [anam](https://github.com/kenzanin/kit) -- the project knowledge & memory daemon. The SQLite store is canonical (OKF v0.2 concept schema); `knowledge/` and `openspec/` are generated projections.
 
-Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules in Agent Action Grammar (AAG) alongside the persistent memory protocol:
+Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules in Agent Action Grammar (AAG); all knowledge and spec state lives in anam:
 
 ## 0. Project & Domain Codex (Customize for your domain: Research, Enterprise, Engineering, Creative)
 - TONE: style == direct_concise, zero_pleasantries
 - LANGUAGE: lang == en_US UNLESS channel == user_chat
 - FORMAT: diagrams => ASSERT(syntax == mermaid, ELSE=STOP("All diagrams MUST use Mermaid syntax; ASCII/text art prohibited."))
 - GOAL: maintain(high_factual_integrity, domain_conventions)
-
-<!-- BEGIN OKF AGENT MEMORY -->
-## 1. Behavioral Invariants & Constraints (RFC 2119)
-- MUST execute `okf_search(query=keywords, limit=3)` before proposing architecture, new dependencies, or substantial changes.
-- NEVER scan `knowledge/` via `list_dir`, `grep_search`, `find`, or raw file readers.
-- NEVER forge human verification (`verified:` is human-only; declare `generated: { by: "<actor>", at: "<iso-time>" }`).
-- PREFER native `okf_*` MCP tools OVER CLI fallback commands.
 - CODEGRAPH: MUST keep the index fresh -- run `codebase-memory-mcp/index_repository` after structural code changes; MUST explore unfamiliar code via `codebase-memory-mcp/search_code` BEFORE editing it.
-- OKF PERSISTENCE: MUST persist durable decisions/facts via `okf_create`/`okf_update` in the same session they are made -- session-only knowledge is lost knowledge.
+- MEMORY: significant findings/gotchas/decisions => MUST persist via `anam okf write` per section 3 Completion Pipeline
+
+<!-- BEGIN KNOWLEDGE STORE (anam) -->
+## 1. Behavioral Invariants & Constraints (RFC 2119)
+- MUST run `anam okf search "keywords"` (or MCP `okf_search` via `anam mcp`) before proposing architecture, new dependencies, or substantial changes.
+- The SQLite store is the single source of truth; `knowledge/` and `openspec/` are regenerated projections. NEVER hand-edit files under either tree.
+- NEVER scan `knowledge/` via `list_dir`, `grep_search`, `find`, or raw file readers; read via `anam okf get -id ID` and `anam okf search`.
+- NEVER forge human verification: `verified:` entries are recorded only by a human via `anam okf verify -id ID -by <actor>`; agents declare `generated:` (automatic) and relay an attribution only when the human states it.
 
 ## 2. Guard Clauses & Scope Governance
 - ON edit(@path/):
-    IF first_visit(@path/) => okf_search(for_path=@path/)
+    IF first_visit(@path/) => anam okf search(for_path=@path/)
     IF governance == "hold" => STOP("Subsystem frozen by governance. Request explicit human confirmation.")
     IF governance == "constraint" => MUST adhere to all listed invariants
     IF governance == "context" => proceed with awareness
 - ON user_query(architecture | requirements | conventions | domain_facts):
-    okf_search(query=keywords, limit=3) => evaluate summary description
-    IF relevant => okf_show(concept_id) ONLY on demand
-    IF updating_existing_concept => PREFER okf_update OVER okf_create
+    anam okf search(query=keywords) => evaluate summary description
+    IF relevant => anam okf get -id <concept_id> ONLY on demand
+    IF updating_existing_concept => anam okf write -id <same-id> (same id = new revision, never a new id)
 
 ## 3. Completion Pipeline (Sequential Assertion Gates)
-1. IF decisions_made => MUST okf_create(category/*, type="decision", title=..., desc=...)
-2. IF requirements_discovered => MUST okf_update(concept_id)
-3. IF concepts_mutated => MUST sync(knowledge/log.md, knowledge/index.md)
-4. ASSERT(okf_validate(strict=true, drift=true) == {errors: 0, warnings: 0}, ELSE=fix_before_exit)
-<!-- END OKF AGENT MEMORY -->
+1. IF decisions_made => MUST `anam okf write -id <slug> -type Decision -category decisions -status stable|draft -title ... -description ...` (revision trail is automatic)
+2. IF requirements_discovered => MUST `anam okf write -id <existing-id> ...` (update = new revision)
+3. IF concepts_mutated => projection is derived, not authored: `anam okf export -dir <backup-dir>` is an optional review/backup snapshot; spec trees regenerate via `anam spec project`
+4. ASSERT(`anam okf validate` == gate_passed:true, errors:0 [, warnings:0]); drift audit => `anam okf verify`
+5. spec work => `anam spec draft` / `anam spec task` / `anam spec archive` (DB-canonical, strict-lint gated, openspec/ re-projected); never author spec files by hand
+<!-- END KNOWLEDGE STORE (anam) -->
 
 ---
 
@@ -56,11 +57,12 @@ xmake pack-assets                   # pack templates/ static/ icon/ -> assets.zi
 ./scripts/install-desktop.sh         # install .desktop launcher with this repo's absolute paths
 ```
 
-OpenSpec (planning home = repo root):
+Spec store (DB-canonical; `openspec/` is a generated projection — never hand-edit):
 ```bash
-openspec list --json                  # active changes
-openspec instructions apply --change <name> --json   # tasks + progress
-openspec validate --specs             # validate main specs
+anam spec list                          # active changes
+anam spec status <change>              # state of one change
+anam spec validate --strict            # gate: specs + changes lint
+anam spec project                      # re-project openspec/ from the store
 ```
 
 ## Architecture
@@ -89,5 +91,5 @@ openspec validate --specs             # validate main specs
 
 ## Notes
 
-- MCP tools used in-sesion: `codebase-memory-mcp` (`index_repository` after structural code changes; `search_code` before editing unfamiliar code) and `okf` (`okf_search` / `okf_create` / `okf_update` / `okf_relate` / `okf_validate` strongly preferred over CLI).
+- MCP tools used in-session: `codebase-memory-mcp` (`index_repository` after structural code changes; `search_code` before editing unfamiliar code) and `anam mcp` (`memory_search`/`memory_get`/`memory_write`, `okf_*`, `spec_*` — authoring only through the tools, never by editing the projections).
 - .cache/clangd/ index + build/ artifacts are local only; never commit them (gitignore'd).
