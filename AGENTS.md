@@ -17,6 +17,7 @@ Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules
 - MUST run `anam okf search "keywords"` (or MCP `okf_search` via `anam mcp`) before proposing architecture, new dependencies, or substantial changes.
 - The SQLite store is the single source of truth; `knowledge/` and `openspec/` are regenerated projections. NEVER hand-edit files under either tree.
 - NEVER scan `knowledge/` via `list_dir`, `grep_search`, `find`, or raw file readers; read via `anam okf get -id ID` and `anam okf search`.
+- NEVER answer "I don't remember", "that wasn't in the context", or "not found" from the live window alone: the window is compacted, the archive is not. Search first (`okf_search` / `memory_search` for knowledge, `ctx_search` where the harness exposes it) and quote what came back.
 - NEVER forge human verification: `verified:` entries are recorded only by a human via `anam okf verify -id ID -by <actor>`; agents declare `generated:` (automatic) and relay an attribution only when the human states it.
 
 ## 2. Guard Clauses & Scope Governance
