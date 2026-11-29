@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="font-size:18px">
 <head>
   <meta charset="utf-8">
   <title>cppIsekai</title>
@@ -219,7 +219,7 @@
         <a :href="'/view/manga/'+plugin+'/'+encodeURIComponent(it.id)" class="block group">
           <div class="aspect-[3/4] rounded overflow-hidden"
                :style="'background:hsl('+(idx*47%360)+' 40% 28%)'">
-            <img :src="'/cache/img?url='+encodeURIComponent(it.cover)+'&cover=1&plugin='+encodeURIComponent(plugin)" class="w-full h-full object-cover" loading="lazy"
+            <img :src="'/cache/img?url='+encodeURIComponent(it.cover)+'&cover=1&plugin='+encodeURIComponent(plugin)" class="w-full h-full object-contain" loading="lazy"
                  @error="$el.style.display='none'" alt="">
           </div>
           <p class="mt-1 text-sm truncate group-hover:text-white" x-text="it.title || it.name"></p>
@@ -259,7 +259,8 @@ function searchPage() {
     logoFor(k) { return k && !this.logoBroken },
     async boot() {
       const j = await (await fetch('/api/plugins')).json()
-      this.plugins = (j.plugins || []).filter(p => p.enabled && p.key)
+      // dropdown order: fullest library first (saved = saved_manga count)
+      this.plugins = (j.plugins || []).filter(p => p.enabled && p.key).sort((a, b) => (b.saved || 0) - (a.saved || 0))
       const u = new URL(location)
       this.plugin = u.searchParams.get('plugin') || ''
       this.q = u.searchParams.get('q') || ''
