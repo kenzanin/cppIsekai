@@ -78,6 +78,11 @@ void register_state_flags(Ctx& c) {
                 const int total = static_cast<int>(all_flags.size());
                 on_pool(db, [&] { store.saved_stats_update(plugin, slug, "", total); return 0; });
                 on_pool(db, [&] { store.saved_read_rollup(plugin, slug, read, 0); return 0; });
+                // mark-read from the list is engagement too: drop the New bit like
+                // the reader touch does, or the title badge never clears.
+                if (read > 0) {
+                    on_pool(db, [&] { store.saved_clear_update(plugin, slug); return 0; });
+                }
             }
             out["ok"] = true;
             crow::json::wvalue flags(crow::json::type::Object);

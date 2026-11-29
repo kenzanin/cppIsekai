@@ -1,0 +1,16 @@
+{
+  "id": "lhtranslation",
+  "name": "LHTranslation",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "website": "https://lhtranslation.net",
+  "verify_url": "https://lhtranslation.net",
+  "image_referer": "https://lhtranslation.net/",
+  "thumb_ratio": 0.703,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "logo": "logo.png",
+  "timeout": 45,
+  "contract_version": 1,
+  "params": { "site_url": "https://lhtranslation.net" }
+}

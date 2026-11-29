@@ -1,0 +1,17 @@
+{
+  "id": "madarascans",
+  "name": "Madarascans",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://madarascans.net",
+  "verify_url": "https://madarascans.net",
+  "image_referer": "https://madarascans.net/",
+  "thumb_ratio": 0.7,
+  "contract_version": 1,
+  "paginates": false,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": { "site_url": "https://madarascans.net" },
+  "logo": "logo.png",
+  "timeout": 45
+}

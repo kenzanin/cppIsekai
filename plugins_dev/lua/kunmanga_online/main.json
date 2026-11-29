@@ -1,0 +1,26 @@
+{
+  "id": "kunmanga_online",
+  "name": "KunManga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://www.kunmanga.online",
+  "verify_url": "https://www.kunmanga.online",
+  "image_referer": "https://www.kunmanga.online/",
+  "thumb_ratio": 0.7,
+  "contract_version": 1,
+  "paginates": true,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages",
+    "genres"
+  ],
+  "params": {
+    "site_url": "https://www.kunmanga.online",
+    "cdn": "https://cdn.zinmanga1.com"
+  },
+  "logo": "logo.png",
+  "timeout": 45
+}

@@ -69,3 +69,8 @@ mcpServers:
   codebase-memory-mcp:
     type: local
     command: ["codebase-memory-mcp"]
+  browse:
+    type: local
+    command: ["/home/kenzanin/.local/bin/browse", "mcp"]
+    environment:
+      OPENCODE_BROWSER_RUNTIME: "auto-update"

@@ -93,6 +93,39 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     // the grid renders them (added_at desc) instead of the search-cache titles.
     const int saved_total_all = static_cast<int>(saved.size());
     const int dup_total = static_cast<int>(std::count_if(saved.begin(), saved.end(), [](const SavedManga& m) { return m.dup_group > 0; }));
+
+    // Sidebar stat cards: read progress + source status over the whole shelf.
+    // "unknown" = no category bit at all (hiatus/canceled keep their own bits
+    // and are not broken out here -- the grid filters cover them).
+    const auto has_bit = [](const SavedManga& m, StatusFlag b) {
+        return (m.status_flags & static_cast<int>(std::to_underlying(b))) != 0;
+    };
+    int stat_read = 0, stat_done = 0, stat_new = 0, stat_ongoing = 0, stat_complete = 0, stat_unknown = 0;
+    for (const auto& m : saved) {
+        if (m.read_ch > 0) {
+            ++stat_read;
+        }
+        if (has_bit(m, StatusFlag::kDone)) {
+            ++stat_done;
+        }
+        if (has_bit(m, StatusFlag::kNew)) {
+            ++stat_new;
+        }
+        if (has_bit(m, StatusFlag::kOngoing)) {
+            ++stat_ongoing;
+        } else if (has_bit(m, StatusFlag::kCompleted)) {
+            ++stat_complete;
+        } else if (!has_bit(m, StatusFlag::kHiatus) && !has_bit(m, StatusFlag::kCanceled)) {
+            ++stat_unknown;
+        }
+    }
+    ctx["stat_read"] = stat_read;
+    ctx["stat_unread"] = saved_total_all - stat_read;
+    ctx["stat_done"] = stat_done;
+    ctx["stat_new"] = stat_new;
+    ctx["stat_ongoing"] = stat_ongoing;
+    ctx["stat_complete"] = stat_complete;
+    ctx["stat_unknown"] = stat_unknown;
     // Cover prefetch: hand the saved covers to the cover worker; cache-first,
     // so entries already on disk are not re-fetched.
     // overlay chosen enrichment covers/titles so the grid matches the detail

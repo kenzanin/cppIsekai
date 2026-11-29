@@ -1,0 +1,20 @@
+{
+  "id": "mangakakalot",
+  "name": "MangaKakalot",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://mangakakalot.com",
+  "verify_url": "https://mangakakalot.com",
+  "image_referer": "https://mangakakalot.com/",
+  "contract_version": 1,
+  "paginates": false,
+  "capabilities": [
+    "search",
+    "chapters",
+    "pages",
+    "detail"
+  ],
+  "logo": "logo.png",
+  "timeout": 45
+}

@@ -30,6 +30,9 @@ Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules
     anam okf search(query=keywords) => evaluate summary description
     IF relevant => anam okf get -id <concept_id> ONLY on demand
     IF updating_existing_concept => anam okf write -id <same-id> (same id = new revision, never a new id)
+- ON canonical_fact (invariant | convention | current project state | hard-won gotcha):
+    anam okf write -id <slug> ... -pinned => the fact is injected into every session instead of depending on search rank
+    pinned facts are injected whole, so pin the few that always matter and let the rest come from search
 - ON project_without_git():
     IF about_to_do_work => EXPLAIN(to_human: the spec/okf trail, archive history and diffs only survive as commits, so without a repo the record is unverifiable and un-revertable) THEN ASK(explicit permission to `git init`) => WAIT for the answer
     NEVER run `git init` unprompted, and never call the work traceable while the project has no repo

@@ -1,0 +1,15 @@
+{
+  "id": "mangapill",
+  "name": "MangaPill",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://mangapill.com",
+  "verify_url": "https://mangapill.com",
+  "image_referer": "https://mangapill.com/",
+  "contract_version": 1,
+  "paginates": true,
+  "capabilities": ["search", "chapters", "pages", "detail"],
+  "logo": "logo.png",
+  "timeout": 45
+}

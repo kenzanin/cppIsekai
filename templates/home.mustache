@@ -12,6 +12,17 @@
         <span class="block text-lg font-semibold text-zinc-100">{{dup_total}}</span>
         <span class="block text-xs text-zinc-500">duplicates · filter clusters</span>
       </button>
+      <div class="px-3 py-2 rounded border border-zinc-700 bg-zinc-900 space-y-1 text-xs">
+        <div class="flex justify-between"><span class="text-zinc-400">read</span><span class="text-zinc-100">{{stat_read}}</span></div>
+        <div class="flex justify-between"><span class="text-zinc-400">unread</span><span class="text-zinc-100">{{stat_unread}}</span></div>
+        <div class="flex justify-between"><span class="text-emerald-400">done</span><span class="text-zinc-100">{{stat_done}}</span></div>
+      </div>
+      <div class="px-3 py-2 rounded border border-zinc-700 bg-zinc-900 space-y-1 text-xs">
+        <div class="flex justify-between"><span class="text-sky-400">new</span><span class="text-zinc-100">{{stat_new}}</span></div>
+        <div class="flex justify-between"><span class="text-amber-400">ongoing</span><span class="text-zinc-100">{{stat_ongoing}}</span></div>
+        <div class="flex justify-between"><span class="text-violet-400">complete</span><span class="text-zinc-100">{{stat_complete}}</span></div>
+        <div class="flex justify-between"><span class="text-zinc-500">unknown</span><span class="text-zinc-100">{{stat_unknown}}</span></div>
+      </div>
       {{/saved_mode}}
       <nav class="space-y-1">
         <a href="/" data-grid-plugin="" class="block px-2 py-1 rounded {{^filtered}}bg-zinc-800{{/filtered}}"

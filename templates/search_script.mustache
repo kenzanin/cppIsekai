@@ -9,7 +9,8 @@ function searchPage() {
     logoFor(k) { return k && !this.logoBroken },
     async boot() {
       const j = await (await fetch('/api/plugins')).json()
-      this.plugins = (j.plugins || []).filter(p => p.enabled && p.key)
+      // dropdown order: fullest library first (saved = saved_manga count)
+      this.plugins = (j.plugins || []).filter(p => p.enabled && p.key).sort((a, b) => (b.saved || 0) - (a.saved || 0))
       const u = new URL(location)
       this.plugin = u.searchParams.get('plugin') || ''
       this.q = u.searchParams.get('q') || ''

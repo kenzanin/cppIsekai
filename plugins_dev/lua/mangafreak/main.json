@@ -1,0 +1,15 @@
+{
+  "id": "mangafreak",
+  "name": "Mangafreak",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww3.mangafreak.me",
+  "verify_url": "https://ww3.mangafreak.me",
+  "image_referer": "https://ww3.mangafreak.me/",
+  "contract_version": 1,
+  "paginates": false,
+  "capabilities": ["search", "chapters", "pages", "detail"],
+  "logo": "logo.png",
+  "timeout": 45
+}
