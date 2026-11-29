@@ -66,3 +66,10 @@ After decisions, requirements, or mutated concepts:
 - Never scan those trees with shell `ls`, `grep`, `find`, or raw file readers.
 - Never answer from live context alone when durable memory is required; search first and quote what came back.
 - Never forge human verification; agents declare `generated:` and relay attribution only.
+
+## 7. Tool-call error recovery
+
+- When a tool call fails, capture the exact error before retrying; do not blindly retry the identical call.
+- `aft_zoom` uses `target` for the file/URL and `symbols` (string or array) for the symbol lookup; wrong or missing fields cause immediate tool errors.
+- Keep `browse` eval expressions small and plain JS; return one `JSON.stringify(...)` result. If the expression errors, simplify it and retry once rather than escalating syntax.
+- If a tool error repeats after correcting arguments, fall back to the next-best tool or report the blocker instead of looping.
