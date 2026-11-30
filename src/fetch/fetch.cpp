@@ -111,7 +111,7 @@ Result run_with(const CurlApi& c, const Request& req, const std::string& profile
         if (hdrs) {
             c.easy_setopt(e.get(), CURLOPT_HTTPHEADER, hdrs); // freed with the handle's cache; lives this call
         }
-        if (!req.plain) {
+        if (!req.plain && c.easy_impersonate) { // system engine: plain TLS (D3)
             c.easy_impersonate(e.get(), profile.c_str(), 1);
         }
     };
@@ -144,56 +144,18 @@ Result run_with(const CurlApi& c, const Request& req, const std::string& profile
 
 } // namespace
 
-
 Result sync(const Request& req, const std::string& proxy_in) {
     // D6 loopback exemption: the local browser daemon is reached direct even
     // when a host-wide proxy is configured; external hosts unchanged.
     const std::string proxy = (!proxy_in.empty() && is_loopback_url(req.url)) ? std::string {} : proxy_in;
-    std::string profile = req.profile.empty() ? std::string("chrome116") : req.profile;
-    if ((profile == "lightpanda" || profile == "obscura") && (req.method.empty() || req.method == "GET")) {
+    const bool renderer = req.profile == "lightpanda" || req.profile == "obscura";
+    if (renderer && (req.method.empty() || req.method == "GET")) {
         return rendered_fetch(req);
     }
-    if (profile != "lightpanda" && profile != "obscura") {
-        // fallthrough: the curl gates below
-    } else {
-        profile = "chrome116"; // non-GET on a challenged site: rare, curl still tries
-    }
-    if (req.plain) {
-        // The system family: stock TLS, no impersonation -- the only engine
-        // proven to handshake with uploads.mangadex.org's CDN. Degrades to
-        // the linked chrome lib (impersonation skipped) if dlopen fails.
-        if (const CurlApi* sys = system_api()) {
-            return run_with(*sys, req, profile, proxy);
-        }
-        return run_with(chrome_api(), req, profile, proxy);
-    }
-    if (family_of(profile) == Family::Firefox) {
-        // ff/tor: served by system OpenSSL (NSS vs BoringSSL cannot share one
-        // process). Honest degradation: plain TLS, no impersonation. Never
-        // silently run on chrome-with-no-impersonation. If system libcurl is
-        // absent, fall through to the chrome engine as last resort. */
-        if (const CurlApi* sys = system_api()) {
-            return run_with(*sys, req, profile, proxy);
-        }
-    }
-    // Chrome/edge/safari: impersonate lib, with system OpenSSL fallback after
-    // repeated TLS handshake failures (ponytail: impersonate builds intermittently
-    // drop the handshake against big LBs).
-    if (const CurlApi* sys = system_api()) {
-        Result r = run_with(chrome_api(), req, profile, proxy);
-        if (r.error.empty() || !r.error.contains("SSL_CONNECT_ERROR")) {
-            return r;
-        }
-        // Impersonate TLS failed once; retry once on system OpenSSL before giving up.
-        r = run_with(*sys, req, profile, proxy);
-        if (r.error.empty()) {
-            return r;
-        }
-        // Return the impersonate error (more diagnostic) if system also fails.
-        Result imp = run_with(chrome_api(), req, profile, proxy);
-        return imp.error.empty() ? imp : r;
-    }
-    return run_with(chrome_api(), req, profile, proxy);
+    // D1: one linked engine, no second lib. A foreign family or a renderer on a
+    // non-GET degrades to this engine's default profile (D3).
+    const std::string profile(effective_profile(renderer ? std::string_view {} : req.profile));
+    return run_with(linked_api(), req, profile, proxy);
 }
 
 } // namespace fetch
