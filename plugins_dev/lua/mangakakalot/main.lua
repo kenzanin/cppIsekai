@@ -37,7 +37,7 @@ local function page(url) return curl(url) or browser(url) end
 local function cover(slug) return "https://img-r1.2xstorage.com/thumb/" .. slug .. ".webp" end
 
 local search = function(p)
-  local q = tostring(p.q or p.query or "")
+  local q = tostring(p.q or p.query or p.title or p.name or "")
   if q == "" then return { ok = true, data = { items = {}, total = 0 } } end
   local body = page(SITE .. "/search/story/" .. q:gsub("%s+", "_"))
   if not body then return { ok = false, error = "mangakakalot: search fetch failed" } end

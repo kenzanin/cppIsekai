@@ -16,7 +16,7 @@ end
 local chnum = function(s, id) return tonumber(s:match("Chapter%s+(%d+%.?%d*)")) or tonumber(id:match("_(%d+)$")) or 0 end
 
 local search = function(p)
-  local q = tostring(p.q or p.query or "")
+  local q = tostring(p.title or p.query or p.q or "")
   if q == "" then return { ok = true, data = { items = {}, total = 0 } } end
   local body = fetch(host_url .. "/Find/" .. q:gsub("%s+", "_"))
   if not body then return { ok = false, error = "fetch failed" } end
