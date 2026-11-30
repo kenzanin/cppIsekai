@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "browser/chrome.hpp"
 #include "fetch/fetch.hpp"
+#include "fetch/fetch_internal.hpp"
 
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
@@ -16,6 +17,23 @@ TEST_CASE("loopback url detection for the proxy exemption") {
     CHECK_FALSE(fetch::is_loopback_url("http://127.0.0.2:8899/mcp")); // near-loopback is not loopback
     CHECK_FALSE(fetch::is_loopback_url("localhost:8899"));            // no scheme: gate always has one
     CHECK_FALSE(fetch::is_loopback_url("http://localhost.example/x")); // suffix host
+}
+
+TEST_CASE("linked engine honours only its own family profiles") {
+    using fetch::LinkFamily;
+    const auto family = fetch::linked_family();
+    if (family == LinkFamily::System) {
+        CHECK(fetch::effective_profile("chrome116").empty());
+        CHECK(fetch::effective_profile("ff153").empty());
+        CHECK(fetch::effective_profile("").empty());
+        return;
+    }
+    const bool chrome = family == LinkFamily::Chrome;
+    const char* own = chrome ? "chrome116" : "ff153";
+    const char* foreign = chrome ? "ff153" : "chrome116";
+    CHECK(fetch::effective_profile("") == own);      // empty -> engine default
+    CHECK(fetch::effective_profile(own) == own);     // its own profile passes through
+    CHECK(fetch::effective_profile(foreign) == own); // other family degrades to default
 }
 
 TEST_CASE("chrome backend args validation (offline legs)") {

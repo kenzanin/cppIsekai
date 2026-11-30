@@ -32,8 +32,35 @@ if SAN ~= "none" then
 end
 
 local TP = "third_party"
-local CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-chrome.so.4.8.0"
-local CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
+
+option("fetch_engine")
+    set_showmenu(true)
+    set_default("chrome")
+    set_values("chrome", "firefox", "system")
+    set_description("Linked curl engine: vendored chrome/ff impersonate or system libcurl")
+option_end()
+
+local FETCH_ENGINE = get_config("fetch_engine") or "chrome"
+add_defines("CPPISEKAI_FETCH_ENGINE=\"" .. FETCH_ENGINE .. "\"")
+if FETCH_ENGINE == "firefox" then
+    add_defines("CPPISEKAI_FETCH_ENGINE_FIREFOX=1")
+elseif FETCH_ENGINE == "system" then
+    add_defines("CPPISEKAI_FETCH_ENGINE_SYSTEM=1")
+else
+    add_defines("CPPISEKAI_FETCH_ENGINE_CHROME=1")
+end
+
+local CURL_SO, CURL_LIB
+if FETCH_ENGINE == "firefox" then
+    CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-ff.so.4.8.0"
+    CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
+elseif FETCH_ENGINE == "system" then
+    CURL_SO = nil
+    CURL_LIB = nil -- fetched from system -lcurl (see cxx_bin syslinks)
+else
+    CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-chrome.so.4.8.0"
+    CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
+end
 
 -- shared source groups
 local STORE_SRC = os.files("src/store/**.cpp")
@@ -86,6 +113,7 @@ local function cxx_bin(name, cfg)
     target(name)
         set_kind("binary")
         set_warnings("all", "extra")
+        if FETCH_ENGINE == "system" then add_syslinks("curl") end
         add_files(flatten(cfg.files))
         if cfg.incs then add_includedirs(cfg.incs) end
         if cfg.pkgs then
@@ -193,7 +221,7 @@ cxx_bin("cppIsekai", {
     reqs = {"lua", "crow", "cli11", "asio", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "libzippp", "quickjs-ng", "simpleini", "sqlite_orm", "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "backward-cpp"},
     ldflags = {CURL_SO},
     rpath = {CURL_LIB},
-    defs = {'CPPISEKAI_FETCH_LIB_DIR="' .. CURL_LIB .. '"', "CROW_USE_LOCALTIMEZONE", "CROW_ENABLE_COMPRESSION"},
+    defs = {"CROW_USE_LOCALTIMEZONE", "CROW_ENABLE_COMPRESSION"},
 })
 
 -- --- tests (doctest, system package; `xmake test` runs all) ---
