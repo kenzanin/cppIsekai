@@ -1,5 +1,6 @@
 #include "main.hpp"
 #include "assets/assets.hpp"
+#include "fetch/fetch_tlsclient.hpp"
 #include "tray.hpp"
 
 int main(int argc, char** argv) {
@@ -95,6 +96,7 @@ int main(int argc, char** argv) {
     plugin::Config plugin_conf;
     plugin_conf.dir = cfg.plugins_dir;
     plugin_conf.fetch_timeout_ms = cfg.fetch_timeout_ms;
+    fetch::configure_tlsclient(cfg.fetch_tlsclient_lib);
     plugin_conf.fetch_profile = cfg.fetch_profile;
     plugin_conf.instruction_budget = cfg.plugin_timeout_ops;
     plugin_conf.proxy = cfg.proxy;

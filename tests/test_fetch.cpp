@@ -3,6 +3,7 @@
 #include "browser/chrome.hpp"
 #include "fetch/fetch.hpp"
 #include "fetch/fetch_internal.hpp"
+#include "fetch/fetch_tlsclient.hpp"
 
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
@@ -51,4 +52,15 @@ TEST_CASE("chrome backend args validation (offline legs)") {
         const bool nobrowser = err.find("launch failed") != std::string::npos;
         CHECK((named || nobrowser));
     }
+}
+
+TEST_CASE("tls-client profile map: family-level, foreign family degrades") {
+    // keys verified against bogdanfinn/tls-client v1.18.1 MappedTLSClients
+    CHECK(fetch::tlsclient_profile("chrome116") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("chrome124") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("ff117") == "firefox_117");
+    CHECK(fetch::tlsclient_profile("firefox_148") == "firefox_117");
+    // chrome-only name never maps to firefox family
+    CHECK(fetch::tlsclient_profile("safari15_5") == "chrome_120");
 }

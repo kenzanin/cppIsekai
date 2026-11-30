@@ -27,7 +27,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 31> kEntries{
+inline constexpr std::array<Entry, 32> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -347,6 +347,16 @@ inline constexpr std::array<Entry, 31> kEntries{
             .doc = "Asset root: .zip archive or folder with templates/, static/, icon/; empty = repo layout (read-only, restart to apply)",
             .type = Type::Str,
             .readonly = true,
+        },
+        {
+            .section = "fetch",
+            .key = "fetch_tlsclient_lib",
+            .flag = "fetch-tlsclient-lib",
+            .alias = "",
+            .env = "CPPISEKAI_FETCH_TLSCLIENT_LIB",
+            .def = "",
+            .doc = "Path to tls-client Go shared library (libtlsc.so); required when fetch_engine=tlsclient",
+            .type = Type::Str,
         },
     },
 };

@@ -1,6 +1,12 @@
 #include "fetch/fetch.hpp"
 #include "fetch/fetch_internal.hpp"
 
+#if defined(CPPISEKAI_FETCH_ENGINE_TLSCLIENT)
+#include "fetch/fetch_tlsclient.hpp"
+
+
+#endif
+
 #include <algorithm>
 #include <cctype>
 
@@ -154,8 +160,12 @@ Result sync(const Request& req, const std::string& proxy_in) {
     }
     // D1: one linked engine, no second lib. A foreign family or a renderer on a
     // non-GET degrades to this engine's default profile (D3).
+#if defined(CPPISEKAI_FETCH_ENGINE_TLSCLIENT)
+    return tlsclient_fetch(req, renderer ? std::string_view {} : req.profile, proxy);
+#else
     const std::string profile(effective_profile(renderer ? std::string_view {} : req.profile));
     return run_with(linked_api(), req, profile, proxy);
+#endif
 }
 
 } // namespace fetch
