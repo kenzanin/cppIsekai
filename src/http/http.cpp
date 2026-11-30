@@ -24,7 +24,11 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         // Manifest `image_engine` opt-in: CF-fronted image CDNs need the
         // chrome impersonation fingerprint; stock curl eats a 403 challenge.
         const plugin::Host::ImageFetch ifx = plugins.image_fetch(plugin);
-        if (!ifx.engine.empty()) {
+        // uploads.mangadex.org rejects both impersonate TLS stacks; the system
+        // curl CLI below is the only engine proven there. ponytail: host-string
+        // match, add a parsed-host check if more CDN exceptions appear.
+        const bool md_uploads = url.find("uploads.mangadex.org") != std::string::npos;
+        if (!ifx.engine.empty() && !md_uploads) {
             fetch::Request rq;
             rq.url = url;
             rq.profile = ifx.engine; // timeout_ms defaults to 30 s

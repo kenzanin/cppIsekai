@@ -6,9 +6,23 @@
 #include "cache/transcode.hpp"
 
 #include <filesystem>
+#include <string_view>
 #include <spdlog/spdlog.h>
 
 namespace fs = std::filesystem;
+
+namespace {
+// transcode() falls back to raw bytes on decode failure, so a 200 HTML
+// challenge page would otherwise be cached as an image.
+bool looks_like_challenge_html(const std::string& b) {
+    const auto contains = [&](std::string_view s) {
+        return b.find(s) != std::string::npos;
+    };
+    return contains("<!DOCTYPE html") || contains("<!doctype html") ||
+           contains("<html") || contains("cf-chl") ||
+           contains("Browser verification");
+}
+} // namespace
 
 namespace cache {
 
@@ -120,6 +134,10 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     if (!raw) {
         spdlog::debug("cache: img fetch failed {} (cover={} plugin={} slug={} ch{} p{})", key, cover_ctx.cover,
                       cover_ctx.plugin, page_ctx.slug, page_ctx.chapter, page_ctx.page);
+        return std::nullopt;
+    }
+    if (looks_like_challenge_html(*raw)) {
+        spdlog::warn("cache: img rejected non-image body {} ({} B, plugin={})", key, raw->size(), plugin);
         return std::nullopt;
     }
 
