@@ -20,6 +20,7 @@ namespace browser {
 
 std::string call(const std::string& tool, const std::string& args_json, std::string* err) {
     std::lock_guard lock(mutex());
+    touch();
     const auto fail = [&](const std::string& why) {
         spdlog::debug("[browser] {} failed: {}", tool, why);
         if (err != nullptr) {

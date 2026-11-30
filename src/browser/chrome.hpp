@@ -39,4 +39,8 @@ std::string call(const std::string& tool, const std::string& args_json, std::str
 /** \brief Stop the app-owned Chrome. Safe pre/post boot. */
 void shutdown();
 
+/** \brief Stop Chrome after \p idle_seconds without a call (0 = never).
+ *  Never blocks on a live harvest (try_lock); the next call() reboots it. */
+bool shutdown_if_idle(int idle_seconds);
+
 } // namespace browser

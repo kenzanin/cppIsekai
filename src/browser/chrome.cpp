@@ -24,11 +24,16 @@ cdp::quick::QuickPage* s_page = nullptr;
 cdp::quick::QuickPage* page() { return s_page; }
 bool s_dead = false;                       // give-up flag: fail fast post-incident
 std::chrono::steady_clock::time_point s_last_recover{};
+std::chrono::steady_clock::time_point s_last_used{}; // touch(); idle reaper reads it
 constexpr auto kRecoverCooldown = std::chrono::seconds(3);
 constexpr int kNavTimeoutMs = 45000;
 int nav_timeout_ms() { return kNavTimeoutMs; }
 // Evaluate promises get 60 s inside the vendored eval (awaitPromise path);
 // every other command uses the lib default. Revisit when a harvest outgrows it.
+
+void touch() { s_last_used = std::chrono::steady_clock::now(); }
+
+bool shutdown_if_idle(int idle_seconds);
 
 /** \brief True when the browser process + page still answer. */
 bool alive() {
@@ -36,6 +41,15 @@ bool alive() {
 }
 
 void teardown() {
+    if (s_page != nullptr && s_browser != nullptr) {
+        // A wrapper command (scripts/chrome-xvfb) double-forks, so the child we
+        // own is only the wrapper: ask Chrome itself to quit, or the tree
+        // outlives us as an orphan holding the temp profile and the port fd.
+        try {
+            s_page->client().Browser.close();
+        } catch (...) { // best-effort: reset() below still kills a direct child
+        }
+    }
     s_page = nullptr;
     if (s_browser) {
         s_browser.reset(); // killOnDestruct stops the child; temp profile cleaned
@@ -171,6 +185,25 @@ bool boot_locked(std::string* err) {
     return true;
 }
 
+
+/** \brief Stop Chrome when it has served nothing for \p idle_seconds.
+ *  Non-blocking: try_lock, so a live harvest (up to 45 s nav) is never queued
+ *  behind the reaper. Returns true when a child was actually stopped. */
+bool shutdown_if_idle(int idle_seconds) {
+    std::unique_lock lock(mutex(), std::try_to_lock);
+    if (!lock.owns_lock() || !alive() || idle_seconds <= 0) {
+        return false;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (s_last_used != std::chrono::steady_clock::time_point{} &&
+        now - s_last_used < std::chrono::seconds(idle_seconds)) {
+        return false;
+    }
+    teardown(); // next call() boots it again on demand
+    s_dead = false;
+    spdlog::info("browser: idle {}s, chrome stopped", idle_seconds);
+    return true;
+}
 
 void shutdown() {
     std::lock_guard lock(mutex());

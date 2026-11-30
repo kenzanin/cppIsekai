@@ -69,11 +69,9 @@ int main(int argc, char** argv) {
 
     std::filesystem::create_directories(cfg.data_dir); // [paths] data_dir, boot-created (D6)
     browser::configure(cfg.chrome_command, cfg.chrome_args, cfg.chrome_headless);
-    std::string browser_err;
-    if (!browser::boot(&browser_err)) {
-        spdlog::error("browser backend: {}", browser_err); // no browser => comix pages dead; abort loud
-        return 3;
-    }
+    constexpr int kBrowserIdleSeconds = 300; // idle chrome reap; 0 = never
+    // Chrome is NOT started here: browser::call() boots it on first use, so an
+    // idle daemon costs nothing (reaped again by browser::shutdown_if_idle).
     Store store(cfg.db);
     LogBuffer logs(cfg.log_file);
 
@@ -87,6 +85,7 @@ int main(int argc, char** argv) {
     log_pool.detach_task([&] {
         while (running.load()) {
             logs.drain();
+            browser::shutdown_if_idle(kBrowserIdleSeconds); // try_lock: never stalls on a live harvest
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
         logs.drain();
