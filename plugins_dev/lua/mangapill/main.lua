@@ -18,14 +18,14 @@ local search = function(p)
   local body = fetch(string.format("%s/search?q=%s&page=%s", host_url, q:gsub(" ", "+"), tostring(p.page or 1)))
   if not body then return { ok = false, error = "fetch failed" } end
   local items, seen = {}, {}
-  for u in body:gmatch('href="(/manga/%d+/[^"]+)"') do
+  for u, img in body:gmatch('href="(/manga/%d+/[^"]+)".-data%-src="([^"]+)"') do
     if not seen[u] then
       seen[u] = true
       local slug = u:match("/manga/(%d+/.+)$")
       table.insert(items, {
         id = u:match("^/manga/(%d+)"),
-        slug = slug,
-        name = strip(slug:gsub("^%d+/", ""):gsub("%-", " ")),
+        slug = slug,        name = strip(slug:gsub("^%d+/", ""):gsub("%-", " ")),
+        cover_url = img,
         url = host_url .. u,
       })
     end
@@ -45,7 +45,7 @@ local chapters = function(p)
 end
 
 local pages = function(p)
-  local body = fetch(host_url .. tostring(p.id or p.chapter))
+  local body = fetch(host_url .. tostring(p.ch_id or p.chapter or p.id))
   if not body then return { ok = false, error = "fetch failed" } end
   local out, seen = {}, {}
   for u in body:gmatch('(https://[%w%.%-]+/file/mangap/%d+/%d+/%d+%.%w+)') do
