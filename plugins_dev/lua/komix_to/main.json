@@ -13,5 +13,7 @@
   "capabilities": ["search", "detail", "chapters", "pages", "genres"],
   "params": { "site_url": "https://komix.to" },
   "logo": "logo.png",
-  "timeout": 45
+  "timeout": 45,
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "tls_client": {"profile": "chrome_131"}
 }

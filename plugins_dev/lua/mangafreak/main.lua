@@ -1,10 +1,9 @@
 -- mangafreak.me (ww3): HTML scraping, ported from goIsekai's Lua plugin
 -- (same regexes, cppIsekai ABI). Envelope { ok, data | error }.
 local host_url = "https://ww3.mangafreak.me"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
 
 local function fetch(url)
-  local ok, body = pcall(host.http.fetch_body, url, { user_agent = UA, timeout_ms = 30000 })
+  local ok, body = pcall(host.http.fetch_body, url, { timeout_ms = 30000 })
   if not ok or type(body) ~= "string" or #body == 0 then return nil end
   return body
 end

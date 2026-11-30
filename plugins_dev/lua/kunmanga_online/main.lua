@@ -1,7 +1,6 @@
 -- kunmanga.online -- Madara-like with JSON search/chapters API, HTML the rest.
 local SITE = "https://www.kunmanga.online"
 local CDN = "https://cdn.zinmanga1.com"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local MAXCHPAGES = 40 -- ponytail: 2000-chapter ceiling; paginate further if needed
 
 local function unescape(s)
@@ -50,7 +49,7 @@ local function json_headers()
 end
 
 local function get_json(u)
-  local body, err = host.http.fetch_body(u, { user_agent = UA, headers = json_headers(), timeout_ms = 30000 })
+  local body, err = host.http.fetch_body(u, { headers = json_headers(), timeout_ms = 30000 })
   if not body or #body == 0 then return nil, "kunmanga_online: fetch failed " .. tostring(err) end
   local ok, resp = pcall(json.decode, body)
   if not ok or type(resp) ~= "table" then return nil, "kunmanga_online: bad json" end
@@ -58,7 +57,7 @@ local function get_json(u)
 end
 
 local function get_html(u)
-  local body, err = host.http.fetch_body(u, { user_agent = UA, timeout_ms = 30000 })
+  local body, err = host.http.fetch_body(u, { timeout_ms = 30000 })
   if not body or #body == 0 then return nil, "kunmanga_online: fetch failed " .. tostring(err) end
   return body
 end

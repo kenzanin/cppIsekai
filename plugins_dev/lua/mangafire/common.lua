@@ -4,8 +4,6 @@
 -- Envelope { ok, data | error }; canonical manga fields per the mangadex plugin.
 local API_URL = "https://mangafire.to/api"
 local REFERER = "https://mangafire.to/"
-local USER_AGENT =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
 
 local VRF_K1 = "0Ec58JOY3uBzJK9m3zqIOpdlF7UFiax9DmA="
 local VRF_T1 =
@@ -64,7 +62,6 @@ end
 local function http_get(url)
   local res, err = host.http.fetch(url, {
     accept = "application/json",
-    user_agent = USER_AGENT,
     headers = { Referer = REFERER },
   })
   if err ~= nil then
@@ -105,7 +102,6 @@ end
 return {
   API_URL = API_URL,
   REFERER = REFERER,
-  USER_AGENT = USER_AGENT,
   VRF_K1 = VRF_K1,
   VRF_T1 = VRF_T1,
   VRF_K2 = VRF_K2,

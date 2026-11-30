@@ -1,7 +1,6 @@
 -- madarascans.net: TS "mangareader" child theme. search=/series/?name= (alt-title aware),
 -- chapters on /series/<slug>/ (<slug>-chapter-N links), pages from inline "images":[...] JSON.
 local SITE = "https://madarascans.net"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 local function clean(s)
   if not s then return "" end
@@ -16,7 +15,7 @@ local function enc(s)
 end
 
 local function get(u)
-  local body, err = host.http.fetch_body(u, { user_agent = UA, timeout_ms = 30000 })
+  local body, err = host.http.fetch_body(u, { timeout_ms = 30000 })
   if not body or #body == 0 then return nil, "madarascans: fetch failed " .. tostring(err) end
   return body
 end

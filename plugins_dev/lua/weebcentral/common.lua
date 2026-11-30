@@ -7,7 +7,6 @@
 --   /chapters/<ULID>/images?reading_style=long_strip&current_page=1   direct CDN <img>s
 -- Stable id = ULID (series and chapter ULIDs both). Slugs are cosmetic.
 local BASE = "https://weebcentral.com"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local LIMIT = 32
 
 local STATUS = {
@@ -28,7 +27,7 @@ local STATUS = {
 local function get(path)
   local res, err = host.http.fetch(
     BASE .. path,
-    { headers = { ["User-Agent"] = UA, ["Accept"] = "text/html,*/*" }, timeout_ms = 30000 }
+    { headers = { ["Accept"] = "text/html,*/*" }, timeout_ms = 30000 }
   )
   if err ~= nil then
     return nil, err

@@ -1,7 +1,6 @@
 local c = require("common")
 local API_URL = c.API_URL
 local REFERER = c.REFERER
-local USER_AGENT = c.USER_AGENT
 local VRF_K1 = c.VRF_K1
 local VRF_T1 = c.VRF_T1
 local VRF_K2 = c.VRF_K2
