@@ -49,6 +49,12 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     const int page_no = page_of(param(req, "page"));
 
     const auto plugins = on_pool(db, [&] { return store.plugins(); });
+    // library-plugin-label-name 1.1: registry id->name for the grid overlay label. Id stays the
+    // key everywhere else (data-plugin, filter, urls, logo); an uninstalled plugin falls back to id.
+    std::map<std::string, std::string> plugin_names;
+    for (const auto& p : plugins) {
+        plugin_names[p.plugin_id] = p.name;
+    }
 
     auto ctx = layout(store, db, "library");
     ctx["q"] = q;
@@ -184,6 +190,8 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
         row["name"] = ovl_title[i].value_or(m.name);
         row["slug"] = m.slug;
         row["plugin"] = m.plugin;
+        const auto pn = plugin_names.find(m.plugin);
+        row["plugin_name"] = pn != plugin_names.end() && !pn->second.empty() ? pn->second : m.plugin;
         row["cover"] = ovl[i].value_or(m.cover);
         // grid cover src is built SERVER-side (/cache/img?url={{cover_q}}), so the url
         // must arrive fully percent-encoded: its own `?token=..&ttl=..` would otherwise

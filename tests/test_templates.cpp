@@ -117,6 +117,7 @@ crow::json::wvalue home_ctx() {
         row["name"] = "One Piece";
         row["slug"] = "one-piece";
         row["plugin"] = "mangadex";
+        row["plugin_name"] = "MangaDex"; // registry name wins over the id for the overlay label
         row["cover"] = "http://example/cover.jpg";
         row["cover_q"] = plugin::url_encode("http://example/cover.jpg"); // grid src is server-built -> fully encoded
         row["url"] = "/view/manga/mangadex/one-piece";
@@ -126,6 +127,7 @@ crow::json::wvalue home_ctx() {
         bare["name"] = "No Cover";
         bare["slug"] = "no-cover";
         bare["plugin"] = "baka";
+        bare["plugin_name"] = "baka"; // unknown plugin -> id fallback (home_context resolves it)
         bare["cover"] = ""; // {{#cover}} false -> placeholder div
         bare["url"] = "/view/manga/baka/no-cover";
         bare["dup"] = 0;
@@ -242,6 +244,15 @@ TEST_CASE("templates: ui-polish controls and aria-label presence") {
 
     // Plugin filter button has accessible name
     CHECK(home.find(R"(aria-label="Filter by plugin )") != std::string::npos);
+
+    // library-plugin-label-name 1.3: visible label + aria use the registry name, while the id
+    // still drives data-plugin, the click filter and the logo url.
+    CHECK(home.find(R"(aria-label="Filter by plugin MangaDex")") != std::string::npos);
+    CHECK(home.find(R"(setPlugin('mangadex')") != std::string::npos);
+    CHECK(home.find(R"(src="/plugin/mangadex/logo")") != std::string::npos);
+    CHECK(home.find("onerror=\"this.style.display='none'\">MangaDex</button>") != std::string::npos); // escaped, not raw: the content ends in a quote
+    // unknown plugin (not in the registry) falls back to the id
+    CHECK(home.find(R"(aria-label="Filter by plugin baka")") != std::string::npos);
 
     // Grid pager buttons have aria-labels
     CHECK(home.find(R"(aria-label="Previous page")") != std::string::npos);

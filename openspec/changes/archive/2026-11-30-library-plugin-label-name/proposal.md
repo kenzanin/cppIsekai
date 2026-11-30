@@ -1,0 +1,1 @@
+Library grid cover overlay currently renders the plugin id (`{{plugin}}`) from `saved_list`. Replace only the visible label with the plugin display name from the already-loaded plugin registry, while keeping id in `data-plugin`, filter state, URLs and `/plugin/<id>/logo`. No DB or host/plugin ABI change.
