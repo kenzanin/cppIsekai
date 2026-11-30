@@ -40,6 +40,11 @@ struct Request {
     // uses this -- the chrome116 fingerprint triggers MangaDex CDN's
     // anti-bot challenge on uploads.mangadex.org (plain curl gets the JPEG).
     bool plain = false;
+    // Per-plugin tls-client pins (curl path ignores them).
+    std::string tls_profile;
+    std::vector<std::string> header_order;
+    bool follow_redirects = true;
+    std::int64_t max_body = 0; // 0 = untruncated
 };
 
 /** \brief Transfer outcome; error non-empty means no response at all. */

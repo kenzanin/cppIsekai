@@ -10,7 +10,7 @@ extern "C" CURLcode curl_easy_impersonate(CURL*, const char*, unsigned);
 
 namespace fetch {
 namespace {
-#if defined(CPPISEKAI_FETCH_ENGINE_SYSTEM)
+#if defined(CPPISEKAI_FETCH_ENGINE_SYSTEM) || defined(CPPISEKAI_FETCH_ENGINE_TLSCLIENT)
 // D2: plain system libcurl has no impersonate entry point.
 constexpr CurlApi::ImpersonateFn kImpersonate = nullptr;
 #else

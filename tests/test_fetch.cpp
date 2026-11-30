@@ -3,6 +3,8 @@
 #include "browser/chrome.hpp"
 #include "fetch/fetch.hpp"
 #include "fetch/fetch_internal.hpp"
+#include "fetch/fetch_tlsclient.hpp"
+#include "plugin/fetch_defaults.hpp"
 
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
@@ -51,4 +53,53 @@ TEST_CASE("chrome backend args validation (offline legs)") {
         const bool nobrowser = err.find("launch failed") != std::string::npos;
         CHECK((named || nobrowser));
     }
+}
+
+TEST_CASE("tls-client profile map: family-level, foreign family degrades") {
+    // keys verified against bogdanfinn/tls-client v1.18.1 MappedTLSClients
+    CHECK(fetch::tlsclient_profile("chrome116") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("chrome124") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("ff117") == "firefox_117");
+    CHECK(fetch::tlsclient_profile("firefox_148") == "firefox_117");
+    // chrome-only name never maps to firefox family
+    CHECK(fetch::tlsclient_profile("safari15_5") == "chrome_120");
+}
+
+TEST_CASE("per-plugin fetch defaults: precedence and invalid values") {
+    plugin::FetchDefaults d;
+    glz::generic g;
+    auto& root = g.data.emplace<glz::generic::object_t>();
+    glz::generic profile;
+    profile.data = std::string("ff117");
+    root.insert({"fetch_profile", profile});
+    glz::generic ua;
+    ua.data = std::string("Agent/1");
+    root.insert({"user_agent", ua});
+    glz::generic bad;
+    bad.data = 42.0;
+    root.insert({"header_order", bad}); // wrong type: skipped
+    glz::generic tls;
+    auto& tls_obj = tls.data.emplace<glz::generic::object_t>();
+    glz::generic tls_profile;
+    tls_profile.data = std::string("firefox_117");
+    tls_obj.insert({"profile", tls_profile});
+    glz::generic redirects;
+    redirects.data = false;
+    tls_obj.insert({"follow_redirects", redirects});
+    root.insert({"tls_client", tls});
+    plugin::apply_fetch_defaults(d, g);
+
+    CHECK(d.profile == "ff117");
+    CHECK(d.user_agent == "Agent/1");
+    CHECK(d.tls_profile == "firefox_117");
+    CHECK_FALSE(d.follow_redirects);
+    CHECK(d.header_order.empty());
+
+    CHECK(plugin::effective_profile("chrome124", d, "chrome116") == "chrome124");
+    CHECK(plugin::effective_profile("", d, "chrome116") == "ff117");
+    CHECK(plugin::effective_user_agent("caller", d) == "caller");
+    CHECK(plugin::effective_user_agent("", d) == "Agent/1");
+    CHECK(plugin::effective_proxy("host:8080", d) == "host:8080");
+    CHECK(plugin::effective_timeout_ms(30000, d) == 30000);
 }

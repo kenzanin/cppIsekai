@@ -80,12 +80,15 @@ HttpOpts parse_http_opts(const sol::optional<sol::table>& opts, long timeout_ms,
 // working. Returns (value, err). post_json keeps its (url, body, headers)
 // contract and single return.
 std::pair<sol::object, std::optional<std::string>> json_fetch(const std::string& id, const std::string& proxy,
-                                                              const std::string& url, HttpOpts o,
+                                                              const std::string& url, HttpOpts o, const FetchDefaults& defs,
                                                               sol::this_state ts) {
+    if (!defs.profile.empty()) { o.profile = defs.profile; }
+    if (o.user_agent.empty()) { o.user_agent = defs.user_agent; }
+    if (defs.timeout_ms > 0) { o.ms = static_cast<long>(defs.timeout_ms); }
     const std::string profile = checked_profile(std::move(o.profile), o.live_default);
     const std::string cookie_jar = o.cookie ? cookie_jar_path(id) : std::string{};
     const FetchResult fr =
-        fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain);
+        fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain, &defs);
     if (!fr.error.empty()) {
         spdlog::warn("[plugin:{}] json_fetch {} failed: {}", id, url, fr.error);
         return {sol::make_object(ts, sol::lua_nil), std::optional(fr.error)};
@@ -111,7 +114,7 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
     // Blocking fetch on the calling (plugin-pool) worker; curl's own timeout
     // guards the network half, the instruction hook the CPU half.
     sol::table http = sv.create_table();
-    http["fetch"] = [id, timeout_ms, live = &ctx.live,
+    http["fetch"] = [id, timeout_ms, live = &ctx.live, defs = &ctx.defaults,
                      proxy](const std::string& url, const sol::optional<sol::table>& opts,
                             sol::this_state ts) -> std::pair<sol::object, std::optional<std::string>> {
         const auto fail = [&](std::string why) {
@@ -119,13 +122,15 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
             return std::make_pair(sol::make_object(ts, sol::lua_nil), std::optional(std::move(why)));
         };
 
-        const HttpOpts o = parse_http_opts(opts, timeout_ms, *live);
-
+        HttpOpts o = parse_http_opts(opts, timeout_ms, *live);
+        if (!defs->profile.empty()) { o.profile = defs->profile; }
+        if (o.user_agent.empty()) { o.user_agent = defs->user_agent; }
+        if (defs->timeout_ms > 0) { o.ms = static_cast<long>(defs->timeout_ms); }
         const std::string profile = checked_profile(std::move(o.profile), o.live_default);
         const std::string cookie_jar = o.cookie ? cookie_jar_path(id) : std::string{};
         // The shared sync path (http_client): one option block, retry, impersonation.
         const FetchResult fr =
-            fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain);
+            fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain, defs);
         if (!fr.error.empty()) {
             return fail(fr.error);
         }
@@ -145,15 +150,17 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
     // host.http.fetch_body: (body, err); body nil unless status == 200
     // (plugin-host-promotion D4 -- the (body,err) pair every http_req shim
     // hand-rolled). Second value is nil on success.
-    http["fetch_body"] = [id, timeout_ms, live = &ctx.live,
+    http["fetch_body"] = [id, timeout_ms, live = &ctx.live, defs = &ctx.defaults,
                           proxy](const std::string& url, const sol::optional<sol::table>& opts,
                                  sol::this_state ts) -> std::pair<sol::object, std::optional<std::string>> {
-        const HttpOpts o = parse_http_opts(opts, timeout_ms, *live);
-
+        HttpOpts o = parse_http_opts(opts, timeout_ms, *live);
+        if (!defs->profile.empty()) { o.profile = defs->profile; }
+        if (o.user_agent.empty()) { o.user_agent = defs->user_agent; }
+        if (defs->timeout_ms > 0) { o.ms = static_cast<long>(defs->timeout_ms); }
         const std::string profile = checked_profile(std::move(o.profile), o.live_default);
         const std::string cookie_jar = o.cookie ? cookie_jar_path(id) : std::string{};
         const FetchResult fr =
-            fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain);
+            fetch_sync(url, o.ms, profile, o.method, o.body, o.accept, o.user_agent, o.headers, proxy, cookie_jar, o.plain, defs);
         if (!fr.error.empty()) {
             spdlog::warn("[plugin:{}] fetch_body {} failed: {}", id, url, fr.error);
             return {sol::make_object(ts, sol::lua_nil), std::optional(fr.error)};
@@ -164,7 +171,7 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
         return {sol::make_object(ts, fr.body), std::nullopt};
     };
 
-    http["get_json"] = [id, timeout_ms, live = &ctx.live,
+    http["get_json"] = [id, timeout_ms, live = &ctx.live, defs = &ctx.defaults,
                         proxy](const std::string& url, const sol::optional<sol::table>& opts,
                                sol::this_state ts) -> std::pair<sol::object, std::optional<std::string>> {
         HttpOpts o;
@@ -194,9 +201,9 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
                 }
             });
         }
-        return json_fetch(id, proxy, url, std::move(o), ts);
+        return json_fetch(id, proxy, url, std::move(o), *defs, ts);
     };
-    http["post_json"] = [id, timeout_ms, live = &ctx.live,
+    http["post_json"] = [id, timeout_ms, live = &ctx.live, defs = &ctx.defaults,
                          proxy](const std::string& url, const std::string& body,
                                 const sol::optional<sol::table>& headers, sol::this_state ts) -> sol::object {
         HttpOpts o;
@@ -214,7 +221,7 @@ void bind_http(lua_State* L, const HostCtx& ctx) {
                 }
             });
         }
-        return json_fetch(id, proxy, url, std::move(o), ts).first;
+        return json_fetch(id, proxy, url, std::move(o), *defs, ts).first;
     };
     sv["host"]["http"] = http;
 }

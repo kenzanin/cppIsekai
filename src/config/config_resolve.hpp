@@ -104,6 +104,7 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.tray_restart_label = v[28];
     c.tray_stop_label = v[29];
     c.assets_path = v[30];
+    c.fetch_tlsclient_lib = v[31];
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

@@ -23,6 +23,7 @@ struct HostCtx {
     const std::string& dir;
     const LiveProfile& live;
     const std::map<std::string, std::string>& params;
+    const FetchDefaults& defaults;
 };
 
 /** \brief host.fs read/read_lib + the confined require() script (the

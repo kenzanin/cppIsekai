@@ -24,19 +24,22 @@ std::string err_json(const std::string& msg) {
 
 // The wasm env.http_fetch service: moved verbatim from the monolith so both
 // load paths (wasm and js) share the same front as the lua host tools.
-wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const LiveProfile& live_profile) {
-    return [id, timeout_ms = conf.fetch_timeout_ms, live = &live_profile,
+wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const LiveProfile& live_profile,
+                                const FetchDefaults& defaults) {
+    return [id, timeout_ms = conf.fetch_timeout_ms, live = &live_profile, defaults,
             proxy = conf.proxy](const std::string& url, const std::string& opts_json) -> std::optional<std::string> {
         long ms = timeout_ms;
         std::string live_default;
         if (auto p = live->load()) {
             live_default = *p;
         }
-        std::string profile_name = live_default;
+        std::string profile_name = defaults.profile.empty() ? live_default : defaults.profile;
         std::string method = "GET";
         std::string body;
         std::string accept_header;
         std::string ua_header;
+        std::string ua = defaults.user_agent;
+        long ms_effective = defaults.timeout_ms > 0 ? defaults.timeout_ms : ms;
         bool use_cookies = false; // 2.2: opts.cookie => per-plugin jar (cookie_jar_path)
         std::vector<std::pair<std::string, std::string>> extra_headers;
 
@@ -57,12 +60,12 @@ wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const
                         }
                     }
                 };
-                num("timeout_ms", ms);
+                num("timeout_ms", ms_effective);
                 str("profile", profile_name);
                 str("method", method);
                 str("body", body);
                 str("accept", accept_header);
-                str("user_agent", ua_header);
+                str("user_agent", ua);
                 if (const auto* b = member(obj, "cookie")) {
                     if (const auto* bb = std::get_if<bool>(&b->data)) {
                         use_cookies = *bb;
@@ -81,9 +84,13 @@ wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const
         }
 
         profile_name = checked_profile(std::move(profile_name), live_default);
+        if (ua.empty()) { ua = ua_header; }
+        ua_header = std::move(ua);
+        ms = ms_effective;
         const std::string cookie_jar = use_cookies ? cookie_jar_path(id) : std::string{};
         const FetchResult fr =
-            fetch_sync(url, ms, profile_name, method, body, accept_header, ua_header, extra_headers, proxy, cookie_jar);
+            fetch_sync(url, ms, profile_name, method, body, accept_header, ua_header, extra_headers, proxy, cookie_jar,
+                       false, &defaults);
         if (!fr.error.empty()) {
             spdlog::warn("[plugin:{}] fetch {} failed: {}", id, url, fr.error);
             return std::nullopt;

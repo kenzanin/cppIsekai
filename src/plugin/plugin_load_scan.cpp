@@ -99,6 +99,9 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             }
         }
         rt.info.dir = item.path().string();
+        if (m.fetch_profile) { rt.fetch_defaults.profile = *m.fetch_profile; }
+        if (m.user_agent) { rt.fetch_defaults.user_agent = *m.user_agent; }
+        if (m.tls_client) { apply_fetch_defaults(rt.fetch_defaults, *m.tls_client); }
 
         // User config lives beside the manifest, is never read by anyone else,
         // and is optional: absent/invalid -> plugin runs with no config.
@@ -109,8 +112,17 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
                 spdlog::warn("{} {}: config.json invalid ({})", kind, rt.info.id, glz::format_error(ec));
             } else {
                 rt.has_cfg = true;
+                apply_fetch_defaults(rt.fetch_defaults, rt.cfg);
             }
         }
+
+        // Host-tool closures keep references into the runtime holder, so the
+        // holder must exist before install (moving a local rt later dangling).
+        auto shared = std::make_shared<Runtime>();
+        shared->cfg = rt.cfg;
+        shared->has_cfg = rt.has_cfg;
+        shared->fetch_defaults = rt.fetch_defaults;
+        shared->params = rt.params;
 
         const bool is_lua = m.runtime == "lua";
         const bool is_wasm = m.runtime == "wasm";
@@ -136,7 +148,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             }
             rt.lua = {L, &lua_close};
             lua::open_sandbox(L);
-            lua::install_host_tools(L, rt.info.id, conf, rt.cfg, rt.has_cfg, sget, sset, rt.info.dir, live_profile, rt.params);
+            lua::install_host_tools(L, rt.info.id, conf, shared->cfg, shared->has_cfg, sget, sset, rt.info.dir, live_profile, shared->params, shared->fetch_defaults);
             // Entry scripts return nothing; run them, check validity explicitly.
             const sol::protected_function_result script =
                 sol::state_view(L).safe_script_file((fs::path(rt.info.dir) / rt.info.entry).string());
@@ -158,7 +170,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             std::stringstream jbuf;
             jbuf << jf.rdbuf();
             js::Loaded loaded = js::load(rt.info.id, rt.info.dir, std::move(jbuf).str(),
-                                         wasm::Services{sget, sset, make_wasm_fetch(rt.info.id, conf, live_profile), rt.params});
+                                         wasm::Services{sget, sset, make_wasm_fetch(rt.info.id, conf, live_profile, shared->fetch_defaults), shared->params});
             if (!loaded.instance) {
                 spdlog::warn("{} {}: js load failed: {}", kind, rt.info.id, loaded.error);
                 continue;
@@ -172,7 +184,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
                 continue;
             }
             std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(wf), {}};
-            wasm::Services services{sget, sset, make_wasm_fetch(rt.info.id, conf, live_profile), rt.params};
+            wasm::Services services{sget, sset, make_wasm_fetch(rt.info.id, conf, live_profile, shared->fetch_defaults), shared->params};
             wasm::Loaded loaded = wasm::load(rt.info.id, rt.info.dir, std::move(bytes), std::move(services));
             if (!loaded.instance) {
                 spdlog::warn("{} {}: wasm load failed: {}", kind, rt.info.id, loaded.error);
@@ -194,7 +206,6 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
                          caps.empty() ? std::string("none") : caps);
         }
 
-        auto shared = std::make_shared<Runtime>();
         shared->info = std::move(rt.info);
         shared->lua = std::move(rt.lua);
         shared->wasm = std::move(rt.wasm);

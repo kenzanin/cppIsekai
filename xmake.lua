@@ -35,8 +35,8 @@ local TP = "third_party"
 
 option("fetch_engine")
     set_showmenu(true)
-    set_default("chrome")
-    set_values("chrome", "firefox", "system")
+    set_default("tlsclient")
+    set_values("chrome", "firefox", "system", "tlsclient")
     set_description("Linked curl engine: vendored chrome/ff impersonate or system libcurl")
 option_end()
 
@@ -46,6 +46,8 @@ if FETCH_ENGINE == "firefox" then
     add_defines("CPPISEKAI_FETCH_ENGINE_FIREFOX=1")
 elseif FETCH_ENGINE == "system" then
     add_defines("CPPISEKAI_FETCH_ENGINE_SYSTEM=1")
+elseif FETCH_ENGINE == "tlsclient" then
+    add_defines("CPPISEKAI_FETCH_ENGINE_TLSCLIENT=1")
 else
     add_defines("CPPISEKAI_FETCH_ENGINE_CHROME=1")
 end
@@ -57,6 +59,9 @@ if FETCH_ENGINE == "firefox" then
 elseif FETCH_ENGINE == "system" then
     CURL_SO = nil
     CURL_LIB = nil -- fetched from system -lcurl (see cxx_bin syslinks)
+elseif FETCH_ENGINE == "tlsclient" then
+    CURL_SO = nil
+    CURL_LIB = nil -- system curl for plain requests; tls-client is dlopened at runtime
 else
     CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-chrome.so.4.8.0"
     CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
@@ -113,7 +118,7 @@ local function cxx_bin(name, cfg)
     target(name)
         set_kind("binary")
         set_warnings("all", "extra")
-        if FETCH_ENGINE == "system" then add_syslinks("curl") end
+        if FETCH_ENGINE == "system" or FETCH_ENGINE == "tlsclient" then add_syslinks("curl") end
         add_files(flatten(cfg.files))
         if cfg.incs then add_includedirs(cfg.incs) end
         if cfg.pkgs then
@@ -211,7 +216,17 @@ target("cdp-cpp")
     add_includedirs(TP .. "/cdp-cpp/include", {public = true})
     add_syslinks("pthread")
 
--- --- daemon ---
+-- --- tls-client shim (fetch_engine=tlsclient) ---
+-- ponytail: requires Go toolchain; output = src/fetch/tlsclient/libtlsc.so; point --fetch_tlsclient_lib at it.
+target("tlsclient-lib")
+    set_kind("phony")
+    on_build(function (target)
+        os.execv("go", {"build", "-buildmode=c-shared", "-o", "libtlsc.so", "."},
+            {curdir = path.join(os.scriptdir(), "src/fetch/tlsclient")})
+    end)
+target_end()
+
+--- daemon ---
 cxx_bin("cppIsekai", {
     files = {"src/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
     incs = {"src", TP .. "/traypp/tray/include"},

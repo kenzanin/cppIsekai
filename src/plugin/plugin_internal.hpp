@@ -5,6 +5,7 @@
  *  Not a public header; plugin.hpp stays the surface.
  */
 
+#include "fetch_defaults.hpp"
 #include "fs.hpp"
 #include "http_client.hpp"
 #include "lua/bridge.hpp"
@@ -43,6 +44,7 @@ struct Runtime {
     std::mutex mu;    // one call at a time per runtime, whatever the backend
     glz::generic cfg; // parsed config.json; meaningful only when has_cfg
     bool has_cfg = false;
+    FetchDefaults fetch_defaults; // manifest pins, overridden by config.json
     std::map<std::string, std::string> params; // manifest params; empty when absent
 
     // lua backend (info.runtime == "lua")
@@ -62,6 +64,8 @@ struct Manifest {
     std::optional<std::vector<std::string>> capabilities;
     std::optional<std::map<std::string, std::int64_t>> cache_ttl; // per-method api_cache TTL (s)
     std::optional<glz::generic> params; // manifest params object
+    std::optional<std::string> fetch_profile, user_agent; // fetch pins
+    std::optional<glz::generic> tls_client;               // nested tls_client object
     int api{};
 };
 
@@ -79,7 +83,8 @@ std::string err_json(const std::string& msg);
 // JSON-encoded; the lua-shaped result ({status, body, headers}) as JSON back.
 // nullopt = fetch failure (the import reports -1). Needs conf.proxy; the
 // timer note: lives in plugin_load.cpp (first consumer was load_all).
-wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const LiveProfile& live_profile);
+wasm::HttpFetch make_wasm_fetch(const std::string& id, const Config& conf, const LiveProfile& live_profile,
+                                const FetchDefaults& defaults);
 
 /** One plugin-directory scan; defined in plugin_load_scan.cpp. */
 void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const StateGet& sget, const StateSet& sset,
