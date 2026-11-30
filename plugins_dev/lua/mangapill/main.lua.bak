@@ -1,0 +1,4 @@
+function handle(req)
+  local p = req.params or {}
+  return { ok = true, data = { got = p.title or p.q or p.query or "", raw_title = tostring(p.title) } }
+end

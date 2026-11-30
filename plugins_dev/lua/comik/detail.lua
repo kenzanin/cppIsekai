@@ -53,6 +53,7 @@ return function(params)
   end
 
   local status = body:match(">(Ongoing)<") and "ongoing" or (body:match(">(Completed)<") and "completed" or "")
+  local description = host.text.unescape(trim(body:match('name="description" content="([^"]*)"') or ""))
 
   return {
     ok = true,
@@ -64,7 +65,7 @@ return function(params)
       tags = genres,
       -- no machine date on the title page
       release_at = 0,
-      description = "",
+      description = description,
       authors = {},
       artists = {},
       url = BASE .. "/title/" .. id,

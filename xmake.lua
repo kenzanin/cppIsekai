@@ -119,6 +119,7 @@ local function cxx_bin(name, cfg)
         set_kind("binary")
         set_warnings("all", "extra")
         if FETCH_ENGINE == "system" or FETCH_ENGINE == "tlsclient" then add_syslinks("curl") end
+        if FETCH_ENGINE == "tlsclient" then add_syslinks("msgpack-c") end
         add_files(flatten(cfg.files))
         if cfg.incs then add_includedirs(cfg.incs) end
         if cfg.pkgs then
@@ -262,7 +263,7 @@ cxx_bin("test_plugin", {
     incs = {"src"},
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
 
-    reqs = {"lua", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
+    reqs = {"lua", "crow", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
     ldflags = {CURL_SO},
     rpath = {CURL_LIB},
     defs = {'TEST_PLUGIN_FIXTURES="$(projectdir)/tests/fixtures/plugins"'},
@@ -274,7 +275,7 @@ cxx_bin("test_htmltext", {
     incs = {"src"},
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
 
-    reqs = {"lua", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
+    reqs = {"lua", "crow", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
     ldflags = {CURL_SO},
     rpath = {CURL_LIB},
     defs = {'TEST_PLUGIN_FIXTURES="$(projectdir)/tests/fixtures/plugins"'},
@@ -385,7 +386,7 @@ cxx_bin("test_saved_stats", {
     files = {"tests/test_saved_stats.cpp", STORE_SRC},
     incs = {"src"},
     pkgs = {"vips"},
-    reqs = {"glaze", "sqlite_orm", "thread-pool", "simpleini", "readerwriterqueue", "spdlog", "sqlite3", "utf8proc", "hash-library"},
+    reqs = {"glaze", "crow", "sqlite_orm", "thread-pool", "simpleini", "readerwriterqueue", "spdlog", "sqlite3", "utf8proc", "hash-library"},
     test = true,
 })
 

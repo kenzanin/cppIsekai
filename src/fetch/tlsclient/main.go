@@ -1,6 +1,9 @@
 //go:build cgo
+
 // Command tlsclient builds as a c-shared library (libtlsc.so) exposing a
-// JSON-text ABI for cppIsekai's tls-client fetch engine.
+// MessagePack ABI for cppIsekai's tls-client fetch engine. Both directions
+// pass (pointer, length): MessagePack carries raw bytes and may contain NUL.
+//
 package main
 
 /*
@@ -9,37 +12,40 @@ package main
 import "C"
 
 import (
-	"encoding/json"
-	"unsafe"
+	"bytes"
+	"fmt"
+	"log"
 	"strings"
 	"time"
+	"unsafe"
 
 	http "github.com/bogdanfinn/fhttp"
 	tls_client "github.com/bogdanfinn/tls-client"
 	"github.com/bogdanfinn/tls-client/profiles"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 func main() {}
 
 type spec struct {
-	Profile         string    `json:"profile"`
-	URL             string    `json:"url"`
-	Method          string    `json:"method"`
-	Headers         [][2]string `json:"headers"`
-	HeaderOrder     []string  `json:"header_order"`
-	Body            string    `json:"body"`
-	Proxy           string    `json:"proxy"`
-	TimeoutS        int       `json:"timeout_s"`
-	FollowRedirects bool      `json:"follow_redirects"`
-	MaxBody         int       `json:"max_body"`
+	Profile         string      `msgpack:"profile"`
+	URL             string      `msgpack:"url"`
+	Method          string      `msgpack:"method"`
+	Headers         [][2]string `msgpack:"headers"`
+	HeaderOrder     []string    `msgpack:"header_order"`
+	Body            []byte      `msgpack:"body"`
+	Proxy           string      `msgpack:"proxy"`
+	TimeoutS        int         `msgpack:"timeout_s"`
+	FollowRedirects bool        `msgpack:"follow_redirects"`
+	MaxBody         int         `msgpack:"max_body"`
 }
 
 type result struct {
-	Status   int                 `json:"status"`
-	Headers  map[string][]string `json:"headers"`
-	Body     string              `json:"body"`
-	BodyLen  int                 `json:"body_len"`
-	Error    string              `json:"error"`
+	Status  int               `msgpack:"status"`
+	Headers map[string]string `msgpack:"headers"`
+	Body    []byte            `msgpack:"body"` // bin: raw bytes, no UTF-8 pass through text JSON
+	BodyLen int               `msgpack:"body_len"`
+	Error   string            `msgpack:"error"`
 }
 
 func familyUA(profile string) string {
@@ -58,20 +64,35 @@ func profileFor(name string) profiles.ClientProfile {
 	if p, ok := profiles.MappedTLSClients[name]; ok {
 		return p
 	}
-	// fall back to the library default profile
 	return profiles.DefaultClientProfile
 }
 
 //export tlsc_fetch
-func tlsc_fetch(specJSON *C.char) *C.char {
+func tlsc_fetch(specPtr *C.char, specLen C.int, outLen *C.int) *C.char {
+	specBytes := C.GoBytes(unsafe.Pointer(specPtr), specLen)
+	var s spec
+	parseErr := msgpack.Unmarshal(specBytes, &s)
 	resp := func(r result) *C.char {
-		out, _ := json.Marshal(r)
-		return C.CString(string(out))
+		if r.Headers == nil {
+			r.Headers = map[string]string{}
+		}
+		if r.Body == nil {
+			r.Body = []byte{}
+		}
+		out, err := msgpack.Marshal(r)
+		if err != nil {
+			out, _ = msgpack.Marshal(result{Error: "msgpack marshal: " + err.Error()})
+		}
+		*outLen = C.int(len(out))
+		// never log spec or body: tokens and binary live there.
+		log.Printf("TLSC <- cpp: url=%q profile=%q method=%q headers=%d bytes=%d parse=%q",
+			s.URL, s.Profile, s.Method, len(s.Headers), specLen, fmt.Sprint(parseErr))
+		log.Printf("TLSC -> cpp: status=%d body_len=%d err=%q bytes=%d", r.Status, r.BodyLen, r.Error, len(out))
+		return (*C.char)(C.CBytes(out))
 	}
 
-	var s spec
-	if err := json.Unmarshal([]byte(C.GoString(specJSON)), &s); err != nil {
-		return resp(result{Error: "bad spec json: " + err.Error()})
+	if parseErr != nil {
+		return resp(result{Error: "bad spec msgpack: " + parseErr.Error()})
 	}
 	if s.URL == "" {
 		return resp(result{Error: "empty url"})
@@ -102,12 +123,7 @@ func tlsc_fetch(specJSON *C.char) *C.char {
 		return resp(result{Error: "client init: " + err.Error()})
 	}
 
-	var bodyReader *strings.Reader
-	if s.Body != "" {
-		bodyReader = strings.NewReader(s.Body)
-	} else {
-		bodyReader = strings.NewReader("")
-	}
+	bodyReader := bytes.NewReader(s.Body)
 	req, err := http.NewRequest(method, s.URL, bodyReader)
 	if err != nil {
 		return resp(result{Error: "new request: " + err.Error()})
@@ -116,9 +132,6 @@ func tlsc_fetch(specJSON *C.char) *C.char {
 	hasUA := false
 	hasAccept := false
 	for _, kv := range s.Headers {
-		if len(kv) != 2 {
-			continue
-		}
 		if strings.EqualFold(kv[0], "user-agent") {
 			hasUA = true
 		}
@@ -161,29 +174,18 @@ func tlsc_fetch(specJSON *C.char) *C.char {
 	if s.MaxBody > 0 && bodyLen > s.MaxBody {
 		trunc = s.MaxBody
 	}
-	body := string(buf[:trunc])
 
-	headers := map[string][]string{}
+	headers := map[string]string{}
 	for k, v := range respHTTP.Header {
-		headers[strings.ToLower(k)] = v
+		headers[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
 
 	return resp(result{
-		Status:   respHTTP.StatusCode,
-		Headers:  headers,
-		Body:     body,
-		BodyLen:  bodyLen,
+		Status:  respHTTP.StatusCode,
+		Headers: headers,
+		Body:    buf[:trunc],
+		BodyLen: bodyLen,
 	})
-}
-
-//export tlsc_profiles
-func tlsc_profiles() *C.char {
-	keys := make([]string, 0, len(profiles.MappedTLSClients))
-	for k := range profiles.MappedTLSClients {
-		keys = append(keys, k)
-	}
-	out, _ := json.Marshal(keys)
-	return C.CString(string(out))
 }
 
 //export tlsc_free

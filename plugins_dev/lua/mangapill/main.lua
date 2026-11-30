@@ -13,7 +13,8 @@ local function strip(s)
 end
 
 local search = function(p)
-  local q = tostring(p.q or p.query or "")
+  local q = tostring(p.q or p.query or p.title or p.name or "")
+  host.log.info("mangapill search: q=" .. q .. " keys=" .. tostring(p.name) .. "," .. tostring(p.title) .. "," .. tostring(p.q))
   local body = fetch(string.format("%s/search?q=%s&page=%s", host_url, q:gsub(" ", "+"), tostring(p.page or 1)))
   if not body then return { ok = false, error = "fetch failed" } end
   local items, seen = {}, {}

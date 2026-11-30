@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include "fetch/fetch_tlsclient.hpp"
 #include "log/log.hpp"
 #include "plugin/http_client.hpp"
 #include "plugin/plugin.hpp"
@@ -31,6 +32,12 @@ plugin::Config test_conf() {
     plugin::Config c;
     c.dir = TEST_PLUGIN_FIXTURES;
     c.instruction_budget = 200000; // small: loop fixture must trip fast
+#ifdef CPPISEKAI_FETCH_ENGINE_TLSCLIENT
+    // hermetic local-listener tests must use the same engine as the daemon.
+    fetch::configure_tlsclient(
+        (std::filesystem::path(TEST_PLUGIN_FIXTURES) /
+         "../../../src/fetch/tlsclient/libtlsc.so").lexically_normal().string());
+#endif
     return c;
 }
 
@@ -462,6 +469,8 @@ TEST_CASE("fetch: family map, target list, profile guard") {
     CHECK(plugin::checked_profile("ff117", "chrome116") == "chrome116"); // ff* falls back to the chrome engine
 }
 
+// curl/impersonate-only: tls_client keeps its jar in-process and cannot read file:// URLs.
+#ifndef CPPISEKAI_FETCH_ENGINE_TLSCLIENT
 TEST_CASE("fetch: cookie jar round-trip and per-plugin isolation") {
     std::error_code ec;
     const auto base = (std::filesystem::temp_directory_path() / "cppisekai_test_jars").string();
@@ -492,6 +501,7 @@ TEST_CASE("fetch: cookie jar round-trip and per-plugin isolation") {
     CHECK(std::filesystem::exists(jar_b));
     CHECK(std::filesystem::exists(jar_a)); // alpha's jar untouched by beta's run
 }
+#endif
 
 TEST_CASE("multi-file plugins: confined require() in lua and js") {
     LogSetup ls;

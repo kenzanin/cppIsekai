@@ -197,6 +197,10 @@ void register_content(Ctx& c) {
                 url = pct_decode(raw.substr(q + 5, end == std::string::npos ? std::string::npos : end - (q + 5)));
             }
         }
+        if (url.empty()) {
+            spdlog::debug("cache/img: no url, raw={} ref={} ua={}", req.raw_url,
+                          req.get_header_value("Referer"), req.get_header_value("User-Agent"));
+        }
         const bool cover = param(req, "cover") == "1" || param(req, "cover") == "true";
         const auto plugin = param(req, "plugin");
         const auto slug = param(req, "slug");

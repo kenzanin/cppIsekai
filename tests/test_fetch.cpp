@@ -6,6 +6,8 @@
 #include "fetch/fetch_tlsclient.hpp"
 #include "plugin/fetch_defaults.hpp"
 
+#include <msgpack.h>
+
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
 
@@ -36,6 +38,26 @@ TEST_CASE("linked engine honours only its own family profiles") {
     CHECK(fetch::effective_profile("") == own);      // empty -> engine default
     CHECK(fetch::effective_profile(own) == own);     // its own profile passes through
     CHECK(fetch::effective_profile(foreign) == own); // other family degrades to default
+}
+
+TEST_CASE("tls-client ABI: msgpack bin carries raw bytes") {
+    const std::string raw{static_cast<char>(0xFF), static_cast<char>(0xD8), static_cast<char>(0xFF),
+                          static_cast<char>(0xE0), '\0', static_cast<char>(0xBD)};
+    msgpack_sbuffer sb;
+    msgpack_sbuffer_init(&sb);
+    msgpack_packer pk;
+    msgpack_packer_init(&pk, &sb, msgpack_sbuffer_write);
+    msgpack_pack_bin(&pk, raw.size());
+    msgpack_pack_bin_body(&pk, raw.data(), raw.size());
+
+    msgpack_unpacked up;
+    msgpack_unpacked_init(&up);
+    size_t off = 0;
+    REQUIRE(msgpack_unpack_next(&up, sb.data, sb.size, &off) == MSGPACK_UNPACK_SUCCESS);
+    CHECK(up.data.type == MSGPACK_OBJECT_BIN);
+    CHECK(std::string(up.data.via.bin.ptr, up.data.via.bin.size) == raw);
+    msgpack_unpacked_destroy(&up);
+    msgpack_sbuffer_destroy(&sb);
 }
 
 TEST_CASE("chrome backend args validation (offline legs)") {

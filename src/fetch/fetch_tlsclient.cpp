@@ -7,40 +7,35 @@
 #include <cctype>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
-#include <glaze/glaze.hpp>
+#include <msgpack.h>
 
 #include "fetch/fetch.hpp"
 
 namespace fetch {
 
-struct TlscResult {
-    int status = 0;
-    std::map<std::string, std::string> headers;
-    std::string body;
-    int body_len = 0; // glaze key: body_len
-    std::string error;
-};
-
 struct TlscSpec {
     std::string profile;
     std::string url;
     std::string method;
-    std::vector<std::array<std::string, 2>> headers; // glaze -> JSON arrays
+    std::vector<std::array<std::string, 2>> headers; // msgpack array of 2-string arrays
     std::vector<std::string> header_order;
     std::string body;
     std::string proxy;
-    int timeout_s = 0; // glaze key: timeout_s
-    bool follow_redirects = true; // glaze key: follow_redirects
-    int max_body = 0; // glaze key: max_body; <=0 means untruncated in the shim
+    int timeout_s = 0;
+    bool follow_redirects = true;
+    int max_body = 0; // <=0 means untruncated in the shim
 };
 
 namespace {
 
-// C ABI exported by the Go c-shared shim (fetch/tlsclient).
-using TlscFetchFn = char* (*)(char* json_spec);
+// C ABI exported by the Go c-shared shim (fetch/tlsclient). MessagePack is
+// binary, so both directions pass (pointer, length) -- never NUL-terminated
+// text. The result buffer is freed through tlsc_free.
+using TlscFetchFn = char* (*)(const char* spec, int spec_len, int* out_len);
 using TlscFreeFn = void (*)(char* p);
 
 TlscFetchFn g_tlsc_fetch = nullptr;
@@ -48,26 +43,16 @@ TlscFreeFn g_tlsc_free = nullptr;
 std::once_flag g_once;
 std::string g_lib_path;
 
-
-
-
-
 void load_shim() {
     // ponytail: load once, no dlclose; process lifetime. No silent fallback.
-    if (g_lib_path.empty()) {
-        return;
-    }
+    if (g_lib_path.empty()) return;
     void* h = dlopen(g_lib_path.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (h == nullptr) {
-        return;
-    }
+    if (h == nullptr) return;
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     auto sym_fetch = reinterpret_cast<TlscFetchFn>(dlsym(h, "tlsc_fetch"));
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     auto sym_free = reinterpret_cast<TlscFreeFn>(dlsym(h, "tlsc_free"));
-    if (sym_fetch == nullptr || sym_free == nullptr) {
-        return;
-    }
+    if (sym_fetch == nullptr || sym_free == nullptr) return;
     g_tlsc_fetch = sym_fetch;
     g_tlsc_free = sym_free;
 }
@@ -75,6 +60,109 @@ void load_shim() {
 Result error_result(std::string msg) {
     Result r;
     r.error = std::move(msg);
+    return r;
+}
+
+void pack_str(msgpack_packer& pk, std::string_view s) {
+    msgpack_pack_str(&pk, s.size());
+    if (!s.empty()) msgpack_pack_str_body(&pk, s.data(), s.size());
+}
+
+void pack_bin(msgpack_packer& pk, std::string_view s) {
+    msgpack_pack_bin(&pk, s.size());
+    if (!s.empty()) msgpack_pack_bin_body(&pk, s.data(), s.size());
+}
+
+void pack_kv_str(msgpack_packer& pk, std::string_view k, std::string_view v) {
+    pack_str(pk, k);
+    pack_str(pk, v);
+}
+
+std::string pack_spec(const TlscSpec& s) {
+    msgpack_sbuffer sb;
+    msgpack_sbuffer_init(&sb);
+    msgpack_packer pk;
+    msgpack_packer_init(&pk, &sb, msgpack_sbuffer_write);
+
+    msgpack_pack_map(&pk, 10); // profile url method headers header_order body proxy timeout_s follow_redirects max_body
+    pack_kv_str(pk, "profile", s.profile);
+    pack_kv_str(pk, "url", s.url);
+    pack_kv_str(pk, "method", s.method);
+
+    pack_str(pk, "headers");
+    msgpack_pack_array(&pk, s.headers.size());
+    for (const auto& kv : s.headers) {
+        msgpack_pack_array(&pk, 2);
+        pack_str(pk, kv[0]);
+        pack_str(pk, kv[1]);
+    }
+
+    pack_str(pk, "header_order");
+    msgpack_pack_array(&pk, s.header_order.size());
+    for (const auto& h : s.header_order) pack_str(pk, h);
+
+    pack_str(pk, "body");
+    pack_bin(pk, s.body); // bin, not str: request bodies may hold raw bytes
+    pack_kv_str(pk, "proxy", s.proxy);
+
+    pack_str(pk, "timeout_s");
+    msgpack_pack_int(&pk, s.timeout_s);
+    pack_str(pk, "follow_redirects");
+    if (s.follow_redirects) {
+        msgpack_pack_true(&pk);
+    } else {
+        msgpack_pack_false(&pk);
+    }
+    pack_str(pk, "max_body");
+    msgpack_pack_int(&pk, s.max_body);
+
+    std::string out(sb.data, sb.size);
+    msgpack_sbuffer_destroy(&sb);
+    return out;
+}
+
+std::string object_string(const msgpack_object& o) {
+    if (o.type == MSGPACK_OBJECT_STR) return std::string(o.via.str.ptr, o.via.str.size);
+    if (o.type == MSGPACK_OBJECT_BIN) return std::string(o.via.bin.ptr, o.via.bin.size);
+    return {};
+}
+
+Result unpack_result(std::string_view buf) {
+    msgpack_unpacked unpacked;
+    msgpack_unpacked_init(&unpacked);
+    size_t offset = 0;
+    if (msgpack_unpack_next(&unpacked, buf.data(), buf.size(), &offset) != MSGPACK_UNPACK_SUCCESS) {
+        msgpack_unpacked_destroy(&unpacked);
+        return error_result("tlsclient shim returned unparseable msgpack");
+    }
+
+    Result r;
+    const msgpack_object& root = unpacked.data;
+    if (root.type != MSGPACK_OBJECT_MAP) {
+        msgpack_unpacked_destroy(&unpacked);
+        return error_result("tlsclient shim returned a non-map msgpack object");
+    }
+    for (uint32_t i = 0; i < root.via.map.size; ++i) {
+        const auto& kv = root.via.map.ptr[i];
+        const std::string key = object_string(kv.key);
+        const msgpack_object& v = kv.val;
+        if (key == "status" && v.type == MSGPACK_OBJECT_POSITIVE_INTEGER) {
+            r.status = static_cast<long>(v.via.u64);
+        } else if (key == "body" && (v.type == MSGPACK_OBJECT_BIN || v.type == MSGPACK_OBJECT_STR)) {
+            r.body = object_string(v);
+        } else if (key == "error") {
+            r.error = object_string(v);
+        } else if (key == "headers" && v.type == MSGPACK_OBJECT_MAP) {
+            for (uint32_t j = 0; j < v.via.map.size; ++j) {
+                const auto& h = v.via.map.ptr[j];
+                std::string name = object_string(h.key);
+                std::transform(name.begin(), name.end(), name.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                r.headers[std::move(name)] = object_string(h.val);
+            }
+        }
+    }
+    msgpack_unpacked_destroy(&unpacked);
     return r;
 }
 
@@ -108,43 +196,21 @@ Result tlsclient_fetch(const Request& req, std::string_view profile, const std::
         spec.timeout_s = static_cast<int>((req.timeout_ms + 999) / 1000);
     }
     spec.headers.reserve(req.headers.size() + 2);
-    for (const auto& h : req.headers) {
-        spec.headers.push_back({h.first, h.second});
-    }
+    for (const auto& h : req.headers) spec.headers.push_back({h.first, h.second});
     // curl path sends these via CURLOPT_HTTPHEADER; mirror them for tls-client.
-    if (!req.accept_header.empty()) { spec.headers.push_back({"Accept", req.accept_header}); }
-    if (!req.ua_header.empty()) { spec.headers.push_back({"User-Agent", req.ua_header}); }
+    if (!req.accept_header.empty()) spec.headers.push_back({"Accept", req.accept_header});
+    if (!req.ua_header.empty()) spec.headers.push_back({"User-Agent", req.ua_header});
 
-    std::string json_spec = glz::write_json(spec).value_or("{}");
-    // Mutable buffer: Go reads NUL-terminated string; append a NUL for safety.
-    std::string buf = json_spec;
-    buf.push_back('\0');
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) C ABI takes char*.
-    char* raw = g_tlsc_fetch(const_cast<char*>(buf.c_str()));
-    if (raw == nullptr) {
-        return error_result("tlsclient shim returned null");
-    }
-    std::string json_result(raw);
+    const std::string packed = pack_spec(spec);
+    int out_len = 0;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) legacy C ABI.
+    char* raw = g_tlsc_fetch(packed.data(), static_cast<int>(packed.size()), &out_len);
+    if (raw == nullptr) return error_result("tlsclient shim returned null");
+    std::string result_buf(raw, static_cast<size_t>(out_len));
     g_tlsc_free(raw);
 
-    TlscResult tr;
-    if (auto err = glz::read_json(tr, json_result); err) {
-        return error_result("tlsclient shim returned unparseable JSON");
-    }
-    if (!tr.error.empty()) {
-        return error_result(tr.error);
-    }
-
-    Result r;
-    r.status = tr.status;
-    r.body = std::move(tr.body);
-    // Lowercased keys, last write wins (same as the libcurl sink).
-    for (auto& [k, v] : tr.headers) {
-        std::string key = k;
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        r.headers[std::move(key)] = v;
-    }
+    Result r = unpack_result(result_buf);
+    if (!r.error.empty()) return r;
     return r;
 }
 

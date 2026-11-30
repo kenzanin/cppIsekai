@@ -52,13 +52,13 @@ return function(params)
 
   local status = host.text.normalize_status(body:match(">(Ongoing)<") or body:match(">(Completed)<") or "")
 
-  local desc = host.text.trim(
-    host.text.unescape(
-      body:match('<div[^>]*class="[^"]*content[^"]*"[^>]*>(.-)</div>')
-        or body:match('name="description" content="([^"]*)"')
-        or ""
-    )
-  )
+  -- The SSR page carries the synopsis after "Summary:", not in a generic
+  -- content div; the meta description is empty site-wide. Strip the wrapper <p>.
+  local summary = body:match("Summary:</span>%s*<br>%s*<p[^>]*>(.-)</p>")
+    or body:match("Summary:</span>%s*<p[^>]*>(.-)</p>")
+    or body:match('name="description" content="([^"]+)"')
+    or ""
+  local desc = host.text.trim(host.text.unescape(summary:gsub("<[^>]+>", "")))
 
   return {
     ok = true,

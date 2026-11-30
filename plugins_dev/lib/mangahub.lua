@@ -302,6 +302,55 @@ methods.search = function(params)
   return { ok = true, data = { items = items, total = total, pages = math.max(1, math.ceil(total / PAGE_SIZE)) } }
 end
 
+-- GraphQL authentication goes through Cloudflare and can 403 even when the
+-- public title page is fine; the SSR page still carries cover, synopsis and
+-- metadata. Used only when GraphQL yields no manga object.
+local function detail_from_html(slug)
+  -- tls-client fingerprints draw a CF 403 on /manga/* where plain curl passes,
+  -- so try the shim first then fall back to the shared browser (mangakakalot
+  -- pattern); both lands are the same SSR page.
+  local body = nil
+  local res, err = host.http.fetch(SITE_URL .. "/manga/" .. slug, {
+    headers = {
+      ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      ["Accept"] = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    },
+  })
+  if not err and res and res.status == 200 and res.body and res.body ~= "" then
+    body = res.body
+  end
+  if not body then
+    if not host.browser.call("goto", { url = SITE_URL .. "/manga/" .. slug }) then return nil end
+    host.browser.call("wait", { expression = "!document.title.includes('Just a moment')", timeout_ms = 45000 })
+    host.browser.call("wait", { expression = "document.readyState == 'complete'", timeout_ms = 20000 })
+    local h = host.browser.call("evaluate", { script = "document.documentElement.outerHTML" })
+    if type(h) == "string" and #h > 0 then body = h end
+  end
+  if not body or body == "" then return nil end
+  local clean = function(s) return host.text.trim(host.text.unescape(tostring(s or ""))) end
+  local name = body:match("<title>Read (.-) Manga Online for Free</title>")
+    or body:match("<title>([^<]+)</title>")
+    or ""
+  local tags = {}
+  for g in body:gmatch('class="label genre-label">([^<]+)</a>') do
+    tags[#tags + 1] = clean(g)
+  end
+  local author = body:match(">Author</span><span>([^<]+)</span>") or ""
+  local artist = body:match(">Artist</span><span>([^<]+)</span>") or ""
+  return {
+    id = slug,
+    name = clean(name),
+    cover = body:match('property="og:image" content="([^"]+)"') or "",
+    status = host.text.normalize_status(body:match(">Status</span><span>([^<]+)</span>") or ""),
+    tags = tags,
+    release_at = 0,
+    authors = clean(author) ~= "" and { clean(author) } or {},
+    artists = clean(artist) ~= "" and { clean(artist) } or {},
+    description = clean(body:match('name="description" content="([^"]*)"') or ""),
+    url = SITE_URL .. "/manga/" .. slug,
+  }
+end
+
 -- ── detail ─────────────────────────────────────────────────────────────────
 
 methods.detail = function(params)
@@ -333,7 +382,8 @@ methods.detail = function(params)
   local data = graphql_query(gql)
   local m = data and data.data and data.data.manga
   if not m then
-    return { ok = true, data = empty }
+    local fallback = detail_from_html(slug)
+    return { ok = true, data = fallback or empty }
   end
 
   local cover = m.image or ""
