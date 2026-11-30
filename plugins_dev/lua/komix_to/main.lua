@@ -1,11 +1,10 @@
 -- komix.to -- Next.js JSON API + embedded-JSON scrapes.
 local SITE = "https://komix.to"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local PER_PAGE = 60
 local MAXPAGES = 1 -- ponytail: single 60-row page; site TTFB is ~60-90s, deeper browse costs one fetch/page
 
 local function get(u, accept)
-  local body, err = host.http.fetch_body(u, { user_agent = UA, accept = accept, timeout_ms = 120000 })
+  local body, err = host.http.fetch_body(u, { accept = accept, timeout_ms = 120000 })
   if not body or #body == 0 then return nil, "komix_to: fetch failed " .. tostring(err) end
   return body
 end

@@ -5,8 +5,7 @@
 -- host image-proxy falls back to site_url, same as comizy).
 local SITE = "https://comico.moe" -- single-domain aggregator
 local API = SITE .. "/api"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-local HEADERS = { ["User-Agent"] = UA, ["Accept"] = "application/json" }
+local HEADERS = { ["Accept"] = "application/json" }
 
 -- host.text.trim: utf8-aware, case-preserving (plugin-host-promotion).
 local trim = host.text.trim
@@ -71,7 +70,6 @@ local function http_post_json(url, body)
       method = "POST",
       body = body,
       headers = {
-        ["User-Agent"] = UA,
         ["Accept"] = "application/json",
         ["Content-Type"] = "application/json",
         ["Referer"] = SITE .. "/",

@@ -1,7 +1,6 @@
 -- ksgroupscans.com -- Madara (chapterMode=MangaAjax): admin-ajax search,
 -- <manga>/ajax/chapters/, chapter page wp-manga-chapter-img (?style=list).
 local SITE = "https://ksgroupscans.com"
-local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 local function unescape(s)
   if not s then return "" end
@@ -64,7 +63,7 @@ local function form_encode(s)
 end
 
 local function get(u)
-  local body, err = host.http.fetch_body(u, { user_agent = UA, timeout_ms = 30000 })
+  local body, err = host.http.fetch_body(u, { timeout_ms = 30000 })
   if not body or #body == 0 then return nil, "ksgroupscans: fetch failed " .. tostring(err) end
   return body
 end
