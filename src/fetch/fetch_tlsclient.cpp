@@ -92,10 +92,13 @@ Result tlsclient_fetch(const Request& req, std::string_view profile, const std::
     }
 
     TlscSpec spec;
-    // plain = skip impersonation entirely; otherwise map curl profile string -> tls-client key.
+    // plain = skip impersonation entirely; a pinned tls_client profile wins over the mapped curl profile.
     if (!req.plain) {
-        spec.profile = std::string(tlsclient_profile(profile));
+        spec.profile = req.tls_profile.empty() ? std::string(tlsclient_profile(profile)) : req.tls_profile;
     }
+    spec.header_order = req.header_order;
+    spec.follow_redirects = req.follow_redirects;
+    spec.max_body = static_cast<int>(req.max_body);
     spec.url = req.url;
     spec.method = req.method.empty() ? "GET" : req.method;
     spec.body = req.body;
@@ -104,10 +107,13 @@ Result tlsclient_fetch(const Request& req, std::string_view profile, const std::
     if (req.timeout_ms > 0) {
         spec.timeout_s = static_cast<int>((req.timeout_ms + 999) / 1000);
     }
-    spec.headers.reserve(req.headers.size());
+    spec.headers.reserve(req.headers.size() + 2);
     for (const auto& h : req.headers) {
         spec.headers.push_back({h.first, h.second});
     }
+    // curl path sends these via CURLOPT_HTTPHEADER; mirror them for tls-client.
+    if (!req.accept_header.empty()) { spec.headers.push_back({"Accept", req.accept_header}); }
+    if (!req.ua_header.empty()) { spec.headers.push_back({"User-Agent", req.ua_header}); }
 
     std::string json_spec = glz::write_json(spec).value_or("{}");
     // Mutable buffer: Go reads NUL-terminated string; append a NUL for safety.

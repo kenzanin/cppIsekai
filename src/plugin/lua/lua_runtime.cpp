@@ -51,10 +51,11 @@ void open_sandbox(lua_State* L) {
 // keys stay distinct. See knowledge/findings/sol2-lua-functor-teardown-corruption.
 void install_host_tools(lua_State* L, const std::string& id, const Config& conf, const glz::generic& cfg, bool has_cfg,
                         const StateGet& sget, const StateSet& sset, const std::string& dir,
-                        const LiveProfile& live_profile, const std::map<std::string, std::string>& params) {
+                        const LiveProfile& live_profile, const std::map<std::string, std::string>& params,
+                        const FetchDefaults& defaults) {
     sol::state_view sv(L);
     sol::table host = sv.create_named_table("host");
-    const HostCtx ctx{id, conf, cfg, has_cfg, sget, sset, dir, live_profile, params};
+    const HostCtx ctx{id, conf, cfg, has_cfg, sget, sset, dir, live_profile, params, defaults};
 
     // Historical table names/keys are unchanged; bodies now live one topic per
     // TU under bindings/. Registration order is preserved.
