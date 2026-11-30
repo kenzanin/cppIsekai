@@ -354,7 +354,7 @@ inline constexpr std::array<Entry, 32> kEntries{
             .flag = "fetch-tlsclient-lib",
             .alias = "",
             .env = "CPPISEKAI_FETCH_TLSCLIENT_LIB",
-            .def = "",
+            .def = "src/fetch/tlsclient/libtlsc.so",
             .doc = "Path to tls-client Go shared library (libtlsc.so); required when fetch_engine=tlsclient",
             .type = Type::Str,
         },

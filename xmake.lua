@@ -35,7 +35,7 @@ local TP = "third_party"
 
 option("fetch_engine")
     set_showmenu(true)
-    set_default("chrome")
+    set_default("tlsclient")
     set_values("chrome", "firefox", "system", "tlsclient")
     set_description("Linked curl engine: vendored chrome/ff impersonate or system libcurl")
 option_end()
