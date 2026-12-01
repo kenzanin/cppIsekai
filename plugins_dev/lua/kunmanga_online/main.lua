@@ -3,15 +3,11 @@ local SITE = "https://www.kunmanga.online"
 local CDN = "https://cdn.zinmanga1.com"
 local MAXCHPAGES = 40 -- ponytail: 2000-chapter ceiling; paginate further if needed
 
-local function unescape(s)
-  if not s then return "" end
-  s = s:gsub("&#(%d+);", function(n) local c = tonumber(n); if c and c < 256 then return string.char(c) end return "" end)
-  return (s:gsub("&(%a+);", { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " }))
-end
+-- host owns text: decode entities, keep only &nbsp; as space
+local function unescape(s) return host.text.unescape(tostring(s or "")) end
 
-local function strip(s)
-  return (tostring(s or ""):gsub("<[^>]*>", ""):gsub("%s+", " "):gsub("^[%s]*(.-)[%s]*$", "%1"))
-end
+-- host owns text: strip tags + entities + trim
+local function strip(s) return (host.text.strip_html(tostring(s or "")):gsub("%s+", " ")) end
 
 -- covers live on the CDN; the API emits "//thumb/x", "/thumb/x", "thumb/x"
 local function cover_url(raw)

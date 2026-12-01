@@ -2,20 +2,8 @@
 -- <manga>/ajax/chapters/, chapter page wp-manga-chapter-img (?style=list).
 local SITE = "https://ksgroupscans.com"
 
-local function unescape(s)
-  if not s then return "" end
-  s = s:gsub("&#(%d+);", function(n) local c = tonumber(n); if c and c < 256 then return string.char(c) end return "" end)
-  s = s:gsub("&(%a+);", { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " })
-  return s
-end
-
-local function clean(s)
-  if not s then return "" end
-  s = s:gsub("<[^>]*>", " ")
-  s = unescape(s)
-  s = s:gsub("%s+", " ")
-  return s:match("^[%s]*(.-)[%s]*$") or ""
-end
+-- host owns text: strip tags + decode entities + trim (one vocabulary)
+local function clean(s) return (host.text.strip_html(tostring(s or "")):gsub("%s+", " ")) end
 
 local function abs(u)
   if not u or u == "" then return "" end
