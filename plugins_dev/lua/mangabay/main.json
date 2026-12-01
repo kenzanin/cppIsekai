@@ -1,4 +1,5 @@
 {
+  "image_engine": "tls_client",
   "name": "MangaBay",
   "site_url": "https://manga-bay.biz",
   "image_referer": "https://manga-bay.biz/",

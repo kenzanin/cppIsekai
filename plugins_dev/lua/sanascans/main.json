@@ -1,4 +1,5 @@
 {
+  "image_engine": "tls_client",
   "name": "SanaScans",
   "timeout": 30,
   "site_url": "https://sanascans.com",

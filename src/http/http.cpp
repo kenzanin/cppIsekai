@@ -36,15 +36,15 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             }
             return out;
         };
-        // Manifest `image_engine: cli:<profile>` opts into the system
-        // curl-impersonate CLI. The linked lib is v0.6.1 (chrome<=116); newer
-        // CF zones accept only a fresher fingerprint (harimanga: chrome150).
+        // Normalized `image_engine: curl_impersonate` runs the system CLI
+        // (harimanga needs chrome150; the linked v0.6.1 lib stops at 116).
         // Same jar/UA/Referer bridge as the in-process path, no second TLS
-        // stack in the daemon. ponytail: CLI-only escape hatch; promote to a
-        // generic out-of-process fetch helper if a second site needs it.
-        if (!md_uploads && ifx.engine.rfind("cli:", 0) == 0) {
+        // stack in the daemon. ponytail: CLI-only escape; promote to a generic
+        // out-of-process fetch helper if a third engine appears.
+        if (!md_uploads && ifx.engine == "curl_impersonate") {
+            const std::string profile = ifx.profile.empty() ? "chrome150" : ifx.profile;
             std::string cmd = "curl-impersonate -sfL --max-time 30 --impersonate '" +
-                              quote(ifx.engine.substr(4)) + "'";
+                              quote(profile) + "'";
             const std::string jar = plugin::cookie_jar_path(plugin);
             if (std::error_code ec; std::filesystem::exists(jar, ec) && !ec) {
                 cmd += " -b '" + quote(jar) + "'";
@@ -72,10 +72,10 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             }
             return body;
         }
-        if (!ifx.engine.empty() && !md_uploads) {
+        if (!md_uploads && ifx.engine == "tls_client") {
             fetch::Request rq;
             rq.url = url;
-            rq.profile = ifx.engine; // timeout_ms defaults to 30 s
+            rq.profile = ifx.profile; // empty -> linked engine's default profile
             // CF challenge zones mint httpOnly cookies in the host browser;
             // the image fetch is curl-side, so feed it the plugin jar when one
             // exists (seeded by the plugin's cookie=true calls / harvest).

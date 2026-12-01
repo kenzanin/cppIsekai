@@ -51,7 +51,7 @@ struct Config {
 };
 
 struct PluginInfo {
-    std::string id, name, version, runtime, entry, website, image_referer, image_engine, image_ua;
+    std::string id, name, version, runtime, entry, website, image_referer, image_engine, image_profile, image_ua;
     std::vector<std::string> capabilities;
     std::map<std::string, std::int64_t> cache_ttl; // per-method api_cache TTL override (seconds; absent = host default)
     int api{};
@@ -143,7 +143,7 @@ public:
      *  cf_clearance to the UA that solved the challenge, so a jar-fed image
      *  fetch must echo the browser UA (image_ua). */
     struct ImageFetch {
-        std::string engine, ua;
+        std::string engine, profile, ua;
     };
     [[nodiscard]] ImageFetch image_fetch(const std::string& id) const;
 
