@@ -1,4 +1,4 @@
--- madarascans.net: TS "mangareader" child theme. search=/search/<q>/ (alt-title aware),
+-- madarascans.net: TS "mangareader" child theme. search=/?s=<q> (paged via /page/N/?s=),
 -- chapters on /series/<slug>/ (<slug>-chapter-N links), pages from inline "images":[...] JSON.
 local SITE = "https://madarascans.net"
 
@@ -24,13 +24,17 @@ local M = {}
 
 function M.search(p)
   local q = tostring(p.title or p.query or p.q or "")
-  local body, err
+  local page = math.max(1, tonumber(p.page) or 1)
+  local base
   if q == "" then
-    body, err = get(SITE .. "/series/")
+    base = page > 1 and (SITE .. "/series/page/" .. page .. "/") or (SITE .. "/series/")
   else
-    body, err = get(SITE .. "/search/" .. enc(q) .. "/")
+    base = page > 1 and (SITE .. "/page/" .. page .. "/?s=" .. enc(q)) or (SITE .. "/?s=" .. enc(q))
   end
+  local body, err = get(base)
   if not body then return { ok = false, error = err } end
+  local pages = page
+  for n in body:gmatch('href="[^"]*/page/(%d+)/') do pages = math.max(pages, tonumber(n) or 1) end
   local items, seen = {}, {}
   local pos = 1
   while true do
@@ -48,7 +52,7 @@ function M.search(p)
       items[#items + 1] = { id = slug, name = title, cover = img }
     end
   end
-  return { ok = true, data = { items = items, total = #items, pages = 1 } }
+  return { ok = true, data = { items = items, total = #items, pages = pages } }
 end
 
 function M.detail(p)

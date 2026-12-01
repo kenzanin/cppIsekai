@@ -10,7 +10,7 @@
   "image_referer": "https://madarascans.net/",
   "thumb_ratio": 0.7,
   "contract_version": 1,
-  "paginates": false,
+  "paginates": true,
   "capabilities": ["search", "detail", "chapters", "pages", "genres"],
   "params": { "site_url": "https://madarascans.net" },
   "logo": "logo.png",
