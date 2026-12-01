@@ -8,10 +8,7 @@ local function fetch(url)
   return body
 end
 
-local function strip(s)
-  s = s:gsub("<[^>]+>", ""):gsub("&nbsp;", " "):gsub("&amp;", "&")
-  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local function strip(s) return host.text.strip_html(tostring(s or "")) end
 
 local chnum = function(s, id) return tonumber(s:match("Chapter%s+(%d+%.?%d*)")) or tonumber(id:match("_(%d+)$")) or 0 end
 

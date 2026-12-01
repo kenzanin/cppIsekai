@@ -42,18 +42,11 @@ local function img_url_of(tag)
   return ""
 end
 
+-- host owns the number grammar (host.text.chapter_num); nil -> 0.
 local function chapter_num(label)
-  return tonumber((label or ""):match("(%d+%.?%d*)")) or 0
+  return host.text.chapter_num(tostring(label or "")) or 0
 end
 
-local function normalize_status(raw)
-  local l = (raw or ""):lower()
-  if l:find("ongoing") or l:find("on going") or l:find("updating") then return "Ongoing" end
-  if l:find("complete") then return "Completed" end
-  if l:find("hiatus") or l:find("hold") or l:find("pause") then return "Hiatus" end
-  if l:find("cancel") then return "Cancelled" end
-  return ""
-end
 
 local function form_encode(s)
   return (tostring(s or ""):gsub("[^%w%-_%.~]", function(c)
@@ -157,7 +150,7 @@ function M.detail(p)
     id = id,
     name = title ~= "" and title or id:gsub("%-", " "),
     cover = cover,
-    status = normalize_status(st),
+    status = host.text.normalize_status(st),
     tags = genres,
     authors = author ~= "" and { author } or {},
     artists = {},

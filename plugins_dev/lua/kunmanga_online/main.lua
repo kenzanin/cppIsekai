@@ -29,20 +29,12 @@ local function dashes_to_spaces(s) return (s:gsub("%-", " ")) end
 local function split_kinds(kind)
   local out = {}
   for k in tostring(kind or ""):gmatch("[^,]+") do
-    k = k:gsub("^%s+", ""):gsub("%s+$", "")
-    if k ~= "" then out[#out + 1] = k end
+    local name = k:gsub("^%s+", ""):gsub("%s+$", "")
+    if name ~= "" then out[#out + 1] = name end
   end
   return out
 end
 
-local function normalize_status(raw)
-  local l = (raw or ""):lower()
-  if l:find("ongoing") or l:find("on going") or l:find("updating") then return "Ongoing" end
-  if l:find("complete") then return "Completed" end
-  if l:find("hiatus") or l:find("hold") or l:find("pause") then return "Hiatus" end
-  if l:find("cancel") then return "Cancelled" end
-  return ""
-end
 
 local function json_headers()
   return { Accept = "application/json", Referer = SITE .. "/" }
@@ -108,7 +100,7 @@ function M.search(p)
         id = it.slug,
         name = it.name or it.slug,
         cover = cover_url(it.image_original),
-        status = normalize_status(it.status or ""),
+        status = host.text.normalize_status(it.status or ""),
         tags = #kinds > 0 and kinds or nil,
         author = it.author or "",
       }
@@ -136,7 +128,7 @@ function M.detail(p)
     id = id,
     name = title,
     cover = body:match('og:image"%s*content="([^"]+)"') or "",
-    status = normalize_status(status),
+    status = host.text.normalize_status(status),
     tags = tags,
     authors = {},
     artists = {},

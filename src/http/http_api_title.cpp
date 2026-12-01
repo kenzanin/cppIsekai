@@ -66,6 +66,9 @@ crow::response title_data_response(plugin::Host& plugins, BS::thread_pool<>& db,
             const auto row = store.saved_get(plugin, slug);
             return row ? row->status_flags : 0;
         });
+        // host owns the status vocabulary: every plugin's raw site text lands
+        // here once, so no plugin re-derives the five canonical strings.
+        body = detail::normalize_status_field(body);
         body = detail::inject_status_flags(body, flags);
     }
     if (method == "chapters") {

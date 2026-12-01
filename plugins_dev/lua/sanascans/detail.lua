@@ -46,7 +46,7 @@ return function(params)
     (string.match(body, 'property="og:description" content="([^"]*)"') or string.match(body, '"description":"([^"]*)"'))
       or ""
   )
-  local status = host.text.unescape(string.match(body, '"status":"([^"]*)"') or "")
+  local status = host.text.normalize_status(host.text.unescape(string.match(body, '"status":"([^"]*)"') or ""))
 
   local tags = {}
   -- (source captured the KEY "genre"/"category" instead of the value; fixed)

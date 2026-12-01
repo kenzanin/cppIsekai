@@ -12,6 +12,7 @@
 #include "http/http_routes.hpp" // http::on_pool (crow comes with it)
 #include "http/stale.hpp"       // kApiCacheTtl, envelope_data, stale_key
 
+#include "plugin/host_text_status.hpp" // status vocabulary is host-owned
 #include "plugin/plugin.hpp"
 #include "store/store.hpp"
 
@@ -79,6 +80,33 @@ inline std::string inject_status_flags(const std::string& envelope, int flags) {
     glz::generic value;
     value.data = static_cast<double>(flags);
     data->second.get_object()["status_flags"] = std::move(value);
+    return glz::write_json(env).value_or(envelope);
+}
+
+/** \brief Canonicalize the envelope's `status` through the host vocabulary so
+ *  every plugin (Lua/JS/wasm) shows and stores the same five strings without
+ *  re-deriving them; unrecognized site text passes through untouched. */
+inline std::string normalize_status_field(const std::string& envelope) {
+    glz::generic env;
+    if (glz::read_json(env, envelope) || !envelope_ok(env) || !env.is_object()) {
+        return envelope;
+    }
+    auto* const data = env.get_object().find("data");
+    if (data == env.get_object().end() || !data->second.is_object()) {
+        return envelope;
+    }
+    auto& obj = data->second.get_object();
+    const auto it = obj.find("status");
+    if (it == obj.end()) {
+        return envelope;
+    }
+    const auto* const raw = std::get_if<std::string>(&it->second.data);
+    if (raw == nullptr) {
+        return envelope;
+    }
+    glz::generic value;
+    value.data = plugin::host_text::normalize_status(*raw);
+    it->second = std::move(value);
     return glz::write_json(env).value_or(envelope);
 }
 } // namespace detail
@@ -236,7 +264,7 @@ inline void sync_saved_stats(Store& store, BS::thread_pool<>& db, const std::str
     }
     // detail envelope -> status + updated_at on save
     if (const auto d = detail::envelope_object(detail_env)) {
-        const std::string status = detail::envelope_str(*d, "status");
+        const std::string status = plugin::host_text::normalize_status(detail::envelope_str(*d, "status"));
         // library-dedup 1.2: synopsis (or 'description') + alt_titles from the SOURCE envelope
         std::string syn = detail::envelope_str(*d, "synopsis");
         if (syn.empty()) {

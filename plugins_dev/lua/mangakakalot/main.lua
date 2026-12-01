@@ -9,11 +9,7 @@ local CHSITE = "https://www.mangagoku.com"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local MAXCH = 2000 -- ponytail: chapter-cap ceiling; the API returns all in one shot
 
-local function strip(s)
-  s = tostring(s or ""):gsub("<[^>]*>", "")
-  s = s:gsub("&nbsp;", " "):gsub("&amp;", "&"):gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">")
-  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local function strip(s) return host.text.strip_html(tostring(s or "")) end
 
 local function curl(url)
   local ok, body = pcall(host.http.fetch_body, url,

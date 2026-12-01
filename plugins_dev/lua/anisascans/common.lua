@@ -31,17 +31,10 @@ local http_req = host.http.fetch_body
 
 -- ── genres ─────────────────────────────────────────────────────────────────
 
+-- host owns the number grammar (host.text.chapter_num): "Ch. 12.5" -> 12.5,
+-- "Vol. 3" -> 0, no number -> 0 here (chapter rows always need a number).
 local function chapter_num(s)
-  s = tostring(s or "")
-  local n = s:match("(%d+%.?%d*)%s*$")
-  if n then
-    return tonumber(n)
-  end
-  n = s:match("[Cc]hapter%s+(%d+%.?%d*)")
-  if n then
-    return tonumber(n)
-  end
-  return 0
+  return host.text.chapter_num(tostring(s or "")) or 0
 end
 
 local function find_all(s, pattern)

@@ -52,7 +52,9 @@ return function(params)
     end
   end
 
-  local status = body:match(">(Ongoing)<") and "ongoing" or (body:match(">(Completed)<") and "completed" or "")
+  -- host owns the status vocabulary (host.text.normalize_status); the site
+  -- prints "Ongoing"/"Completed" verbatim.
+  local status = host.text.normalize_status(body:match(">(Ongoing)<") or body:match(">(Completed)<") or "")
   local description = host.text.unescape(trim(body:match('name="description" content="([^"]*)"') or ""))
 
   return {

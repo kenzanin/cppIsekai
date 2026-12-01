@@ -78,13 +78,13 @@ TEST_CASE("saved stats: detail envelope sets the status, chapters-only keeps it"
     sync_saved_stats(store, db, "md", slug, detail, chapters_env(2));
     auto row = store.saved_get("md", slug);
     REQUIRE(row.has_value());
-    CHECK(row->status == "hiatus");
+    CHECK(row->status == "Hiatus"); // host vocabulary, not the raw site text
     CHECK((row->status_flags & 8) != 0); // category bit3 = hiatus
 
     sync_saved_stats(store, db, "md", slug, "", chapters_env(2)); // chapters-only: status stays
     row = store.saved_get("md", slug);
     REQUIRE(row.has_value());
-    CHECK(row->status == "hiatus");
+    CHECK(row->status == "Hiatus");
     CHECK((row->status_flags & 8) != 0);
 }
 

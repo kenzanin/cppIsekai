@@ -7,10 +7,7 @@ local function fetch(url)
   return body
 end
 
-local function strip(s)
-  s = s:gsub("<[^>]+>", ""):gsub("&nbsp;", " "):gsub("&amp;", "&")
-  return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local function strip(s) return host.text.strip_html(tostring(s or "")) end
 
 local search = function(p)
   local q = tostring(p.q or p.query or p.title or p.name or "")

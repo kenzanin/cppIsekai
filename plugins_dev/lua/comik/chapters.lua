@@ -32,12 +32,10 @@ return function(params)
   local out, bynum, seen = {}, {}, {}
   -- "Vol.0 Ch.2.4" / "Volume 1 Chapter 4.4" / "Ch.022": take the Ch/Chapter
   -- number, never the volume digit. Plain digit run is the last resort.
+  -- host owns the number grammar (host.text.chapter_num), so "Vol.0 Ch.2.4" and
+  -- "Ch.022" agree with every other plugin; nil (no number) -> 0.
   local function chapter_number(label)
-    if not label then
-      return 0
-    end
-    local n = label:match("[Cc]h%a*%.?%s*(%d+%.?%d*)") or label:match("(%d+%.?%d*)")
-    return tonumber(n) or 0
+    return host.text.chapter_num(tostring(label or "")) or 0
   end
   local function harvest(pagebody)
     local pos = pagebody:find('href="/chapter/', 1, true)

@@ -10,9 +10,6 @@
 #pragma once
 
 #include <re2/re2.h>
-#include <lexbor/dom/dom.h>
-#include <lexbor/html/html.h>
-#include <utf8proc.h>
 
 #include <algorithm>
 #include <chrono>

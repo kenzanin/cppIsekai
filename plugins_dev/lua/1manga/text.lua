@@ -9,11 +9,11 @@ function M.decomment(s)
 end
 
 function M.unesc(s)
-  return host.text.unescape(host.text.trim(tostring(s or "")))
+  return host.text.clean(s) -- trim + entity decode fixpoint, host-owned
 end
 
 function M.strip_tags(s)
-  return M.unesc((tostring(s or ""):gsub("<[^>]->", "")))
+  return host.text.strip_html(s) -- tags + entities + trim, host-owned
 end
 
 -- "12-08-2025" (M-D-Y, the site's chapter date) -> "2025-12-08".

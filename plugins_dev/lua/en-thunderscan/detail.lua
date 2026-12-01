@@ -28,7 +28,8 @@ return function(params)
     end
   end
 
-  local status = trim(cap([[(?s)<div class="imptdt">\s*<h1>\s*Status\s*</h1>\s*<i>([^<]+)</i>]], body) or "")
+  -- host owns the status vocabulary (host.text.normalize_status)
+  local status = host.text.normalize_status(trim(cap([[(?s)<div class="imptdt">\s*<h1>\s*Status\s*</h1>\s*<i>([^<]+)</i>]], body) or ""))
 
   local dblock = cap([[(?s)entry-content entry-content-single"[^>]*>(.*?)</div>]], body) or ""
   local description = host.re2.replace([[\s+]], " ", host.text.strip_html(dblock))

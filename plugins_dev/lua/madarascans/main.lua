@@ -2,12 +2,11 @@
 -- chapters on /series/<slug>/ (<slug>-chapter-N links), pages from inline "images":[...] JSON.
 local SITE = "https://madarascans.net"
 
+-- tag strip + entity decode is host.text.strip_html (source of truth); the
+-- local part is only the whitespace collapse the site's markup needs.
 local function clean(s)
   if not s then return "" end
-  s = s:gsub("<[^>]*>", " ")
-  s = s:gsub("&nbsp;", " "):gsub("&amp;", "&"):gsub("&quot;", '"'):gsub("&#(%d+);", function(n)
-    local c = tonumber(n); if c and c < 256 then return string.char(c) end return "" end)
-  return (s:gsub("%s+", " "))
+  return (host.text.strip_html(s):gsub("%s+", " "))
 end
 
 local function enc(s)
