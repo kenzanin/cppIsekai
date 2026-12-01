@@ -44,6 +44,18 @@ TEST_CASE("image engine manifest normalization") {
     CHECK(plugin::image_engine_name(plugin::ImageEngine::Unset).empty());
 }
 
+TEST_CASE("tls-client profile keys pass through to the Go shim") {
+    CHECK(fetch::tlsclient_profile("chrome_150") == "chrome_150");
+    CHECK(fetch::tlsclient_profile("chrome_154_PSK") == "chrome_154_PSK");
+    CHECK(fetch::tlsclient_profile("firefox_135") == "firefox_135");
+    CHECK(fetch::tlsclient_profile("safari_ipad_15_6") == "safari_ipad_15_6");
+
+    // Legacy curl-style names still degrade.
+    CHECK(fetch::tlsclient_profile("chrome116") == "chrome_120");
+    CHECK(fetch::tlsclient_profile("ff153") == "firefox_117");
+    CHECK(fetch::tlsclient_profile("") == "chrome_120");
+}
+
 TEST_CASE("linked engine honours only its own family profiles") {
     using fetch::LinkFamily;
     const auto family = fetch::linked_family();
@@ -98,14 +110,15 @@ TEST_CASE("chrome backend args validation (offline legs)") {
     }
 }
 
-TEST_CASE("tls-client profile map: family-level, foreign family degrades") {
+TEST_CASE("tls-client profile map: exact keys pass through, legacy degrades") {
     // keys verified against bogdanfinn/tls-client v1.18.1 MappedTLSClients
     CHECK(fetch::tlsclient_profile("chrome116") == "chrome_120");
     CHECK(fetch::tlsclient_profile("chrome124") == "chrome_120");
     CHECK(fetch::tlsclient_profile("") == "chrome_120");
     CHECK(fetch::tlsclient_profile("ff117") == "firefox_117");
-    CHECK(fetch::tlsclient_profile("firefox_148") == "firefox_117");
-    // chrome-only name never maps to firefox family
+    CHECK(fetch::tlsclient_profile("firefox_148") == "firefox_148");
+    CHECK(fetch::tlsclient_profile("safari_ipad_15_6") == "safari_ipad_15_6");
+    // curl-style name never switches to another family
     CHECK(fetch::tlsclient_profile("safari15_5") == "chrome_120");
 }
 
