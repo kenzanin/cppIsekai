@@ -123,6 +123,11 @@ inline void materialize_chapters(Store& store, BS::thread_pool<>& db, const std:
                 release_at = std::to_string(static_cast<long long>(*d));
             }
         }
+        // "0" is the plug-in sentinel for "no date"; keeping it would render
+        // 1970-01-01 (detail.js fmtDate), so the host drops it here.
+        if (release_at == "0") {
+            release_at.clear();
+        }
         seeds.push_back(ChapterSeed{.chapter_id = *id_s,
                                     .number = number,
                                     .title = detail::envelope_str(entry, "title"),

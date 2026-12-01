@@ -1,13 +1,7 @@
-// canonical status; unknown passes through, empty -> "unknown"
+// canonical status lives in the host (host.text.normalize_status); plugins
+// never re-derive the vocabulary.
 function normalize_status(s) {
-  s = String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (s === "") return "unknown";
-  if (s === "ongoing" || s === "ongoin" || s === "releasing" || s === "publishing") return "Ongoing";
-  if (s === "completed" || s === "finished") return "Completed";
-  if (s === "hiatus" || s === "onhaiatus") return "Hiatus";
-  if (s === "dropped" || s === "cancelled" || s === "canceled") return "Dropped";
-  if (s === "upcoming" || s === "notyetreleased") return "Upcoming";
-  return s;
+  return host.text.normalize_status(String(s || ""));
 }
 
 // get_body parity: "" on any failure (transport, non-200, malformed reply).

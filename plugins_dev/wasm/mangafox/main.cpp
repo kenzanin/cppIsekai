@@ -25,6 +25,7 @@ extern "C" int re2_find_all(unsigned, unsigned, unsigned, unsigned, unsigned, un
                             unsigned, unsigned);
 extern "C" int url_encode(unsigned, unsigned, unsigned, unsigned);
 extern "C" int text_strip_html(unsigned, unsigned, unsigned, unsigned);
+extern "C" int text_normalize_status(unsigned, unsigned, unsigned, unsigned);
 
 static std::string &body_buf() { static std::string s; return s; }  // last fetched page
 static std::string &rb1() { static std::string s; return s; }       // regex json, nesting level 0
@@ -169,7 +170,17 @@ static void detail_reply(const std::string &slug) {
         return r.size() && r[0].size() > 1 ? r[0][1] : std::string();
     };
     const std::string title = one("detail-info-right-title-font\">([^<]+)");
-    const std::string status = one("title-tip\">([^<]+)");
+    const std::string raw_status = one("title-tip\">([^<]+)");
+    // site ships "ONGOING"/"Ongoing (Scanlator)" -- host owns the vocabulary
+    std::string status;
+    {
+        std::string sb(64, '\0');
+        int n = raw_status.empty() ? 0
+                                   : text_normalize_status((unsigned)(size_t)raw_status.data(),
+                                                           (unsigned)raw_status.size(), (unsigned)(size_t)sb.data(),
+                                                           sb.size() - 1);
+        if (n > 0) status = sb.substr(0, (size_t)n);
+    }
     const std::string cover = one("og:image\" content=\"([^\"]+)");
     const std::string author = one("Author: <a[^>]*>([^<]+)</a>");
     const std::string artist = one("Artist: <a[^>]*>([^<]+)</a>");
