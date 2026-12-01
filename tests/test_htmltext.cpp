@@ -127,6 +127,10 @@ TEST_CASE("host_text: normalize_status keys collapse + synonyms + passthrough") 
     CHECK(normalize_status("Cancelled") == "Dropped");
     CHECK(normalize_status("Upcoming") == "Upcoming");
     CHECK(normalize_status("NotYetReleased") == "Upcoming");
+    CHECK(normalize_status("Ongoing series") == "Ongoing"); // compound site phrase
+    CHECK(normalize_status("Complete") == "Completed");
+    CHECK(normalize_status("Not yet completed") == "Upcoming");
+    CHECK(normalize_status("Dropped / Cancelled") == "Dropped");
     CHECK(normalize_status("") == "unknown");
     CHECK(normalize_status("###") == "unknown");
     CHECK(normalize_status("Season Break") == "Season Break"); // unrecognized passes through

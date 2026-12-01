@@ -2,7 +2,6 @@ local c = require("common")
 local BASE = c.BASE
 local UA = c.UA
 local LIMIT = c.LIMIT
-local STATUS = c.STATUS
 local get = c.get
 local txt = c.txt
 local cards = c.cards

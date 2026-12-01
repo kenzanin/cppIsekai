@@ -2,7 +2,6 @@ local c = require("common")
 local BASE = c.BASE
 local UA = c.UA
 local LIMIT = c.LIMIT
-local STATUS = c.STATUS
 local get = c.get
 local txt = c.txt
 local cards = c.cards
@@ -35,7 +34,7 @@ return function(params)
       id = id,
       name = txt(title or id),
       cover = "https://temp.compsci88.com/cover/fallback/" .. id .. ".jpg",
-      status = STATUS[string.lower(status or "")] or "unknown",
+      status = host.text.normalize_status(status or ""),
       tags = tags,
       authors = authors,
       artists = {},

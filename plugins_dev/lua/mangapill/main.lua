@@ -72,7 +72,7 @@ local detail = function(p)
   local cover = body:match('(https://[%w%.%-]+/file/mangapill/i/%d+%.%w+)')
   local tags = {}
   for t in body:gmatch('href="/genres/[^"]*">([^<]+)</a>') do table.insert(tags, strip(t)) end
-  return { ok = true, data = { name = strip(name), status = strip(status), description = strip(desc), cover = cover, tags = tags } }
+  return { ok = true, data = { name = strip(name), status = host.text.normalize_status(status), description = strip(desc), cover = cover, tags = tags } }
 end
 
 local M = { search = search, chapters = chapters, pages = pages, detail = detail }

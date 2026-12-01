@@ -35,81 +35,9 @@ end
 local function first(t)
   return type(t) == "table" and t[1] or nil
 end
+-- Host vocabulary is the single source of truth (host.text.normalize_status).
 local function status_of(text)
-  local t = tostring(text or ""):lower()
-  if t:find("ongoing", 1, true) then
-    return "ongoing"
-  end
-  if t:find("completed", 1, true) then
-    return "completed"
-  end
-  if t:find("dropped", 1, true) or t:find("cancelled", 1, true) then
-    return "cancelled"
-  end
-  if t:find("paused", 1, true) or t:find("hiatus", 1, true) then
-    return "hiatus"
-  end
-  return ""
-end
-
-local function clean(s)
-  return host.text.trim(host.text.unescape(host.text.strip_html(tostring(s or ""))))
-end
-local function first(t)
-  return type(t) == "table" and t[1] or nil
-end
-local function status_of(text)
-  local t = tostring(text or ""):lower()
-  if t:find("ongoing", 1, true) then
-    return "ongoing"
-  end
-  if t:find("completed", 1, true) then
-    return "completed"
-  end
-  if t:find("dropped", 1, true) or t:find("cancelled", 1, true) then
-    return "cancelled"
-  end
-  if t:find("paused", 1, true) or t:find("hiatus", 1, true) then
-    return "hiatus"
-  end
-  return ""
-end
-
-local function first(t)
-  return type(t) == "table" and t[1] or nil
-end
-local function status_of(text)
-  local t = tostring(text or ""):lower()
-  if t:find("ongoing", 1, true) then
-    return "ongoing"
-  end
-  if t:find("completed", 1, true) then
-    return "completed"
-  end
-  if t:find("dropped", 1, true) or t:find("cancelled", 1, true) then
-    return "cancelled"
-  end
-  if t:find("paused", 1, true) or t:find("hiatus", 1, true) then
-    return "hiatus"
-  end
-  return ""
-end
-
-local function status_of(text)
-  local t = tostring(text or ""):lower()
-  if t:find("ongoing", 1, true) then
-    return "ongoing"
-  end
-  if t:find("completed", 1, true) then
-    return "completed"
-  end
-  if t:find("dropped", 1, true) or t:find("cancelled", 1, true) then
-    return "cancelled"
-  end
-  if t:find("paused", 1, true) or t:find("hiatus", 1, true) then
-    return "hiatus"
-  end
-  return ""
+  return host.text.normalize_status(text)
 end
 
 local function series_url(slug)

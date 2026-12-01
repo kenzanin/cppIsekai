@@ -66,7 +66,7 @@ local detail = function(p)
   return { ok = true, data = {
     id = slug,
     name = strip(info:match("<h1>([^<]+)</h1>") or slug:gsub("%-", " ")),
-    status = row("Status"),
+    status = host.text.normalize_status(row("Status")),
     author = row("Author%(s%)"),
     cover = body:match('class="manga%-info%-pic".-src="([^"]+)"') or cover(slug),
     description = strip(desc),

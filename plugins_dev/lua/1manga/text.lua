@@ -29,26 +29,7 @@ end
 -- truth; we feed it already-canonical values: status is lowercase canonical,
 -- tags are lowercase trimmed/collapsed/deduped. Same shape the store folds.
 function M.normalize_status(s)
-  s = tostring(s or ""):lower():gsub("[^a-z0-9]", "")
-  if s == "" then
-    return "unknown"
-  end
-  if s == "ongoing" or s == "ongoin" or s == "releasing" or s == "publishing" then
-    return "ongoing"
-  end
-  if s == "completed" or s == "finished" then
-    return "completed"
-  end
-  if s == "hiatus" or s == "onhaiatus" then
-    return "hiatus"
-  end
-  if s == "dropped" or s == "cancelled" or s == "canceled" then
-    return "dropped"
-  end
-  if s == "upcoming" or s == "notyetreleased" then
-    return "upcoming"
-  end
-  return s
+  return host.text.normalize_status(s)
 end
 
 function M.normalize_tag(s)

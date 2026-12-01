@@ -7,19 +7,6 @@
 -- Envelope { ok, data | error }; canonical manga fields per the mangafire plugin.
 local API = "https://4ucomics.com/api/v1"
 
--- Site vocab (anilist-style) -> canonical lowercase; unknown falls to "unknown".
-local STATUS = {
-  RELEASING = "ongoing",
-  ONGOING = "ongoing",
-  FINISHED = "completed",
-  COMPLETED = "completed",
-  HIATUS = "hiatus",
-  CANCELLED = "dropped",
-  DROPPED = "dropped",
-  NOT_YET_RELEASED = "upcoming",
-  UPCOMING = "upcoming",
-}
-
 local function proxy_img(u)
   if type(u) ~= "string" or u == "" then
     return u
@@ -27,11 +14,13 @@ local function proxy_img(u)
   return API .. "/img?url=" .. host.url_encode(u)
 end
 
+-- Host vocabulary is the single source of truth (host.text.normalize_status);
+-- the site sends anilist-style words (RELEASING/FINISHED/...), first wins.
 local function status_of(list)
   for _, s in ipairs(list or {}) do
-    local m = STATUS[string.upper(tostring(s))]
-    if m then
-      return m
+    local st = host.text.normalize_status(tostring(s))
+    if st ~= "unknown" then
+      return st
     end
   end
   return "unknown"
@@ -63,7 +52,6 @@ end
 
 return {
   API = API,
-  STATUS = STATUS,
   proxy_img = proxy_img,
   status_of = status_of,
   get_json = get_json,

@@ -68,15 +68,13 @@ function M.detail(p)
       local gl = g:lower()
       if g ~= "" and not gseen[gl] then gseen[gl] = true; genres[#genres + 1] = g end
     end
+  -- Status row is absent on this theme; host decides the canonical word.
   local st = body:match('<h1>%s*Status%s*</h1>%s*<i>([^<]-)</i>') or ""
-  local l = st:lower()
-  local norm = "Ongoing"
-  if l:find("complete") then norm = "Completed" elseif l:find("hiatus") then norm = "Hiatus" end
   return { ok = true, data = {
     id = id,
     name = title,
     cover = body:match('property="og:image" content="([^"]+)"') or "",
-    status = st ~= "" and norm or "",
+    status = host.text.normalize_status(st),
     tags = genres,
     authors = {},
     artists = {},

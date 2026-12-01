@@ -1,6 +1,5 @@
 local c = require("common")
 local API = c.API
-local STATUS = c.STATUS
 local proxy_img = c.proxy_img
 local status_of = c.status_of
 local get_json = c.get_json

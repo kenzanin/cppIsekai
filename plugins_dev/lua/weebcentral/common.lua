@@ -9,15 +9,6 @@
 local BASE = "https://weebcentral.com"
 local LIMIT = 32
 
-local STATUS = {
-  complete = "completed",
-  ongoing = "ongoing",
-  hiatus = "hiatus",
-  cancelled = "dropped",
-  dropped = "dropped",
-  upcoming = "upcoming",
-}
-
 -- Card = one top-level '<article class="bg-base-300' block; the desktop anchor
 -- inside it carries ULID + slug + title, Year/Status/Tags live in the trailing
 -- section of the same block. Scope = [previous sentinel, next sentinel).
@@ -82,7 +73,7 @@ local function cards(body)
         id = ulid,
         name = txt(title),
         cover = "https://temp.compsci88.com/cover/fallback/" .. ulid .. ".jpg",
-        status = STATUS[string.lower(status or "")] or "unknown",
+        status = host.text.normalize_status(status or ""),
         tags = tags,
         authors = authors,
         release_at = year and (year .. "-01-01") or 0,
@@ -93,4 +84,4 @@ local function cards(body)
   return out
 end
 
-return { BASE = BASE, UA = UA, LIMIT = LIMIT, STATUS = STATUS, get = get, txt = txt, cards = cards }
+return { BASE = BASE, UA = UA, LIMIT = LIMIT, get = get, txt = txt, cards = cards }

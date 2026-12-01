@@ -77,6 +77,24 @@ inline std::string normalize_status(std::string_view raw) {
     if (auto it = kMap.find(k); it != kMap.end()) {
         return it->second;
     }
+    // Real sites ship compound phrases ("Ongoing series", "Complete",
+    // "Not yet completed") that never match a key exactly. Ordered containment
+    // keeps one vocabulary without asking plugins to pre-chew upstream text.
+    struct Rule {
+        std::string_view needle;
+        std::string_view canon;
+    };
+    static constexpr Rule kRules[] = {
+        {"notyet", "Upcoming"},   {"ongoing", "Ongoing"},  {"releasing", "Ongoing"},
+        {"publishing", "Ongoing"}, {"complete", "Completed"}, {"finish", "Completed"},
+        {"hiatus", "Hiatus"},     {"onhold", "Hiatus"},    {"pause", "Hiatus"},
+        {"cancel", "Dropped"},    {"drop", "Dropped"},     {"upcoming", "Upcoming"},
+    };
+    for (const auto& r : kRules) {
+        if (k.find(r.needle) != std::string::npos) {
+            return std::string(r.canon);
+        }
+    }
     return std::string(raw); // pass-through for unrecognized vocabulary
 }
 
