@@ -8,6 +8,7 @@
 local BASE = "https://madaradex.org" -- manifest site_url
 local AJAX = BASE .. "/wp-admin/admin-ajax.php"
 local MANGA_PATH = "/title/"
+local INDEX = BASE .. "/all/" -- reader-theme index: the only server-rendered list
 
 -- One handshake per load: MadaraDex intercepts requests while mdx_auth is
 -- missing, the POST reply sets it in the per-plugin jar.
@@ -80,6 +81,19 @@ local function img_src(fragment)
   return ""
 end
 
+-- Index filter form -> { ["Action"] = 9, ... }; the only genre id table the
+-- theme exposes (search filters by id, the UI shows names).
+local function genre_ids(body)
+  local map = {}
+  for _, m in ipairs(host.re2.find_all([[data-genre-fallback>([^<]+)<select name="genre_state\[(\d+)]], body)) do
+    local name = host.text.unescape(host.text.trim(m[2] or ""))
+    if name ~= "" then
+      map[name] = m[3]
+    end
+  end
+  return map
+end
+
 -- name -> slug map filled by methods.genres; search resolves UI genre names.
 local genre_map = nil
 
@@ -96,6 +110,7 @@ return {
   abs_url = abs_url,
   manga_url = manga_url,
   img_src = img_src,
+  INDEX = INDEX,
+  genre_ids = genre_ids,
   genre_map = genre_map,
-  SEARCH_DISABLED = SEARCH_DISABLED,
 }

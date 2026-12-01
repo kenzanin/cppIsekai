@@ -5,6 +5,7 @@
 #include "fetch/fetch_internal.hpp"
 #include "fetch/fetch_tlsclient.hpp"
 #include "plugin/fetch_defaults.hpp"
+#include "plugin/http_client.hpp" // checked_profile: manifest pin vs curl-target guard
 
 #include <msgpack.h>
 
@@ -54,6 +55,15 @@ TEST_CASE("tls-client profile keys pass through to the Go shim") {
     CHECK(fetch::tlsclient_profile("chrome116") == "chrome_120");
     CHECK(fetch::tlsclient_profile("ff153") == "firefox_117");
     CHECK(fetch::tlsclient_profile("") == "chrome_120");
+}
+
+TEST_CASE("checked_profile keeps a tls-client key instead of falling back") {
+    // 2026-12: a manifest fetch_profile=chrome_150 was silently downgraded to the
+    // host default (chrome116) because is_known_target only knew curl targets.
+    CHECK(plugin::checked_profile("chrome_150", "chrome116") == "chrome_150");
+    CHECK(plugin::checked_profile("firefox_135", "chrome116") == "firefox_135");
+    CHECK(plugin::checked_profile("chrome116", "chrome116") == "chrome116");
+    CHECK(plugin::checked_profile("not-a-profile", "chrome116") == "chrome116");
 }
 
 TEST_CASE("linked engine honours only its own family profiles") {

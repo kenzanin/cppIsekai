@@ -25,14 +25,17 @@ return function(params)
     local li = m[1]
     local href = find1(li, [[href="([^"]+)"]])
     local cid = href and find1(href, [[/([^/]+)/?$]])
-    local label = host.text.trim(host.text.strip_html(find1(li, [[(?s)<a[^>]*>(.*?)</a>]]) or ""))
     if href and cid and cid ~= "" and not seen[cid] then
       seen[cid] = true
+      -- reader theme ships machine fields: data-chapter-number/-release
+      local label = find1(li, [[data-original-chapter-name="([^"]+)]]) or ""
+      local num = tonumber(find1(li, [[data-chapter-number="([\d.]+)]]) or "") or host.text.chapter_num(label) or 0
+      local stamp = tonumber(find1(li, [[data-chapter-release="(\d+)]]) or "") or 0
       chapters[#chapters + 1] = {
         id = slug .. ":" .. cid,
-        number = host.text.chapter_num(label) or 0,
-        title = label,
-        release_at = 0, -- Madara dates are human strings
+        number = num,
+        title = label ~= "" and label or ("Chapter " .. tostring(num)),
+        release_at = stamp,
         pages = 0,
       }
     end

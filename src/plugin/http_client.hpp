@@ -6,6 +6,7 @@
  *  task 1.1; the machinery moved verbatim to src/fetch/). */
 
 #include "fetch/fetch.hpp"
+#include "fetch/fetch_tlsclient.hpp" // tls-client snake_case keys are valid profiles too
 #include "plugin/fetch_defaults.hpp"
 
 #include <filesystem>
@@ -39,7 +40,7 @@ inline std::string checked_profile(std::string want, const std::string& live_def
     if (want == "lightpanda" || want == "obscura") {
         return want; // headless-renderer engines (fetch::sync rendered_fetch)
     }
-    if (!fetch::is_known_target(want)) {
+    if (!fetch::is_known_target(want) && fetch::tlsclient_profile(want) != want) {
         spdlog::warn("[fetch] unknown profile '{}' -> using '{}'", want, live_default);
         want = live_default.empty() ? "chrome116" : live_default;
     }
