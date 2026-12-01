@@ -35,7 +35,9 @@ local search = function(p)
       })
     end
   end
-  return { ok = true, data = { items = items, total = #items } }
+  -- ponytail: site ignores ?page=<n> (byte-identical body), so one request has
+  -- every row; report pages=1 instead of advertising 4 dead pager links.
+  return { ok = true, data = { items = items, total = #items, pages = 1 } }
 end
 
 local detail = function(p)
@@ -55,6 +57,8 @@ local detail = function(p)
   end
   local status = row("This is") or ""
   status = status:gsub("%s+series%s*$", "")
+  -- host owns the status vocabulary: "On Going" -> "Ongoing"
+  status = host.text.normalize_status(status)
   local img_block = body:match('class="manga_series_image">(.-)</div>') or ""
   local genre_block = body:match('class="series_sub_genre_list">(.-)</div>') or ""
   local desc_block = body:match('class="manga_series_description">.-<p>(.-)</p>')
