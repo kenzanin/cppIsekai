@@ -60,7 +60,15 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
         // accept either so ported plugins keep their referer/engine defaults.
         rt.info.website = m.website.value_or(m.site_url.value_or(""));
         rt.info.image_referer = m.image_referer.value_or("");
-        rt.info.image_engine = m.image_engine.value_or("");
+        // One normalized image-fetch knob: legacy values still load but warn.
+        const std::string raw_engine = m.image_engine.value_or("");
+        const ImageFetchSpec ifx = normalize_image_engine(raw_engine, m.image_profile.value_or(""));
+        rt.info.image_engine = std::string(image_engine_name(ifx.engine));
+        rt.info.image_profile = ifx.profile;
+        if (!raw_engine.empty() && raw_engine != rt.info.image_engine) {
+            spdlog::warn("{} {}: image_engine '{}' deprecated -> '{}' (profile '{}')", kind, folder, raw_engine,
+                         rt.info.image_engine, ifx.profile);
+        }
         rt.info.image_ua = m.image_ua.value_or(m.user_agent.value_or(""));
         if (m.cache_ttl) {
             rt.info.cache_ttl = *m.cache_ttl;

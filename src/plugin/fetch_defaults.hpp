@@ -19,6 +19,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace plugin {
@@ -146,6 +148,53 @@ inline std::string effective_proxy(const std::string& host_proxy, const FetchDef
 
 inline long effective_timeout_ms(long host_ms, const FetchDefaults& d) {
     return d.timeout_ms > 0 ? static_cast<long>(d.timeout_ms) : host_ms;
+}
+
+/** \brief Image-fetch engine selected by a plugin manifest. Unset keeps the
+ *  legacy plain-curl path (no manifest knob); the two named values are the
+ *  only compliance states for new plugins. */
+enum class ImageEngine { Unset, TlsClient, CurlImpersonate };
+
+struct ImageFetchSpec {
+    ImageEngine engine = ImageEngine::Unset;
+    std::string profile;
+};
+
+/** \brief Manifest image_engine (and optional image_profile) -> one canonical
+ *  engine plus its profile. Legacy `cli:<p>` maps to curl_impersonate/<p>; a
+ *  bare curl-style name (e.g. chrome116) maps to tls_client/<p>. A non-empty
+ *  \p pin always wins. ponytail: family-only defaulting; add a version table
+ *  when a plugin needs an exact tls-client key from a short name. */
+inline ImageFetchSpec normalize_image_engine(std::string_view raw, std::string_view pin = {}) {
+    ImageFetchSpec out;
+    if (raw == "tls_client") {
+        out.engine = ImageEngine::TlsClient;
+    } else if (raw == "curl_impersonate") {
+        out.engine = ImageEngine::CurlImpersonate;
+    } else if (raw.starts_with("cli:")) {
+        out.engine = ImageEngine::CurlImpersonate;
+        out.profile = std::string(raw.substr(4));
+    } else if (!raw.empty()) {
+        out.engine = ImageEngine::TlsClient;
+        out.profile = std::string(raw);
+    }
+    if (!pin.empty()) {
+        out.profile = std::string(pin);
+    }
+    if (out.engine == ImageEngine::CurlImpersonate && out.profile.empty()) {
+        out.profile = "chrome150"; // harimanga-verified CLI default
+    }
+    return out;
+}
+
+/** \brief Canonical manifest spelling; empty for the legacy unset path. */
+inline std::string_view image_engine_name(ImageEngine engine) {
+    switch (engine) {
+    case ImageEngine::TlsClient: return "tls_client";
+    case ImageEngine::CurlImpersonate: return "curl_impersonate";
+    case ImageEngine::Unset: break;
+    }
+    return {};
 }
 
 } // namespace plugin

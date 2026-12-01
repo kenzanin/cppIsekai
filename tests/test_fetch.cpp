@@ -23,6 +23,27 @@ TEST_CASE("loopback url detection for the proxy exemption") {
     CHECK_FALSE(fetch::is_loopback_url("http://localhost.example/x")); // suffix host
 }
 
+TEST_CASE("image engine manifest normalization") {
+    using plugin::ImageEngine;
+    const auto legacy_cli = plugin::normalize_image_engine("cli:chrome150");
+    CHECK(legacy_cli.engine == ImageEngine::CurlImpersonate);
+    CHECK(legacy_cli.profile == "chrome150");
+
+    const auto legacy_curl = plugin::normalize_image_engine("chrome116");
+    CHECK(legacy_curl.engine == ImageEngine::TlsClient);
+    CHECK(legacy_curl.profile == "chrome116"); // tlsclient_profile() maps it to chrome_120
+
+    const auto pinned = plugin::normalize_image_engine("curl_impersonate", "firefox_135");
+    CHECK(pinned.engine == ImageEngine::CurlImpersonate);
+    CHECK(pinned.profile == "firefox_135");
+
+    const auto tls = plugin::normalize_image_engine("tls_client");
+    CHECK(tls.engine == ImageEngine::TlsClient);
+    CHECK(tls.profile.empty());
+    CHECK(plugin::image_engine_name(tls.engine) == "tls_client");
+    CHECK(plugin::image_engine_name(plugin::ImageEngine::Unset).empty());
+}
+
 TEST_CASE("linked engine honours only its own family profiles") {
     using fetch::LinkFamily;
     const auto family = fetch::linked_family();

@@ -150,10 +150,22 @@ one engine is linked per daemon. Current config: `tlsclient`.
 Naming trap: curl-style `chrome116` and tls-client `chrome_116` are different keys.
 `tlsclient_profile()` degrades the former to `chrome_120`; use the snake_case form to pin a version.
 
-Images go through the same gate via `image_engine`, with two escapes:
+### Plugin image-fetch contract
 
-- `image_engine = cli:chrome150` — system `curl-impersonate` CLI, used by harimanga with `cf_clearance` + UA + Referer. Verified 200 there; `tlsclient` + `chrome_150` and linked `chrome116` both return 403.
-- `uploads.mangadex.org` — system curl CLI (OpenSSL), historical CDN exception.
+Every `main.json` declares one of two image engines (no other spelling is compliant):
+
+```json
+"image_engine": "tls_client"        // default; uses the linked fetch gate
+"image_engine": "curl_impersonate"  // out-of-process CLI escape
+"image_profile": "chrome150"         // optional; CLI default is chrome150
+```
+
+Legacy `cli:chrome150` and bare `chrome116` still load but warn and normalize to
+the enum above. `user_agent` and `image_ua` remain separate fields; `image_ua`
+falls back to `user_agent`. Neither needs a host rebuild to change.
+
+- `curl_impersonate` — harimanga with `cf_clearance` + UA + Referer. Verified 200 at `chrome150`; `tlsclient` + `chrome_150` and linked `chrome116` both return 403 there.
+- `uploads.mangadex.org` — system curl CLI (OpenSSL), historical CDN exception, checked before any per-plugin engine.
 - `lightpanda`/`obscura` profiles route to the headless renderer, GET only (4ucomics/comix). CDP Chrome under **Browser automation** is a separate path.
 
 ## Database

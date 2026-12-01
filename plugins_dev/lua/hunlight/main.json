@@ -1,4 +1,5 @@
 {
+  "image_engine": "tls_client",
   "name": "HunlightComics",
   "version": "1.0.0",
   "runtime": "lua",

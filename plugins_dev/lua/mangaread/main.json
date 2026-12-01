@@ -1,4 +1,5 @@
 {
+  "image_engine": "tls_client",
   "verify_url": "https://www.mangaread.org",
   "thumb_ratio": 0.703,
   "name": "MangaRead",
