@@ -1,4 +1,4 @@
--- madarascans.net: TS "mangareader" child theme. search=/series/?name= (alt-title aware),
+-- madarascans.net: TS "mangareader" child theme. search=/search/<q>/ (alt-title aware),
 -- chapters on /series/<slug>/ (<slug>-chapter-N links), pages from inline "images":[...] JSON.
 local SITE = "https://madarascans.net"
 
@@ -28,7 +28,7 @@ function M.search(p)
   if q == "" then
     body, err = get(SITE .. "/series/")
   else
-    body, err = get(SITE .. "/series/?name=" .. enc(q))
+    body, err = get(SITE .. "/search/" .. enc(q) .. "/")
   end
   if not body then return { ok = false, error = err } end
   local items, seen = {}, {}
@@ -59,12 +59,12 @@ function M.detail(p)
   local title = clean(body:match('<h1[^>]*>(.-)</h1>'))
   if title == "" then title = id:gsub("%-", " ") end
   local genres, gseen = {}, {}
-    for g in body:gmatch('href="[^"]-/genres/[^"]">([^<]-)<') do
-      g = clean(g)
+    for raw in body:gmatch('href="[^"]*/genres/[^"]*"[^>]*>([^<]-)<') do
+      local g = clean(raw)
       local gl = g:lower()
       if g ~= "" and not gseen[gl] then gseen[gl] = true; genres[#genres + 1] = g end
     end
-  local st = body:match("Status</span>.-<span[^>]*>([^<]-)</span>") or ""
+  local st = body:match('<h1>%s*Status%s*</h1>%s*<i>([^<]-)</i>') or ""
   local l = st:lower()
   local norm = "Ongoing"
   if l:find("complete") then norm = "Completed" elseif l:find("hiatus") then norm = "Hiatus" end
@@ -76,7 +76,7 @@ function M.detail(p)
     tags = genres,
     authors = {},
     artists = {},
-    description = clean(body:match('class="review%-content[^"]*">(.-)</div>') or ""),
+    description = clean(body:match('itemprop="description">(.-)</div>') or ""),
     url = SITE .. "/series/" .. id .. "/",
   } }
 end
@@ -135,7 +135,7 @@ function M.genres()
     local slug = n:lower():gsub("%s+", "-")
     if n ~= "" and not seen[slug] then
       seen[slug] = true
-      out[#out + 1] = { name = n, slug = slug }
+      out[#out + 1] = n -- ABI genres[] is a string; UI renders x-text=g directly
     end
   end
   return { ok = true, data = out }

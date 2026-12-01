@@ -46,7 +46,7 @@ local search = function(p)
     local slug = href:match("/manga/([^/?#\"]+)")
     if slug and not seen[slug] then
       seen[slug] = true
-      items[#items + 1] = { id = slug, name = strip(name), cover_url = cover(slug), url = href }
+      items[#items + 1] = { id = slug, name = strip(name), cover = cover(slug), url = href }
     end
   end
   return { ok = true, data = { items = items, total = #items } }
@@ -68,7 +68,7 @@ local detail = function(p)
     name = strip(info:match("<h1>([^<]+)</h1>") or slug:gsub("%-", " ")),
     status = row("Status"),
     author = row("Author%(s%)"),
-    cover_url = body:match('class="manga%-info%-pic".-src="([^"]+)"') or cover(slug),
+    cover = body:match('class="manga%-info%-pic".-src="([^"]+)"') or cover(slug),
     description = strip(desc),
     tags = tags,
   } }

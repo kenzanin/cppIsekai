@@ -28,6 +28,50 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         // curl CLI below is the only engine proven there. ponytail: host-string
         // match, add a parsed-host check if more CDN exceptions appear.
         const bool md_uploads = url.find("uploads.mangadex.org") != std::string::npos;
+        // Shell-safe single-quote for argv fragments (URL, Referer, profile alike).
+        const auto quote = [](const std::string& s) {
+            std::string out;
+            for (const char c : s) {
+                out += c == '\'' ? "'\\''" : std::string(1, c);
+            }
+            return out;
+        };
+        // Manifest `image_engine: cli:<profile>` opts into the system
+        // curl-impersonate CLI. The linked lib is v0.6.1 (chrome<=116); newer
+        // CF zones accept only a fresher fingerprint (harimanga: chrome150).
+        // Same jar/UA/Referer bridge as the in-process path, no second TLS
+        // stack in the daemon. ponytail: CLI-only escape hatch; promote to a
+        // generic out-of-process fetch helper if a second site needs it.
+        if (!md_uploads && ifx.engine.rfind("cli:", 0) == 0) {
+            std::string cmd = "curl-impersonate -sfL --max-time 30 --impersonate '" +
+                              quote(ifx.engine.substr(4)) + "'";
+            const std::string jar = plugin::cookie_jar_path(plugin);
+            if (std::error_code ec; std::filesystem::exists(jar, ec) && !ec) {
+                cmd += " -b '" + quote(jar) + "'";
+            }
+            if (!ifx.ua.empty()) {
+                cmd += " -A '" + quote(ifx.ua) + "'";
+            }
+            if (const std::string referer = plugins.image_referer_for_url(url, plugin);
+                !referer.empty() && referer != "none") {
+                cmd += " -e '" + quote(referer) + "'";
+            }
+            cmd += " '" + quote(url) + "'";
+            FILE* pipe = popen(cmd.c_str(), "r");
+            if (!pipe) {
+                return std::nullopt;
+            }
+            std::string body;
+            char buf[65536];
+            size_t n = 0;
+            while ((n = fread(buf, 1, sizeof buf, pipe)) > 0) {
+                body.append(buf, n);
+            }
+            if (pclose(pipe) != 0) {
+                return std::nullopt;
+            }
+            return body;
+        }
         if (!ifx.engine.empty() && !md_uploads) {
             fetch::Request rq;
             rq.url = url;
@@ -51,14 +95,6 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             }
             return std::nullopt;
         }
-        // Shell-safe single-quote for argv fragments (URL and Referer alike).
-        const auto quote = [](const std::string& s) {
-            std::string out;
-            for (const char c : s) {
-                out += c == '\'' ? "'\\''" : std::string(1, c);
-            }
-            return out;
-        };
         // -f: HTTP errors become non-zero exits, never cached bodies.
         // Per-site image Referer, data-driven (js-image-referer-gap): the
         // plugin's manifest `image_referer` override, else `website` origin.
@@ -68,7 +104,14 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
                 referer = " -e '" + quote(ref) + "'";
             }
         }
-        FILE* pipe = popen(("curl -sfL --max-time 30" + referer + " '" + quote(url) + "' 2>/dev/null").c_str(), "r");
+        // Manifest UA, not curl's default: CF-fronted image CDNs answer 403 to
+        // `curl/x.y` even with the right Referer (mangapill's cdn).
+        std::string agent;
+        if (const std::string ua = plugins.image_fetch(plugin).ua; !ua.empty()) {
+            agent = " -A '" + quote(ua) + "'";
+        }
+        FILE* pipe =
+            popen(("curl -sfL --max-time 30" + agent + referer + " '" + quote(url) + "' 2>/dev/null").c_str(), "r");
         if (!pipe) {
             return std::nullopt;
         }

@@ -30,7 +30,7 @@ local search = function(p)
       table.insert(items, {
         id = slug,
         name = strip(title),
-        cover_url = string.format("https://images.mangafreak.me/manga_images/%s.jpg", slug:lower()),
+        cover = string.format("https://images.mangafreak.me/manga_images/%s.jpg", slug:lower()),
         url = host_url .. "/Manga/" .. slug,
       })
     end
@@ -70,7 +70,7 @@ local detail = function(p)
     status = status,
     author = row("Written by") or row("Written By"),
     artist = row("Illustrated by") or row("Illustrated By"),
-    cover_url = img_block:match('<img[^>]*src="([^"]*)"'),
+    cover = img_block:match('<img[^>]*src="([^"]*)"'),
     tags = tags,
     description = strip(desc_block or ""),
   } }

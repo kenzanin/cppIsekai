@@ -17,7 +17,9 @@ inline std::string_view tlsclient_profile(std::string_view profile) noexcept {
     if (family_of(profile) == Family::Firefox) {
         return "firefox_117";
     }
-    return "chrome_120";  // no chrome_116 key in MappedTLSClients
+    // tls-client keys are snake_case; curl-style names still round to chrome_120.
+    if (profile.starts_with("chrome_")) return profile;
+    return "chrome_120";
 }
 
 /** \brief Serve one request through the dlopen'd tls-client shared library.

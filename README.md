@@ -135,6 +135,27 @@ local out = host.browser.call("evaluate", { script = HARVEST }) -- promise: scro
 Manifest knob: `"image_referer": "none"` sends image fetches with no `Referer` at all (one CDN
 403s any referer); any other value overrides the derived origin.
 
+## Fetch profile matrix
+
+`fetch_engine` is a build-time choice (`.xmake/linux/x86_64/release/xmake.conf`, then `xmake -y`);
+one engine is linked per daemon. Current config: `tlsclient`.
+
+| Engine (`xmake f --fetch_engine=`) | Profile keys it handles | TLS stack | Notes |
+| --- | --- | --- | --- |
+| `chrome` | `chrome99`…`chrome116`, `edge99`, `edge101`, `safari15_3`, `safari15_5` | vendored curl-impersonate chrome 0.6.1 (BoringSSL) | linked via `DT_NEEDED`; `ff*`/`tor*` only whitelisted, no real ff engine |
+| `firefox` | `ff91esr`, `ff95`, `ff98`, `ff100`, `ff102`, `ff109`, `ff117` | vendored curl-impersonate ff 0.6.1 (NSS) | one engine per process — never co-loaded with chrome; plugin gate still whitelists `ff153`…`ff155` and warns on the older names |
+| `system` | any (ignored) | system libcurl (OpenSSL) | plain TLS, no impersonation |
+| `tlsclient` (active) | `chrome_103`…`chrome_150`, `firefox_102`…`firefox_148`, `safari_*`, `ios_*`, `android_*` — 86 keys in `MappedTLSClients` | Go `bogdanfinn/tls-client` v1.18.1 via `libtlsc.so`, MessagePack C ABI | snake_case keys; explicit `chrome_*` passes through, other chrome-style names round to `chrome_120`, Firefox family → `firefox_117` |
+
+Naming trap: curl-style `chrome116` and tls-client `chrome_116` are different keys.
+`tlsclient_profile()` degrades the former to `chrome_120`; use the snake_case form to pin a version.
+
+Images go through the same gate via `image_engine`, with two escapes:
+
+- `image_engine = cli:chrome150` — system `curl-impersonate` CLI, used by harimanga with `cf_clearance` + UA + Referer. Verified 200 there; `tlsclient` + `chrome_150` and linked `chrome116` both return 403.
+- `uploads.mangadex.org` — system curl CLI (OpenSSL), historical CDN exception.
+- `lightpanda`/`obscura` profiles route to the headless renderer, GET only (4ucomics/comix). CDP Chrome under **Browser automation** is a separate path.
+
 ## Database
 
 One SQLite file (`data/library.db`), one long-lived ORM connection (plus short raw opens for the JSONB and raw-SQL paths), all store access funneled through `src/store/` — plugins never touch SQLite directly (host `storage.*` only). There are **no enforced foreign keys**: every relationship is a logical key on the string pair `(plugin, slug)`, and `saved_manga` is the root of the data the user keeps. For a pair with no saved row the store keeps its browse state in process memory instead, so no child row can exist without a master row.

@@ -17,18 +17,22 @@ local search = function(p)
   host.log.info("mangapill search: q=" .. q .. " keys=" .. tostring(p.name) .. "," .. tostring(p.title) .. "," .. tostring(p.q))
   local body = fetch(string.format("%s/search?q=%s&page=%s", host_url, q:gsub(" ", "+"), tostring(p.page or 1)))
   if not body then return { ok = false, error = "fetch failed" } end
-  local items, seen = {}, {}
-  for u, img in body:gmatch('href="(/manga/%d+/[^"]+)".-data%-src="([^"]+)"') do
-    if not seen[u] then
-      seen[u] = true
-      local slug = u:match("/manga/(%d+/.+)$")
-      table.insert(items, {
-        id = u:match("^/manga/(%d+)"),
-        slug = slug,        name = strip(slug:gsub("^%d+/", ""):gsub("%-", " ")),
-        cover_url = img,
-        url = host_url .. u,
-      })
-    end
+  -- each card has two anchors (cover + title) sharing one href, so an href-then-
+  -- data-src match pairs a card's link with the NEXT card's cover (grid looks
+  -- shifted by one): pair the ordered slug list with the ordered cover list.
+  local items, ids, covers = {}, {}, {}
+  for u in body:gmatch('href="(/manga/%d+/[^"]+)"') do
+    if ids[#ids] ~= u then ids[#ids + 1] = u end
+  end
+  for img in body:gmatch('data%-src="([^"]+)"') do covers[#covers + 1] = img end
+  for i, u in ipairs(ids) do
+    local slug = u:match("/manga/(%d+/.+)$")
+    items[i] = {
+      id = u:match("^/manga/(%d+)"),
+      slug = slug,        name = strip(slug:gsub("^%d+/", ""):gsub("%-", " ")),
+      cover = covers[i] or "",
+      url = host_url .. u,
+    }
   end
   return { ok = true, data = { items = items, total = #items } }
 end
@@ -38,7 +42,10 @@ local chapters = function(p)
   if not body then return { ok = false, error = "fetch failed" } end
   local out = {}
   for u, label in body:gmatch('href="(/chapters/%d+%-%d+/[%w%.%-]+)" title="([^"]*)"') do
-    table.insert(out, { id = u, number = tonumber(u:match("%-(%d+)")) or 0, title = strip(label), url = host_url .. u })
+    -- mid-URL segment is the site's internal chapter id, not the number:
+    -- read the trailing -chapter-N instead.
+    local num = u:match("%-chapter%-(%d+%.?%d*)") or label:match("[Cc]hapter%s*(%d+%.?%d*)")
+    table.insert(out, { id = u, number = tonumber(num) or 0, title = strip(label), url = host_url .. u })
   end
   table.sort(out, function(a, b) return a.number > b.number end)
   return { ok = true, data = out }
@@ -48,7 +55,9 @@ local pages = function(p)
   local body = fetch(host_url .. tostring(p.ch_id or p.chapter or p.id))
   if not body then return { ok = false, error = "fetch failed" } end
   local out, seen = {}, {}
-  for u in body:gmatch('(https://[%w%.%-]+/file/mangap/%d+/%d+/%d+%.%w+)') do
+  -- page urls carry a uuid dir now (2026/40/10355/10001000/<uuid>/1.jpeg): read the
+  -- lazy-loaded js-page attribute instead of guessing the path shape.
+  for u in body:gmatch('class="js%-page"[^>]-data%-src="([^"]+)"') do
     if not seen[u] then seen[u] = true; table.insert(out, u) end
   end
   return { ok = true, data = out }
@@ -63,7 +72,7 @@ local detail = function(p)
   local cover = body:match('(https://[%w%.%-]+/file/mangapill/i/%d+%.%w+)')
   local tags = {}
   for t in body:gmatch('href="/genres/[^"]*">([^<]+)</a>') do table.insert(tags, strip(t)) end
-  return { ok = true, data = { name = strip(name), status = strip(status), description = strip(desc), cover_url = cover, tags = tags } }
+  return { ok = true, data = { name = strip(name), status = strip(status), description = strip(desc), cover = cover, tags = tags } }
 end
 
 local M = { search = search, chapters = chapters, pages = pages, detail = detail }
