@@ -55,7 +55,9 @@ return function(params)
   else
     -- the reader theme answers search over admin-ajax (action=mdx_search, JSON
     -- {items=[{title,url,cover,...}]}); the page HTML renders no result cards.
-    return ajax_search(q)
+    -- This theme has no working search at all (mdx_search answers empty), so
+    -- surface that instead of a silent [].
+    return { ok = false, error = c.SEARCH_DISABLED }
   end
 
   local body, err = http_req(url)

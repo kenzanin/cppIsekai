@@ -57,6 +57,11 @@ local function manga_url(slug)
   return BASE .. MANGA_PATH .. host.url_encode(slug) .. "/"
 end
 
+-- The reader theme only exposes genre archive pages, and its search endpoint
+-- (mdx_search) answers {success:true} with an empty items list — there is no
+-- working search at all on this theme. Surface that instead of a silent [] .
+local SEARCH_DISABLED = "madaradex: search disabled on this theme (mdx_search answers empty; use genre archive /title/ or /genre/ pages)"
+
 -- Lazy attributes win over src, in the order Madara emits them.
 local function img_src(fragment)
   if not fragment or fragment == "" then
@@ -92,4 +97,5 @@ return {
   manga_url = manga_url,
   img_src = img_src,
   genre_map = genre_map,
+  SEARCH_DISABLED = SEARCH_DISABLED,
 }
