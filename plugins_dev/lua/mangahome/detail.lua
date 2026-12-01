@@ -58,7 +58,7 @@ return function(params)
     or body:match("Summary:</span>%s*<p[^>]*>(.-)</p>")
     or body:match('name="description" content="([^"]+)"')
     or ""
-  local desc = host.text.trim(host.text.unescape(summary:gsub("<[^>]+>", "")))
+  local desc = host.text.strip_html(summary) -- host strips tags + decodes + trims
 
   return {
     ok = true,

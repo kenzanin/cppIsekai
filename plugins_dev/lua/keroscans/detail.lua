@@ -23,7 +23,7 @@ return function(ctx)
     local cover = body:match('property="og:image" content="([^"]*)"') or ""
     -- og:description is truncated with "..."; the synopsis <p> holds the full text.
     local syn = body:match([[<p[^>]*class="[^"]*ks%-sp__clamp[^"]*"[^>]*>(.-)</p>]])
-    local description = syn and host.text.trim(host.text.unescape((syn:gsub("<[^>]+>", " ")))) or ""
+    local description = syn and host.text.strip_html(syn) or "" -- host strips tags + decodes + trims
     if description == "" then
       description = host.text.trim(host.text.unescape(body:match('property="og:description" content="([^"]*)"') or ""))
     end
