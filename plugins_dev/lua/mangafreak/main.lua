@@ -103,8 +103,9 @@ local pages = function(p)
   local body = fetch(string.format("%s/Read1_%s", host_url, ch_path))
   if not body then return { ok = false, error = "fetch failed" } end
   local out = {}
-    for src in body:gmatch('<img[^>]*id="gohere"[^>]*src="([^"]*)"') do
-    table.insert(out, { url = src })
+  -- ABI: pages[] is a flat array of url strings (objects break host pages_urls).
+  for src in body:gmatch('<img[^>]*id="gohere"[^>]*src="([^"]*)"') do
+    table.insert(out, src)
   end
   return { ok = true, data = out }
 end
