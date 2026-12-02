@@ -245,7 +245,7 @@ static void chapters_reply(const std::string &slug) {
 // ── Dean-Edwards unpacker for the chapterfun payload ─────────────────────
 static std::string unpack(const std::string &packed) {
     std::string local;
-    auto rows = rx("\\}\\('(.*)',([0-9]+),([0-9]+),'([^']*)'\\\\.split", packed, local);
+    auto rows = rx("\\}\\('(.*)',([0-9]+),([0-9]+),'([^']*)'\\.split", packed, local);
     if (rows.empty() || rows[0].size() < 5) return "";
     const std::string payload = rows[0][1];
     const int base = atoi(rows[0][2].c_str());
@@ -314,7 +314,7 @@ static void pages_reply(const std::string &id) {
     if (colon == std::string::npos) return reply_err("bad id");
     const std::string slug = id.substr(0, colon), ch = id.substr(colon + 1);
     const size_t dot = ch.find('.');
-    const std::string suffix = dot == std::string::npos ? "0" : ch.substr(dot + 1);
+    const std::string suffix = dot == std::string::npos ? "" : ch.substr(dot + 1);  // dm5: pix+path, suffix only for c NNN.M ids
     const std::string reader = std::string(BASE) + "/manga/" + slug + "/c" + ch + "/1.html";
     const std::string reader_opts = std::string("{\"cookie\":true,\"headers\":{\"Referer\":\"") + reader + "\"}}";
     if (!fetch(reader, reader_opts.c_str())) return reply_err("fetch failed");

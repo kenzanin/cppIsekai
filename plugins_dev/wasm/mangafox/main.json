@@ -5,6 +5,12 @@
   "version": "1.0.0",
   "website": "https://fanfox.net",
   "runtime": "wasm",
-  "capabilities": ["search", "detail", "chapters", "pages"],
-  "api": 1
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "api": 1,
+  "image_referer": "https://fanfox.net/"
 }

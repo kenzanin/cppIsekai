@@ -13,9 +13,11 @@ import "C"
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -67,6 +69,34 @@ func profileFor(name string) profiles.ClientProfile {
 	return profiles.DefaultClientProfile
 }
 
+// Clients are cached per (profile, proxy, follow): CF throttles repeated full
+// TLS handshakes from one process (fanfox: ~25%% connection resets per fresh
+// client, 0 with keep-alive). Timeouts are per-request via context.
+var clientCache sync.Map // key -> tls_client.HttpClient
+
+func cachedClient(profile, proxy string, follow bool) (tls_client.HttpClient, error) {
+	key := profile + "\x1f" + proxy + "\x1f" + fmt.Sprint(follow)
+	if v, ok := clientCache.Load(key); ok {
+		return v.(tls_client.HttpClient), nil
+	}
+	opts := []tls_client.HttpClientOption{
+		tls_client.WithCookieJar(tls_client.NewCookieJar()),
+		tls_client.WithClientProfile(profileFor(profile)),
+	}
+	if proxy != "" {
+		opts = append(opts, tls_client.WithProxyUrl(proxy))
+	}
+	if !follow {
+		opts = append(opts, tls_client.WithNotFollowRedirects())
+	}
+	c, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), opts...)
+	if err != nil {
+		return nil, err
+	}
+	clientCache.Store(key, c)
+	return c, nil
+}
+
 //export tlsc_fetch
 func tlsc_fetch(specPtr *C.char, specLen C.int, outLen *C.int) *C.char {
 	specBytes := C.GoBytes(unsafe.Pointer(specPtr), specLen)
@@ -106,19 +136,7 @@ func tlsc_fetch(specPtr *C.char, specLen C.int, outLen *C.int) *C.char {
 		timeout = 30 * time.Second
 	}
 
-	jar := tls_client.NewCookieJar()
-	opts := []tls_client.HttpClientOption{
-		tls_client.WithTimeoutSeconds(int(timeout.Seconds())),
-		tls_client.WithCookieJar(jar),
-		tls_client.WithClientProfile(profileFor(s.Profile)),
-	}
-	if s.Proxy != "" {
-		opts = append(opts, tls_client.WithProxyUrl(s.Proxy))
-	}
-	if !s.FollowRedirects {
-		opts = append(opts, tls_client.WithNotFollowRedirects())
-	}
-	client, err := tls_client.NewHttpClient(tls_client.NewNoopLogger(), opts...)
+	client, err := cachedClient(s.Profile, s.Proxy, s.FollowRedirects)
 	if err != nil {
 		return resp(result{Error: "client init: " + err.Error()})
 	}
@@ -128,6 +146,9 @@ func tlsc_fetch(specPtr *C.char, specLen C.int, outLen *C.int) *C.char {
 	if err != nil {
 		return resp(result{Error: "new request: " + err.Error()})
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req = req.WithContext(ctx)
 
 	hasUA := false
 	hasAccept := false

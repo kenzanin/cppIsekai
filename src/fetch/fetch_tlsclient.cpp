@@ -202,16 +202,20 @@ Result tlsclient_fetch(const Request& req, std::string_view profile, const std::
     if (!req.ua_header.empty()) spec.headers.push_back({"User-Agent", req.ua_header});
 
     const std::string packed = pack_spec(spec);
-    int out_len = 0;
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) legacy C ABI.
-    char* raw = g_tlsc_fetch(packed.data(), static_cast<int>(packed.size()), &out_len);
-    if (raw == nullptr) return error_result("tlsclient shim returned null");
-    std::string result_buf(raw, static_cast<size_t>(out_len));
-    g_tlsc_free(raw);
+    for (int attempt = 0;; ++attempt) {
+        int out_len = 0;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) legacy C ABI.
+        char* raw = g_tlsc_fetch(packed.data(), static_cast<int>(packed.size()), &out_len);
+        if (raw == nullptr) return error_result("tlsclient shim returned null");
+        std::string result_buf(raw, static_cast<size_t>(out_len));
+        g_tlsc_free(raw);
 
-    Result r = unpack_result(result_buf);
-    if (!r.error.empty()) return r;
-    return r;
+        Result r = unpack_result(result_buf);
+        // CF resets are per-connection flaky (~25% on fanfox); retries for idempotent GETs only.
+        if (r.error.empty() || attempt >= 2 || spec.method != "GET" ||
+            r.error.find("connection reset") == std::string::npos)
+            return r;
+    }
 }
 
 } // namespace fetch
