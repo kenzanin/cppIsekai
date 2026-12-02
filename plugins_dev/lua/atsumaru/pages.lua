@@ -21,12 +21,22 @@ return function(params)
   end
   local read = type(data) == "table" and data.readChapter
   local list = type(read) == "table" and read.pages or nil
-  local out = {}
-  for _, p in ipairs(type(list) == "table" and list or {}) do
+  -- p.number is authoritative: the payload order is not guaranteed to be page
+  -- order, and page rows are stored once and served back verbatim.
+  local rows = {}
+  for i, p in ipairs(type(list) == "table" and list or {}) do
     local url = image_url(type(p) == "table" and p.image or nil)
     if url ~= "" then
-      out[#out + 1] = url
+      local n = type(p) == "table" and tonumber(p.number)
+      rows[#rows + 1] = { n = n or i, url = url }
     end
+  end
+  table.sort(rows, function(a, b)
+    return a.n < b.n
+  end)
+  local out = {}
+  for i, r in ipairs(rows) do
+    out[i] = r.url
   end
   if #out == 0 then
     return { ok = false, error = "atsumaru: no pages" }
