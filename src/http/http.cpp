@@ -20,7 +20,21 @@
 // dedicated out-of-process fetch helper if anything heavier than images
 // ever needs it.
 cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plugins) {
-    return [&plugins, proxy](const std::string& url, const std::string& plugin) -> std::optional<std::string> {
+    return [&plugins, proxy](const std::string& raw_url, const std::string& plugin) -> std::optional<std::string> {
+        // Byte-slice convention for packed chapters (reimanga: one .rpk is a
+        // concatenation of webp pages): a page URL carries `#bytes=a-b`, the
+        // fragment never reaches the wire, and a Range GET pulls one page out.
+        // ponytail: the fragment rides inside the /cache/img `url` param, so
+        // the cache key already differs per page and no ABI change is needed.
+        std::string url = raw_url;
+        std::string range;
+        if (const auto hash = raw_url.rfind("#bytes="); hash != std::string::npos) {
+            const std::string spec = raw_url.substr(hash + 7);
+            if (spec.find('-') != std::string::npos) {
+                range = spec;
+                url = raw_url.substr(0, hash);
+            }
+        }
         // Manifest `image_engine` opt-in: CF-fronted image CDNs need the
         // chrome impersonation fingerprint; stock curl eats a 403 challenge.
         const plugin::Host::ImageFetch ifx = plugins.image_fetch(plugin);
@@ -41,7 +55,7 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         // Same jar/UA/Referer bridge as the in-process path, no second TLS
         // stack in the daemon. ponytail: CLI-only escape; promote to a generic
         // out-of-process fetch helper if a third engine appears.
-        if (!md_uploads && ifx.engine == "curl_impersonate") {
+        if (range.empty() && !md_uploads && ifx.engine == "curl_impersonate") {
             const std::string profile = ifx.profile.empty() ? "chrome150" : ifx.profile;
             std::string cmd = "curl-impersonate -sfL --max-time 30 --impersonate '" +
                               quote(profile) + "'";
@@ -72,7 +86,7 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             }
             return body;
         }
-        if (!md_uploads && ifx.engine == "tls_client") {
+        if (range.empty() && !md_uploads && ifx.engine == "tls_client") {
             fetch::Request rq;
             rq.url = url;
             rq.profile = ifx.profile; // empty -> linked engine's default profile
@@ -110,8 +124,14 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         if (const std::string ua = plugins.image_fetch(plugin).ua; !ua.empty()) {
             agent = " -A '" + quote(ua) + "'";
         }
+        // Range GETs stay on the system curl: `-r` on the CLI is one flag, and
+        // the packed-CDNs involved are plain origin hosts (no CF fingerprint).
+        std::string slice;
+        if (!range.empty()) {
+            slice = " -r '" + quote(range) + "'";
+        }
         FILE* pipe =
-            popen(("curl -sfL --max-time 30" + agent + referer + " '" + quote(url) + "' 2>/dev/null").c_str(), "r");
+            popen(("curl -sfL --max-time 30" + agent + referer + slice + " '" + quote(url) + "' 2>/dev/null").c_str(), "r");
         if (!pipe) {
             return std::nullopt;
         }
