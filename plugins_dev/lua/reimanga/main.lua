@@ -134,9 +134,8 @@ function M.detail(p)
     description = html_text(m.description),
     cover = cover_url(mid),
     -- `completed` is the only completion bit the site publishes; `status` is a
-    -- publication enum (same value for ongoing and finished runs), so it is not
-    -- a status. Host normalizes whatever word reaches it.
-    status = tonumber(m.completed) == 1 and "completed" or "",
+    -- publication enum (always 0 here). Host normalizes the word.
+    status = tonumber(m.completed) == 1 and "completed" or "ongoing",
     tags = tags,
     authors = authors,
     artists = artists,
