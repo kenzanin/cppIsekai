@@ -11,7 +11,14 @@
   "thumb_ratio": 0.7,
   "contract_version": 1,
   "paginates": true,
-  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages",
+    "genres"
+  ],
   "timeout": 45,
-  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
+  "logo": "logo.png"
 }
