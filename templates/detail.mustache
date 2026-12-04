@@ -1,5 +1,12 @@
 {{>top.mustache}}
 <div x-data="detailPage" x-init="boot()">
+  <!-- detail fetch can outlive the window `load` event; bind the spinner to the
+       actual loading state so it stays up until chapters are rendered. -->
+  <div x-show="loading" x-cloak class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 pointer-events-none">
+    <div class="rounded-full bg-black/80 border border-zinc-600 p-3">
+      <div class="w-10 h-10 rounded-full border-4 border-zinc-600 border-t-zinc-100 animate-spin"></div>
+    </div>
+  </div>
   <!-- header: cover + meta -->
   <div class="flex gap-5 mb-6">
     <div style="position: relative; align-self: flex-start" class="shrink-0">

@@ -285,7 +285,6 @@ function detailPage() {
     fmtEnrichDate(ts) { return ts ? this.fmtDate(ts) : ''; },
     async load() {
       this.loading = true; this.err = ''
-      window.busyOverlay(true);
       this.loadRelated(); // fire-and-forget (D4): failure never blocks the page
       try {
         // continue-hint badge (reader-page 2.2): stored position, if any.
@@ -304,7 +303,7 @@ function detailPage() {
         }
         const d = await (await fetch(`/api/detail/${this.plugin}/${encodeURIComponent(this.slug)}`)).json();
         const c = await (await fetch(`/api/chapters/${this.plugin}/${encodeURIComponent(this.slug)}`)).json();
-        if (!d.ok || !c.ok) { this.err = d.error || c.error || 'load failed'; return; }
+        if (!d.ok || !c.ok) { this.err = d.error || c.error || 'load failed'; this.loading = false; return; }
         this.detail = d.data || {}; this.cached = !!(d.cached || c.cached);
         this.enrichment = (d.enrichment) || null;
         this.enrichLastFetched = Math.max(this.enrichLastFetched || 0, (this.enrichment && this.enrichment.fetched_at) || 0);
@@ -315,7 +314,6 @@ function detailPage() {
         await this.loadChapterState(); // chapters are fresh objects -- re-apply done/read flags + cbz gating
       } catch (e) { this.err = String(e); }
       this.loading = false;
-      window.busyOverlay(false);
     },
     async refresh() { // ponytail: no LED/disable via runFeedback -- wrap body in runFeedback(job, btn) when the LED lands
       this.err = '';
