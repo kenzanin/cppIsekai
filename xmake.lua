@@ -33,39 +33,9 @@ end
 
 local TP = "third_party"
 
-option("fetch_engine")
-    set_showmenu(true)
-    set_default("tlsclient")
-    set_values("chrome", "firefox", "system", "tlsclient")
-    set_description("Linked curl engine: vendored chrome/ff impersonate or system libcurl")
-option_end()
-
-local FETCH_ENGINE = get_config("fetch_engine") or "chrome"
-add_defines("CPPISEKAI_FETCH_ENGINE=\"" .. FETCH_ENGINE .. "\"")
-if FETCH_ENGINE == "firefox" then
-    add_defines("CPPISEKAI_FETCH_ENGINE_FIREFOX=1")
-elseif FETCH_ENGINE == "system" then
-    add_defines("CPPISEKAI_FETCH_ENGINE_SYSTEM=1")
-elseif FETCH_ENGINE == "tlsclient" then
-    add_defines("CPPISEKAI_FETCH_ENGINE_TLSCLIENT=1")
-else
-    add_defines("CPPISEKAI_FETCH_ENGINE_CHROME=1")
-end
-
-local CURL_SO, CURL_LIB
-if FETCH_ENGINE == "firefox" then
-    CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-ff.so.4.8.0"
-    CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
-elseif FETCH_ENGINE == "system" then
-    CURL_SO = nil
-    CURL_LIB = nil -- fetched from system -lcurl (see cxx_bin syslinks)
-elseif FETCH_ENGINE == "tlsclient" then
-    CURL_SO = nil
-    CURL_LIB = nil -- system curl for plain requests; tls-client is dlopened at runtime
-else
-    CURL_SO = "$(projectdir)/" .. TP .. "/curl-impersonate/lib/libcurl-impersonate-chrome.so.4.8.0"
-    CURL_LIB = "$(projectdir)/" .. TP .. "/curl-impersonate/lib"
-end
+-- One HTTP engine (change fetch-single-engine-wreq): libwreq_ffi.so is
+-- dlopened at runtime, so there is no link-time engine choice left.
+add_defines("CPPISEKAI_FETCH_ENGINE=\"wreq\"")
 
 -- shared source groups
 local STORE_SRC = os.files("src/store/**.cpp")
@@ -77,7 +47,8 @@ local FETCH_SRC = os.files("src/fetch/*.cpp")
 -- system shared libs via pkg-config; the rest pinned from xrepo (locked in xmake-requires.lock)
 add_requires("pkgconfig::vips", {system = true})
 
--- xrepo pins; formerly vendored/system. wasm3 + curl-impersonate remain vendored.
+-- xrepo pins; formerly vendored/system. Only wasm3 stays vendored; the HTTP
+-- engine is third_party/wreq-ffi (dlopened, no build dep).
 -- sol2 is header-only: tell its recipe not to pull a Lua dep (we pin xrepo lua 5.4.8 ourselves),
 -- because xmake resolves bare "lua" to xrepo's lua 5.5 which sol2 3.5.0's compat header rejects
 -- (LUA_ERRGCMM undeclared; 5.1-5.4 only).
@@ -118,8 +89,6 @@ local function cxx_bin(name, cfg)
     target(name)
         set_kind("binary")
         set_warnings("all", "extra")
-        if FETCH_ENGINE == "system" or FETCH_ENGINE == "tlsclient" then add_syslinks("curl") end
-        if FETCH_ENGINE == "tlsclient" then add_syslinks("msgpack-c") end
         add_files(flatten(cfg.files))
         if cfg.incs then add_includedirs(cfg.incs) end
         if cfg.pkgs then
@@ -217,16 +186,6 @@ target("cdp-cpp")
     add_includedirs(TP .. "/cdp-cpp/include", {public = true})
     add_syslinks("pthread")
 
--- --- tls-client shim (fetch_engine=tlsclient) ---
--- ponytail: requires Go toolchain; output = src/fetch/tlsclient/libtlsc.so; point --fetch_tlsclient_lib at it.
-target("tlsclient-lib")
-    set_kind("phony")
-    on_build(function (target)
-        os.execv("go", {"build", "-buildmode=c-shared", "-o", "libtlsc.so", "."},
-            {curdir = path.join(os.scriptdir(), "src/fetch/tlsclient")})
-    end)
-target_end()
-
 --- daemon ---
 cxx_bin("cppIsekai", {
     files = {"src/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
@@ -235,8 +194,6 @@ cxx_bin("cppIsekai", {
     pkgs = {"vips"},
     pkgconfig = {"appindicator3-0.1", "gtk+-3.0"}, -- traypp gtk/appindicator (raw pkg-config; see on_load)
     reqs = {"lua", "crow", "cli11", "asio", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "libzippp", "quickjs-ng", "simpleini", "sqlite_orm", "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "backward-cpp"},
-    ldflags = {CURL_SO},
-    rpath = {CURL_LIB},
     defs = {"CROW_USE_LOCALTIMEZONE", "CROW_ENABLE_COMPRESSION"},
 })
 
@@ -246,8 +203,6 @@ cxx_bin("test_fetch", {
     incs = {"src"},
     deps = {"cdp-cpp"},
     reqs = {"glaze", "spdlog"},
-    ldflags = {CURL_SO},
-    rpath = {CURL_LIB},
     test = true,
 })
 
@@ -264,8 +219,6 @@ cxx_bin("test_plugin", {
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
 
     reqs = {"lua", "crow", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
-    ldflags = {CURL_SO},
-    rpath = {CURL_LIB},
     defs = {'TEST_PLUGIN_FIXTURES="$(projectdir)/tests/fixtures/plugins"'},
     test = true,
 })
@@ -276,8 +229,6 @@ cxx_bin("test_htmltext", {
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
 
     reqs = {"lua", "crow", "glaze", "sol2", "thread-pool", "lexbor", "sqlite_orm", "readerwriterqueue", "quickjs-ng", "spdlog", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml"},
-    ldflags = {CURL_SO},
-    rpath = {CURL_LIB},
     defs = {'TEST_PLUGIN_FIXTURES="$(projectdir)/tests/fixtures/plugins"'},
     test = true,
 })

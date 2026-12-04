@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "MangaDex",
   "id": "mangadex-enrichment",
   "version": "1.0.0",

@@ -111,7 +111,7 @@ Host::ImageFetch Host::image_fetch(const std::string& id) const {
         return {};
     }
     const auto& info = it->second->info;
-    return {.engine = info.image_engine, .profile = info.image_profile, .ua = info.image_ua};
+    return {.profile = info.image_profile, .ua = info.image_ua};
 }
 
 std::int64_t Host::cache_ttl_seconds(const std::string& id, const std::string& method) const {

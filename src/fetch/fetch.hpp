@@ -1,19 +1,11 @@
 #pragma once
 
 /** \file fetch.hpp
- *  \brief The single synchronous fetch gate: one option block, one
- *  curl_easy_impersonate call site, the ponytail retry, and the host-wide
- *  proxy rule (change fetch-gate; machinery moved verbatim from
- *  plugin/http_client.cpp and the image-cache fetcher).
- *
- * Profile resolution (opts > ini > live default) lands in task 1.2; until
- * then every caller passes the profile explicitly and an empty profile
- * falls back to chrome116, the pre-gate pinned value. */
+ *  \brief The single synchronous fetch gate: one option block and one engine
+ *  (wreq, change fetch-single-engine-wreq). The curl-impersonate pair, the
+ *  tls-client shim and the curl CLI image path are gone. */
 
-#include <algorithm>
-#include <array>
 #include <cstdint>
-#include <curl/curl.h>
 
 #include <map>
 #include <string>
@@ -23,8 +15,7 @@
 
 namespace fetch {
 
-/** \brief One outbound request. Empty profile => the gate fallback; the
- *  cookie_jar field is consumed by task 2.1. */
+/** \brief One outbound request. Empty profile => the engine default (D4). */
 struct Request {
     std::string url;
     long timeout_ms = 30000;
@@ -34,17 +25,14 @@ struct Request {
     std::string accept_header;
     std::string ua_header;
     std::vector<std::pair<std::string, std::string>> headers;
-    // 2.1/2.2: per-plugin jar path; the runtime opts opt in via a cookie flag.
+    // Per-plugin jar path; host-owned Netscape file (D3).
     std::string cookie_jar;
-    // true: skip impersonation entirely (stock curl). Image-cache fetcher
-    // uses this -- the chrome116 fingerprint triggers MangaDex CDN's
-    // anti-bot challenge on uploads.mangadex.org (plain curl gets the JPEG).
+    // true: skip emulation entirely (no browser fingerprint).
     bool plain = false;
-    // Per-plugin tls-client pins (curl path ignores them).
+    // Per-plugin profile pin from the manifest; wins over `profile`.
     std::string tls_profile;
-    std::vector<std::string> header_order;
-    bool follow_redirects = true;
-    std::int64_t max_body = 0; // 0 = untruncated
+    bool follow_redirects = true; // wreq follows up to 5; kept for callers
+    std::int64_t max_body = 0;    // 0 = untruncated
 };
 
 /** \brief Transfer outcome; error non-empty means no response at all. */
@@ -54,14 +42,6 @@ struct Result {
     std::map<std::string, std::string> headers; // keys lowercased, last wins
     std::string error;
 };
-
-/** \brief One proxy rule for every handle (plugin fetch + image getter):
- *  empty string means direct, no CURLOPT_PROXY set. */
-inline void applyProxy(CURL* e, const std::string& proxy) {
-    if (!proxy.empty()) {
-        curl_easy_setopt(e, CURLOPT_PROXY, proxy.c_str());
-    }
-}
 
 /** \brief Loopback-url check for the proxy exemption (change browser-host D6):
  *  the local MCP daemon must never ride the host-wide proxy. Host = whatever
@@ -91,30 +71,7 @@ inline bool is_loopback_url(std::string_view url) {
     return url == "127.0.0.1" || url == "::1" || url == "localhost";
 }
 
-/** \brief Targets the curl-impersonate pair accept: chrome/edge/safari from
- *  the linked lib, ff* from the firefox sibling (both probed, v0.6.1). */
-inline bool is_known_target(std::string_view t) {
-    static constexpr std::array<std::string_view, 18> kTargets{
-        "chrome99", "chrome100", "chrome101", "chrome104", "chrome107", "chrome110", "chrome116",
-        "edge99",   "edge101",   "safari15_3", "safari15_5", "ff153",    "ff154",     "ff155",
-        "firefox153", "firefox154", "firefox155", "tor145"}; // ff/tor: system OpenSSL (NSS vs BoringSSL)
-    return std::ranges::any_of(kTargets, [&](std::string_view k) { return t == k; });
-}
-
-/** \brief Which lib family serves the profile. Firefox is unsupported: the
- *  ff build (NSS) cannot be loaded alongside the linked chrome build (BoringSSL)
- *  in one process; ff* falls back to the chrome engine. */
-enum class Family : std::uint8_t { Chrome, Firefox };
-
-inline Family family_of(std::string_view profile) {
-    if (profile.starts_with("ff") || profile.starts_with("firefox")) {
-        return Family::Firefox;
-    }
-    return Family::Chrome;
-}
-
-/** \brief Execute \p req; on SSL_CONNECT_ERROR retry once on a fresh handle
- *  (ponytail: the impersonate build drops the handshake against big LBs). */
+/** \brief Execute \p req through the one engine. */
 Result sync(const Request& req, const std::string& proxy);
 
 } // namespace fetch

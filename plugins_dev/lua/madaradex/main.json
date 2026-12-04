@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "image_profile": "chrome_150",
   "fetch_profile": "chrome_150",
   "verify_url": "https://madaradex.org",

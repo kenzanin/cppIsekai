@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "Engine Probe",
   "id": "enginetest",
   "version": "0.1.0",

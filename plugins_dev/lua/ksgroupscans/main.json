@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "id": "ksgroupscans",
   "name": "KSGroupScans",
   "version": "1.0.0",

@@ -57,7 +57,7 @@ struct Config {
     std::string tray_restart_label; // [tray] restart_label: restart entry
     std::string tray_stop_label;    // [tray] stop_label: stop entry
     std::string assets_path;        // [assets] path: zip archive or folder root, empty = repo layout
-    std::string fetch_tlsclient_lib; ///< [fetch] fetch_tlsclient_lib path to libtlsc.so (tlsclient engine); empty = error at use
+    std::string fetch_wreq_lib; ///< [fetch] fetch_wreq_lib path to libwreq_ffi.so (the only engine); empty = error at use
 };
 
 // Per-knob CLI state. Explicit = opt->count() > 0 (D7), never value comparison;

@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "MangaUpdates",
   "id": "mangaupdates-enrichment",
   "version": "1.0.0",

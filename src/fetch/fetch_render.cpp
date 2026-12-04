@@ -1,5 +1,5 @@
 #include "fetch/fetch.hpp"
-#include "fetch/fetch_internal.hpp"
+#include "fetch/fetch_render.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -28,8 +28,7 @@ std::string sh_quote(const std::string& s) {
 /** \brief Headless-renderer fetch for CF-challenge sites (4ucomics): the real
  *  browser engine solves the challenge; --dump html feeds the normal lexbor
  *  pipeline unchanged. Stateless per request -- verified to solve without
- *  persisted cookies. GET only: POST/header/cookie scrapes keep curl engines
- *  (profile rewritten to chrome116 by the caller below). */
+ *  persisted cookies. GET only; the caller runs non-GETs on the wreq engine. */
 Result rendered_fetch(const Request& req) {
     const bool obscura = req.profile == "obscura";
     const std::string tool = obscura ? "obscura" : "lightpanda";

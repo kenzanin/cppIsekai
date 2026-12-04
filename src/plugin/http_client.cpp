@@ -21,7 +21,6 @@ FetchResult fetch_sync(const std::string& url, long timeout_ms, const std::strin
     if (defaults != nullptr) {
         if (req.ua_header.empty()) { req.ua_header = defaults->user_agent; }
         req.tls_profile = defaults->tls_profile;
-        req.header_order = defaults->header_order;
         req.follow_redirects = defaults->follow_redirects;
         req.max_body = defaults->max_body;
     }

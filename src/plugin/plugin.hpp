@@ -51,7 +51,7 @@ struct Config {
 };
 
 struct PluginInfo {
-    std::string id, name, version, runtime, entry, website, image_referer, image_engine, image_profile, image_ua;
+    std::string id, name, version, runtime, entry, website, image_referer, image_profile, image_ua;
     std::vector<std::string> capabilities;
     std::map<std::string, std::int64_t> cache_ttl; // per-method api_cache TTL override (seconds; absent = host default)
     int api{};
@@ -137,13 +137,11 @@ public:
      *  Falls back to `image_referer(fallback_id)` when no site matches. */
     [[nodiscard]] std::string image_referer_for_url(const std::string& url, const std::string& fallback_id) const;
 
-    /** \brief Manifest image-fetch knobs for one plugin: curl-impersonate
-     *  profile (empty = legacy plain curl, stock TLS) and the UA to echo.
-     *  CF-fronted image CDNs opt in via image_engine; CF also binds
-     *  cf_clearance to the UA that solved the challenge, so a jar-fed image
-     *  fetch must echo the browser UA (image_ua). */
+    /** \brief Manifest image-fetch knobs for one plugin: the wreq profile pin
+     *  (empty = engine default) and the UA to echo. CF binds cf_clearance to
+     *  the UA that solved the challenge, so a jar-fed image fetch echoes it. */
     struct ImageFetch {
-        std::string engine, profile, ua;
+        std::string profile, ua;
     };
     [[nodiscard]] ImageFetch image_fetch(const std::string& id) const;
 

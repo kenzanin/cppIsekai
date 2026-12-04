@@ -6,7 +6,7 @@
  *  task 1.1; the machinery moved verbatim to src/fetch/). */
 
 #include "fetch/fetch.hpp"
-#include "fetch/fetch_tlsclient.hpp" // tls-client snake_case keys are valid profiles too
+#include "fetch/fetch_wreq.hpp" // wreq keys are the only valid profiles
 #include "plugin/fetch_defaults.hpp"
 
 #include <filesystem>
@@ -28,23 +28,16 @@ FetchResult fetch_sync(const std::string& url, long timeout_ms, const std::strin
                        const std::string& cookie_jar = {}, bool plain = false,
                        const FetchDefaults* defaults = nullptr);
 
-/** \brief Unknown-target guard (task 1.2): empty => live default; a target
- *  the linked libs do not know => warn and fall back (the request runs). */
+/** \brief Profile guard (D4): renderer names pass through, everything else is
+ *  normalized to a wreq key (legacy curl names map, unknown -> engine default). */
 inline std::string checked_profile(std::string want, const std::string& live_default) {
-    if (want.empty()) {
-        want = live_default;
-    }
-    if (want.empty()) {
-        want = "chrome116";
-    }
     if (want == "lightpanda" || want == "obscura") {
         return want; // headless-renderer engines (fetch::sync rendered_fetch)
     }
-    if (!fetch::is_known_target(want) && fetch::tlsclient_profile(want) != want) {
-        spdlog::warn("[fetch] unknown profile '{}' -> using '{}'", want, live_default);
-        want = live_default.empty() ? "chrome116" : live_default;
+    if (want.empty()) {
+        want = live_default;
     }
-    return want;
+    return fetch::wreq_profile(want);
 }
 
 /** \brief Per-plugin cookie-jar path (task 2.1): <base>/<id>.cookies.txt

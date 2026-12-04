@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "MangaFire",
   "id": "mangafire",
   "version": "1.0.0",

@@ -135,39 +135,43 @@ local out = host.browser.call("evaluate", { script = HARVEST }) -- promise: scro
 Manifest knob: `"image_referer": "none"` sends image fetches with no `Referer` at all (one CDN
 403s any referer); any other value overrides the derived origin.
 
-## Fetch profile matrix
+## Fetch engine
 
-`fetch_engine` is a build-time choice (`.xmake/linux/x86_64/release/xmake.conf`, then `xmake -y`);
-one engine is linked per daemon. Current config: `tlsclient`.
+One engine: **wreq** (Rust, BoringSSL) through `libwreq_ffi.so`, dlopened at boot from
+`[fetch] fetch_wreq_lib`. There is no build-time engine choice and no second TLS stack:
+curl-impersonate and the Go tls-client shim are gone. Missing library = every request
+fails with an error naming the knob (no silent fallback).
 
-| Engine (`xmake f --fetch_engine=`) | Profile keys it handles | TLS stack | Notes |
-| --- | --- | --- | --- |
-| `chrome` | `chrome99`…`chrome116`, `edge99`, `edge101`, `safari15_3`, `safari15_5` | vendored curl-impersonate chrome 0.6.1 (BoringSSL) | linked via `DT_NEEDED`; `ff*`/`tor*` only whitelisted, no real ff engine |
-| `firefox` | `ff91esr`, `ff95`, `ff98`, `ff100`, `ff102`, `ff109`, `ff117` | vendored curl-impersonate ff 0.6.1 (NSS) | one engine per process — never co-loaded with chrome; plugin gate still whitelists `ff153`…`ff155` and warns on the older names |
-| `system` | any (ignored) | system libcurl (OpenSSL) | plain TLS, no impersonation |
-| `tlsclient` (active) | `chrome_103`…`chrome_154`, `firefox_102`…`firefox_148`, `safari_*`, `ios_*`, `ipad_*`, `android_*`, `mac_*` — 86 keys in `MappedTLSClients` | Go `bogdanfinn/tls-client` v1.18.1 via `libtlsc.so`, MessagePack C ABI | all exact snake_case keys pass through; curl-style names round to `chrome_120`, `ff*` → `firefox_117` |
+| Knob | Meaning |
+| --- | --- |
+| `fetch_profile` (host) / manifest `fetch_profile` | default profile for plugin calls |
+| `image_profile` (manifest) | per-plugin image pin (harimanga `chrome150`, madaradex `chrome_150`) |
+| `image_ua` (manifest) | UA echoed for image fetches; falls back to `user_agent` |
+| renderer profiles `lightpanda` / `obscura` | headless render for CF-challenge sites, GET only |
 
-Naming trap: curl-style `chrome116` and tls-client `chrome_116` are different keys.
-`tlsclient_profile()` degrades the former to `chrome_120`; use the snake_case form to pin a version.
-Unknown snake_case keys still reach the Go shim and fall back to its default there.
+Profiles are wreq keys (`wi_profiles()`, 133 of them): `chrome100`…`chrome149`, `firefox109`…`firefox151`,
+`edge101`…`edge148`, `opera116`…`opera131`, `safari15_3`…`safari26_4`, `safari_ios*`, `safari_ipad*`,
+`firefox_android*`, `firefox_private*`, `ok_http3_9`…`ok_http5`.
 
-### Plugin image-fetch contract
+Legacy/curl-style names map through one table in `fetch::wreq_profile()`:
 
-Every `main.json` declares one of two image engines (no other spelling is compliant):
+| Written | Runs as |
+| --- | --- |
+| `chrome116`, `chrome124`, `chrome131`, `chrome136`, `chrome150`, `chrome154` | `chrome_149` (wreq stops there) |
+| `ff115`, `ff117`, `ff120`, `ff153`…`ff155`, `firefox153`…`firefox155`, `tor145` | `firefox_147` |
+| `edge99`, `edge101` | `edge_131` |
+| exact keys like `chrome_131`, `firefox_147`, `safari_ios26_2` | unchanged |
+| empty / unknown | `chrome_149` |
 
-```json
-"image_engine": "tls_client"        // default; uses the linked fetch gate
-"image_engine": "curl_impersonate"  // out-of-process CLI escape
-"image_profile": "chrome150"         // optional; CLI default is chrome150
-```
+Sites that shaped the old split, re-verified on wreq: harimanga webp 654.678 B, fanfox 205.491 B
+(`Range` → 206), mangapill 754.465 B, dynasty 17.627 B, madaradex HTML under chrome and firefox.
+`uploads.mangadex.org` rejects browser UAs, not TLS: `image_ua: curl/8.21.0` gets the JPEG.
 
-Legacy `cli:chrome150` and bare `chrome116` still load but warn and normalize to
-the enum above. `user_agent` and `image_ua` remain separate fields; `image_ua`
-falls back to `user_agent`. Neither needs a host rebuild to change.
+### Cookie jars
 
-- `curl_impersonate` — harimanga with `cf_clearance` + UA + Referer. Verified 200 at `chrome150`; `tlsclient` + `chrome_150` and linked `chrome116` both return 403 there.
-- `uploads.mangadex.org` — system curl CLI (OpenSSL), historical CDN exception, checked before any per-plugin engine.
-- `lightpanda`/`obscura` profiles route to the headless renderer, GET only (4ucomics/comix). CDP Chrome under **Browser automation** is a separate path.
+Per plugin: `data/plugin-state/<id>.cookies.txt`, Netscape format, host-owned. The gate sends the
+matching cookies as one `Cookie` header and merges `Set-Cookie` attributes back after every response,
+so `cf_clearance` survives restarts and stays editable by `scripts/*.py`.
 
 ## Database
 

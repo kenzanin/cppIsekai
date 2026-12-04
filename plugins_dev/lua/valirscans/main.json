@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "verify_url": "https://valirscans.org",
   "thumb_ratio": 0.703,
   "name": "ValirScans",

@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "verify_url": "https://mangaforfree.net",
   "thumb_ratio": 0.694,
   "name": "MangaForFree",

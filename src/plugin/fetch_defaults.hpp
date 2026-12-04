@@ -6,8 +6,8 @@
  *
  *  Example (main.json defaults, override the same keys in gitignored config.json):
  *  \code
- *  {"fetch_profile": "ff117", "user_agent": "Agent/1",
- *   "tls_client": {"profile": "firefox_117", "header_order": ["user-agent"],
+ *  {"fetch_profile": "chrome_131", "user_agent": "Agent/1",
+ *   "tls_client": {"profile": "firefox_147",
  *                  "follow_redirects": false, "max_body": 0}}
  *  \endcode
  *  Precedence: call opts > config.json > main.json > host ini > live default.
@@ -32,7 +32,6 @@ struct FetchDefaults {
     std::string user_agent;
     std::string proxy;
     std::string tls_profile;
-    std::vector<std::string> header_order;
     std::int64_t timeout_ms = 0; // 0 = host default
     bool follow_redirects = true;
     std::int64_t max_body = 0; // 0 = untruncated
@@ -64,16 +63,6 @@ inline void apply_object(FetchDefaults& d, const glz::generic::object_t& obj) {
             d.proxy = *s;
         }
     }
-    if (const auto* v = member(&obj, "header_order")) {
-        if (const auto* a = std::get_if<glz::generic::array_t>(&v->data)) {
-            d.header_order.clear();
-            for (const auto& e : *a) {
-                if (const auto* s = std::get_if<std::string>(&e.data)) {
-                    d.header_order.push_back(*s);
-                }
-            }
-        }
-    }
     if (const auto* v = member(&obj, "tls_client")) {
         if (const auto* t = std::get_if<glz::generic::object_t>(&v->data)) {
             if (const auto* s = member(t, "profile")) {
@@ -89,16 +78,6 @@ inline void apply_object(FetchDefaults& d, const glz::generic::object_t& obj) {
             if (const auto* s = member(t, "proxy")) {
                 if (const auto* p = std::get_if<std::string>(&s->data)) {
                     d.proxy = *p;
-                }
-            }
-            if (const auto* a = member(t, "header_order")) {
-                if (const auto* arr = std::get_if<glz::generic::array_t>(&a->data)) {
-                    d.header_order.clear();
-                    for (const auto& e : *arr) {
-                        if (const auto* str = std::get_if<std::string>(&e.data)) {
-                            d.header_order.push_back(*str);
-                        }
-                    }
                 }
             }
             if (const auto* b = member(t, "follow_redirects")) {
@@ -148,53 +127,6 @@ inline std::string effective_proxy(const std::string& host_proxy, const FetchDef
 
 inline long effective_timeout_ms(long host_ms, const FetchDefaults& d) {
     return d.timeout_ms > 0 ? static_cast<long>(d.timeout_ms) : host_ms;
-}
-
-/** \brief Image-fetch engine selected by a plugin manifest. Unset keeps the
- *  legacy plain-curl path (no manifest knob); the two named values are the
- *  only compliance states for new plugins. */
-enum class ImageEngine { Unset, TlsClient, CurlImpersonate };
-
-struct ImageFetchSpec {
-    ImageEngine engine = ImageEngine::Unset;
-    std::string profile;
-};
-
-/** \brief Manifest image_engine (and optional image_profile) -> one canonical
- *  engine plus its profile. Legacy `cli:<p>` maps to curl_impersonate/<p>; a
- *  bare curl-style name (e.g. chrome116) maps to tls_client/<p>. A non-empty
- *  \p pin always wins. ponytail: family-only defaulting; add a version table
- *  when a plugin needs an exact tls-client key from a short name. */
-inline ImageFetchSpec normalize_image_engine(std::string_view raw, std::string_view pin = {}) {
-    ImageFetchSpec out;
-    if (raw == "tls_client") {
-        out.engine = ImageEngine::TlsClient;
-    } else if (raw == "curl_impersonate") {
-        out.engine = ImageEngine::CurlImpersonate;
-    } else if (raw.starts_with("cli:")) {
-        out.engine = ImageEngine::CurlImpersonate;
-        out.profile = std::string(raw.substr(4));
-    } else if (!raw.empty()) {
-        out.engine = ImageEngine::TlsClient;
-        out.profile = std::string(raw);
-    }
-    if (!pin.empty()) {
-        out.profile = std::string(pin);
-    }
-    if (out.engine == ImageEngine::CurlImpersonate && out.profile.empty()) {
-        out.profile = "chrome150"; // harimanga-verified CLI default
-    }
-    return out;
-}
-
-/** \brief Canonical manifest spelling; empty for the legacy unset path. */
-inline std::string_view image_engine_name(ImageEngine engine) {
-    switch (engine) {
-    case ImageEngine::TlsClient: return "tls_client";
-    case ImageEngine::CurlImpersonate: return "curl_impersonate";
-    case ImageEngine::Unset: break;
-    }
-    return {};
 }
 
 } // namespace plugin

@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "Comik",
   "timeout": 60,
   "site_url": "https://comik.to",

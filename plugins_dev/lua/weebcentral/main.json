@@ -4,7 +4,6 @@
   "version": "1.0.0",
   "website": "https://weebcentral.com",
   "image_referer": "https://weebcentral.com/",
-  "image_engine": "tls_client",
   "runtime": "lua",
   "capabilities": ["search", "detail", "chapters", "pages", "genres"],
   "api": 1,

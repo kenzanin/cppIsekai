@@ -1,7 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "fetch/fetch_tlsclient.hpp"
+#include "fetch/fetch_wreq.hpp"
 #include "log/log.hpp"
 #include "plugin/http_client.hpp"
 #include "plugin/plugin.hpp"
@@ -32,12 +32,10 @@ plugin::Config test_conf() {
     plugin::Config c;
     c.dir = TEST_PLUGIN_FIXTURES;
     c.instruction_budget = 200000; // small: loop fixture must trip fast
-#ifdef CPPISEKAI_FETCH_ENGINE_TLSCLIENT
-    // hermetic local-listener tests must use the same engine as the daemon.
-    fetch::configure_tlsclient(
+    // hermetic local-listener tests use the same (only) engine as the daemon.
+    fetch::configure_wreq(
         (std::filesystem::path(TEST_PLUGIN_FIXTURES) /
-         "../../../src/fetch/tlsclient/libtlsc.so").lexically_normal().string());
-#endif
+         "../../../third_party/wreq-ffi/libwreq_ffi.so").lexically_normal().string());
     return c;
 }
 
@@ -48,6 +46,70 @@ struct LogSetup {
         auto base = spdlog::stdout_color_mt("test");
         base->sinks().push_back(std::make_shared<QueueSink>());
         spdlog::set_default_logger(base);
+    }
+};
+
+// One-shot HTTP/1.1 listener for hermetic fetch tests: accept, drain the
+// request head, answer with `response`, close. Draining matters: a strict
+// client (wreq) resets the connection when the peer answers before the
+// request is read, which surfaces as a bogus timeout.
+struct OneShotServer {
+    std::string response;
+    std::string seen; // request bytes; valid after finish()
+    int sock{-1};
+    int port{};
+    std::thread worker;
+
+    explicit OneShotServer(std::string resp) : response(std::move(resp)) {
+        sock = ::socket(AF_INET, SOCK_STREAM, 0);
+        REQUIRE(sock >= 0);
+        const int one = 1;
+        ::setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        REQUIRE(::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+        REQUIRE(::listen(sock, 1) == 0);
+        socklen_t alen = sizeof addr;
+        REQUIRE(::getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &alen) == 0);
+        port = ntohs(addr.sin_port);
+        worker = std::thread([this] {
+            const int fd = ::accept(sock, nullptr, nullptr);
+            if (fd < 0) {
+                return;
+            }
+            char buf[1024];
+            while (seen.find("\r\n\r\n") == std::string::npos) {
+                const ssize_t n = ::read(fd, buf, sizeof buf);
+                if (n <= 0) {
+                    break;
+                }
+                seen.append(buf, static_cast<size_t>(n));
+            }
+            const ssize_t ignored = ::write(fd, response.data(), response.size());
+            (void)ignored;
+            ::shutdown(fd, SHUT_WR);
+            ::close(fd);
+        });
+    }
+
+    ~OneShotServer() { finish(); }
+    OneShotServer(const OneShotServer&) = delete;
+    OneShotServer& operator=(const OneShotServer&) = delete;
+
+    std::string url(const std::string& path = "/") const {
+        return "http://127.0.0.1:" + std::to_string(port) + path;
+    }
+
+    void finish() {
+        if (worker.joinable()) {
+            worker.join();
+        }
+        if (sock >= 0) {
+            ::close(sock);
+            sock = -1;
+        }
     }
 };
 } // namespace
@@ -455,22 +517,18 @@ TEST_CASE("js runtime: broken entry loads as absent") {
     CHECK(host.call("jsfix", "ping", "{}").find("\"ok\":true") != std::string::npos);
 }
 
-TEST_CASE("fetch: family map, target list, profile guard") {
-    CHECK(fetch::family_of("chrome116") == fetch::Family::Chrome);
-    CHECK(fetch::family_of("ff117") == fetch::Family::Firefox);
-    CHECK(fetch::family_of("firefox120") == fetch::Family::Firefox);
-    CHECK(fetch::family_of("") == fetch::Family::Chrome);
-    CHECK_FALSE(fetch::is_known_target("ff91esr")); // ff* builds unsupported (NSS vs BoringSSL), see fetch.hpp
-    CHECK(fetch::is_known_target("safari15_3"));
-    CHECK_FALSE(fetch::is_known_target("nope120"));
-    CHECK(plugin::checked_profile("", "chrome116") == "chrome116");
-    CHECK(plugin::checked_profile("bogus9", "chrome116") == "chrome116");
-    CHECK(plugin::checked_profile("edge101", "chrome116") == "edge101"); // known target passes through
-    CHECK(plugin::checked_profile("ff117", "chrome116") == "chrome116"); // ff* falls back to the chrome engine
+TEST_CASE("fetch: one engine, profile guard maps to wreq keys") {
+    CHECK(fetch::wreq_profile("chrome116") == "chrome_149");
+    CHECK(fetch::wreq_profile("ff117") == "firefox_147");
+    CHECK(fetch::wreq_profile("chrome_131") == "chrome_131");
+    CHECK(plugin::checked_profile("", "chrome116") == "chrome_149");
+    CHECK(plugin::checked_profile("bogus9", "chrome116") == "chrome_149");
+    CHECK(plugin::checked_profile("edge101", "chrome116") == "edge_131");
+    CHECK(plugin::checked_profile("ff117", "chrome116") == "firefox_147"); // one engine: no family fallback
 }
 
-// curl/impersonate-only: tls_client keeps its jar in-process and cannot read file:// URLs.
-#ifndef CPPISEKAI_FETCH_ENGINE_TLSCLIENT
+// The jar is host-owned (D3): wreq never sees it, the adapter merges Set-Cookie
+// lines in and replays them back as a Cookie header on the next request.
 TEST_CASE("fetch: cookie jar round-trip and per-plugin isolation") {
     std::error_code ec;
     const auto base = (std::filesystem::temp_directory_path() / "cppisekai_test_jars").string();
@@ -479,29 +537,43 @@ TEST_CASE("fetch: cookie jar round-trip and per-plugin isolation") {
     const std::string jar_b = plugin::cookie_jar_path("beta", base);
     CHECK(jar_a != jar_b);
 
-    const auto page = std::filesystem::temp_directory_path() / "cppisekai_test_page.txt";
-    {
-        std::ofstream f(page);
-        f << "hello";
-    }
+    const std::string set_cookie =
+        "HTTP/1.1 200 OK\r\nSet-Cookie: sid=abc; Path=/\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi";
 
     fetch::Request req;
-    req.url = "file://" + page.string(); // network-free: curl's local file handler
     req.cookie_jar = jar_a;
-    const auto ra = fetch::sync(req, {});
-    CHECK(ra.error.empty());
-    CHECK(std::filesystem::exists(jar_a)); // jar written at handle cleanup
+    {
+        OneShotServer srv(set_cookie);
+        req.url = srv.url();
+        const auto ra = fetch::sync(req, {});
+        CHECK(ra.error.empty());
+        CHECK(ra.status == 200);
+        srv.finish();
+        CHECK(srv.seen.find("sid=abc") == std::string::npos); // nothing to send yet
+    }
+    CHECK(std::filesystem::exists(jar_a)); // written per response, not at exit
 
-    const auto ra2 = fetch::sync(req, {}); // the reload path parses the existing jar
-    CHECK(ra2.error.empty());
+    {
+        OneShotServer srv(set_cookie); // the reload path parses the existing jar
+        req.url = srv.url();
+        const auto ra2 = fetch::sync(req, {});
+        CHECK(ra2.error.empty());
+        srv.finish();
+        CHECK(srv.seen.find("sid=abc") != std::string::npos);
+    }
 
-    req.cookie_jar = jar_b;
-    const auto rb = fetch::sync(req, {});
-    CHECK(rb.error.empty());
+    {
+        OneShotServer srv(set_cookie);
+        req.cookie_jar = jar_b;
+        req.url = srv.url();
+        const auto rb = fetch::sync(req, {});
+        CHECK(rb.error.empty());
+        srv.finish();
+        CHECK(srv.seen.find("sid=abc") == std::string::npos); // no cross-plugin leak
+    }
     CHECK(std::filesystem::exists(jar_b));
     CHECK(std::filesystem::exists(jar_a)); // alpha's jar untouched by beta's run
 }
-#endif
 
 TEST_CASE("multi-file plugins: confined require() in lua and js") {
     LogSetup ls;
@@ -678,35 +750,13 @@ TEST_CASE("lua fetch_body pair: err on transport / 4xx, body on 200") {
     plugin::Host host(c);
     host.load_all(store);
 
-    // one-shot listener: accept once, write a 404 with a 2-byte body, close
-    int srv = ::socket(AF_INET, SOCK_STREAM, 0);
-    REQUIRE(srv >= 0);
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = 0;
-    REQUIRE(::bind(srv, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
-    REQUIRE(::listen(srv, 1) == 0);
-    socklen_t alen = sizeof addr;
-    REQUIRE(::getsockname(srv, reinterpret_cast<sockaddr*>(&addr), &alen) == 0);
-    const int port = ntohs(addr.sin_port);
-
-    std::thread srv_t([srv] {
-        const int fd = ::accept(srv, nullptr, nullptr);
-        if (fd >= 0) {
-            const char* resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi";
-            const ssize_t ignored = ::write(fd, resp, std::strlen(resp));
-            (void)ignored;
-            ::shutdown(fd, SHUT_WR);
-            ::close(fd);
-        }
-    });
+    // one-shot listener: 404 with a 2-byte body, request drained first
+    OneShotServer srv(
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi");
 
     // 404 -> (nil, "upstream status 404")
-    const std::string nf =
-        host.call("fetcher", "fb", "{\"url\":\"http://127.0.0.1:" + std::to_string(port) + "/\",\"opts\":{\"timeout_ms\":2000}}");
-    srv_t.join();
-    ::close(srv);
+    const std::string nf = host.call("fetcher", "fb", "{\"url\":\"" + srv.url() + "\",\"opts\":{\"timeout_ms\":2000}}");
+    srv.finish();
     CHECK(nf.find("\"err\":\"upstream status 404\"") != std::string::npos);
     CHECK(nf.find("\"body\":") == std::string::npos); // nil body key omitted
 

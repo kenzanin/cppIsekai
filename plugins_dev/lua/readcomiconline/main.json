@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "Read Comics Online",
   "site_url": "https://readcomicsonline.ru",
   "image_referer": "https://readcomicsonline.ru/",

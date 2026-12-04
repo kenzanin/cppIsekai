@@ -1,5 +1,4 @@
 {
-  "image_engine": "tls_client",
   "name": "MangaDE",
   "site_url": "https://mangade.io",
   "image_referer": "https://mangade.io/",
