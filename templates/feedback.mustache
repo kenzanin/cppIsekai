@@ -19,6 +19,12 @@
   document.addEventListener('htmx:beforeRequest', function () { window.busyOverlay(true); });
   document.addEventListener('htmx:afterRequest', function () { window.busyOverlay(false); });
   document.addEventListener('htmx:afterSwap', function () { window.busyOverlay(false); });
+  // Full-page loads have no fetch event: cover the server-rendered pages until
+  // their images are decoded. Reader has its own per-page spinner.
+  if (!/^\/read\//.test(location.pathname)) {
+    window.busyOverlay(true);
+    window.addEventListener('load', function () { window.busyOverlay(false); });
+  }
 })();
 </script>
 <script>
