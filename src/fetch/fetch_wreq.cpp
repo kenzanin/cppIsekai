@@ -337,6 +337,7 @@ void* client_for(const std::string& profile, const std::string& jar) {
         spdlog::warn("[fetch] wreq: wi_new('{}') failed: {}", profile, take_error());
         return nullptr;
     }
+    spdlog::debug("[fetch] wreq: new client profile='{}' jar='{}'", profile, jar);
     g_clients.emplace(key, Client{h});
     return h;
 }
@@ -389,6 +390,9 @@ Result wreq_fetch(const Request& req, std::string_view profile, const std::strin
     std::string emulation;
     if (!req.plain) {
         emulation = wreq_profile(req.tls_profile.empty() ? profile : std::string_view(req.tls_profile));
+        if (emulation != profile) {
+            spdlog::debug("[fetch] wreq: profile '{}' -> '{}'", profile, emulation);
+        }
     }
     void* client = client_for(emulation, req.cookie_jar);
     if (client == nullptr) {
@@ -418,6 +422,7 @@ Result wreq_fetch(const Request& req, std::string_view profile, const std::strin
     WiResponse resp{};
 
     Result out;
+    const auto started = std::chrono::steady_clock::now();
     for (int attempt = 0;; ++attempt) {
         resp = {};
         const int rc = g_api.request(client, method.c_str(), req.url.c_str(), headers_json.c_str(), req.body.data(),
@@ -428,9 +433,15 @@ Result wreq_fetch(const Request& req, std::string_view profile, const std::strin
         out.error = take_error();
         // Keep-alive makes this rare; one retry on an idempotent request.
         if (attempt >= 1 || method != "GET") {
+            spdlog::debug("[fetch] wreq: {} {} failed: {}", method, req.url, out.error);
             return out;
         }
+        spdlog::debug("[fetch] wreq: {} {} failed ({}), retrying", method, req.url, out.error);
     }
+    const auto elapsed_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    spdlog::debug("[fetch] wreq: {} {} -> {} {}B {}ms{}", method, req.url, resp.status, resp.body_len, elapsed_ms,
+                  req.plain ? " (plain)" : "");
 
     out.status = static_cast<long>(resp.status);
     if (resp.body != nullptr) {
