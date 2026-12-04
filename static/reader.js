@@ -12,7 +12,7 @@ function readerPage() {
     // Display title for the bottom bar; read from a data-* attribute so
     // mustache escaping never leaves HTML entities inside a JS string.
     mangaTitle: document.querySelector('[data-manga-title]')?.dataset.mangaTitle || '',
-    seen: [], err: '', io: null, chaptersList: [],
+    seen: [], okList: [], err: '', io: null, chaptersList: [],
     _prefetch: new Map(), _reqToken: 0, _chaptersReady: null, t: null,
     spacer: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
     async boot() {
@@ -82,6 +82,7 @@ function readerPage() {
       this.err = '';
       this.done = false;
       this.seen = [];
+      this.okList = [];
       if (this.io) this.io.disconnect();
       this.io = new IntersectionObserver(
           es => es.forEach(e => e.isIntersecting && this.mark(+e.target.dataset.vi)),
@@ -318,6 +319,11 @@ function readerPage() {
     // --- lazy loading: webtoon via observer, paged/spread via neighbours
     mark(i) { if (!this.seen.includes(i)) this.seen.push(i); },
     loaded(i) { return this.seen.indexOf(i) >= 0; },
+    // per-URL decode tracking: keyed by url, so regrouping into pairs/spreads
+    // never invalidates it (unlike per-view counters).
+    ok(u) { if (u !== this.spacer && !this.okList.includes(u)) this.okList.push(u); },
+    viewReady(i) { return this.loaded(i) && this.views[i].every(u => this.okList.includes(u)); },
+    busy() { return this.pages.length > 0 && this.mode !== 'webtoon' && !this.viewReady(this.cur()); },
     preload() {
       if (this.mode === 'webtoon') return;
       const i = this.cur();

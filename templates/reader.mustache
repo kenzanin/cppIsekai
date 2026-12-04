@@ -14,6 +14,12 @@
        class="px-4 py-2 rounded border border-zinc-600 text-zinc-100 hover:bg-zinc-800">Back to detail</a>
   </div>
 
+  <!-- loading spinner: paged/spread only, until every image in the current view has decoded -->
+  <div x-show="busy()" x-cloak
+       class="fixed inset-0 z-10 flex items-center justify-center pointer-events-none">
+    <div class="w-12 h-12 rounded-full border-4 border-zinc-600 border-t-zinc-100 animate-spin"></div>
+  </div>
+
   <!-- page indicator (hidden while nav shown) -->
   <div x-show="!navShown && !done && pages.length" x-cloak
        class="fixed bottom-3 inset-x-0 z-10 flex justify-center pointer-events-none">
@@ -33,7 +39,7 @@
     <template x-for="(view, vi) in views" :key="vi">
       <div x-show="mode === 'webtoon' || vi === cur()" :class="viewClass()" :data-vi="vi" :style="{zoom: zoomPct / 100}">
         <template x-for="u in view" :key="u">
-          <img :src="loaded(vi) ? u : spacer" :class="imgClass()" alt="" draggable="false">
+          <img :src="loaded(vi) ? u : spacer" @load="ok(u)" @error="ok(u)" :class="imgClass()" alt="" draggable="false">
         </template>
       </div>
     </template>
