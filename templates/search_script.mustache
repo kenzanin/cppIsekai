@@ -54,6 +54,7 @@ function searchPage() {
     async run(push = true) {
       if (!this.plugin) return
       this.loading = true; this.err = ''
+      window.busyOverlay(true)
       const u = new URL(`/plugin/${this.plugin}/search`, location.origin)
       u.searchParams.set('title', this.q); u.searchParams.set('page', this.page); u.searchParams.set('limit', PAGE)
       if (this.tags.length) u.searchParams.set('tags', this.tags.join(','))
@@ -63,6 +64,7 @@ function searchPage() {
         else { this.items = Array.isArray(j.data.items) ? j.data.items : []; this.total = j.data.total; this.pageCount = j.data.pages ?? null }
       } catch (e) { this.err = String(e) }
       this.loading = false
+      window.busyOverlay(false)
       if (push) this.sync()
     },
     sync() {

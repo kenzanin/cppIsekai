@@ -67,6 +67,28 @@
 </head>
 <body class="bg-zinc-950 text-zinc-100 min-h-screen">
 <div id="toast-host" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2"></div>
+<div id="busy-overlay" style="display:none"
+     class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 pointer-events-none">
+  <div class="rounded-full bg-black/80 border border-zinc-600 p-3">
+    <div class="w-10 h-10 rounded-full border-4 border-zinc-600 border-t-zinc-100 animate-spin"></div>
+  </div>
+</div>
+<script>
+(function () {
+  // ponytail: one counter for htmx swaps + Alpine fetches; 120 ms delay avoids a blink on cached hits.
+  const el = document.getElementById('busy-overlay');
+  let pending = 0, timer = 0;
+  window.busyOverlay = function (on) {
+    pending = Math.max(0, pending + (on ? 1 : -1));
+    clearTimeout(timer);
+    if (pending) timer = setTimeout(function () { if (pending) el.style.display = 'flex'; }, 120);
+    else el.style.display = 'none';
+  };
+  document.addEventListener('htmx:beforeRequest', function () { window.busyOverlay(true); });
+  document.addEventListener('htmx:afterRequest', function () { window.busyOverlay(false); });
+  document.addEventListener('htmx:afterSwap', function () { window.busyOverlay(false); });
+})();
+</script>
 <script>
 (function () {
   const host = document.getElementById('toast-host');

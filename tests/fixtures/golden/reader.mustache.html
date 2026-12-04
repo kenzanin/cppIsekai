@@ -11,6 +11,28 @@
 </head>
 <body class="bg-black text-zinc-100 h-screen overflow-y-auto">
 <div id="toast-host" class="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2"></div>
+<div id="busy-overlay" style="display:none"
+     class="fixed inset-0 z-40 flex items-center justify-center bg-black/40 pointer-events-none">
+  <div class="rounded-full bg-black/80 border border-zinc-600 p-3">
+    <div class="w-10 h-10 rounded-full border-4 border-zinc-600 border-t-zinc-100 animate-spin"></div>
+  </div>
+</div>
+<script>
+(function () {
+  // ponytail: one counter for htmx swaps + Alpine fetches; 120 ms delay avoids a blink on cached hits.
+  const el = document.getElementById('busy-overlay');
+  let pending = 0, timer = 0;
+  window.busyOverlay = function (on) {
+    pending = Math.max(0, pending + (on ? 1 : -1));
+    clearTimeout(timer);
+    if (pending) timer = setTimeout(function () { if (pending) el.style.display = 'flex'; }, 120);
+    else el.style.display = 'none';
+  };
+  document.addEventListener('htmx:beforeRequest', function () { window.busyOverlay(true); });
+  document.addEventListener('htmx:afterRequest', function () { window.busyOverlay(false); });
+  document.addEventListener('htmx:afterSwap', function () { window.busyOverlay(false); });
+})();
+</script>
 <script>
 (function () {
   const host = document.getElementById('toast-host');
@@ -85,10 +107,18 @@
        class="px-4 py-2 rounded border border-zinc-600 text-zinc-100 hover:bg-zinc-800">Back to detail</a>
   </div>
 
-  <!-- dim page indicator (hidden while nav shown) -->
+  <!-- loading spinner: paged/spread only, until every image in the current view has decoded -->
+  <div x-show="busy()" x-cloak
+       class="fixed inset-0 z-10 flex items-center justify-center pointer-events-none">
+    <div class="w-12 h-12 rounded-full border-4 border-zinc-600 border-t-zinc-100 animate-spin"></div>
+  </div>
+
+  <!-- page indicator (hidden while nav shown) -->
   <div x-show="!navShown && !done && pages.length" x-cloak
-       class="fixed bottom-3 inset-x-0 z-10 text-center text-xs tabular-nums text-zinc-500 opacity-60 pointer-events-none"
-       x-text="label()"></div>
+       class="fixed bottom-3 inset-x-0 z-10 flex justify-center pointer-events-none">
+    <span class="px-3 py-1 rounded-full bg-black border border-zinc-500 text-xs tabular-nums text-zinc-50"
+          x-text="label()"></span>
+  </div>
 
   <!-- tap zones (paged/spread only); center third toggles nav, sides page -->
   <div class="fixed top-0 bottom-0 left-0 w-1/3 z-10" x-show="mode !== 'webtoon' && !done"
@@ -102,7 +132,7 @@
     <template x-for="(view, vi) in views" :key="vi">
       <div x-show="mode === 'webtoon' || vi === cur()" :class="viewClass()" :data-vi="vi" :style="{zoom: zoomPct / 100}">
         <template x-for="u in view" :key="u">
-          <img :src="loaded(vi) ? u : spacer" :class="imgClass()" alt="" draggable="false">
+          <img :src="loaded(vi) ? u : spacer" @load="ok(u)" @error="ok(u)" :class="imgClass()" alt="" draggable="false">
         </template>
       </div>
     </template>
