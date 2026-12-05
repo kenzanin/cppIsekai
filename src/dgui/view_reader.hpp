@@ -41,14 +41,15 @@ enum class FitMode {
 /**
  * \brief Pan offset bounded so the page never leaves the canvas.
  *
- * x is centred (=-overflow/2 is the left edge, +overflow/2 the right edge). y is anchored at the
- * page top (0) down to the last slice (draw_h - avail_h), so a page taller than the canvas opens
- * at its top like the web reader instead of showing its middle.
+ * Both components are the page's top-left offset from its anchor: x from the canvas centre, y from
+ * the canvas top. A page taller than the canvas therefore spans 0 (top edge visible) down to
+ * -(draw_h - avail_h) (bottom edge visible), so it opens at its top and scrolls through to the end
+ * like the web reader instead of only showing its first slice.
  */
 [[nodiscard]] inline ImVec2 clamp_pan(ImVec2 pan, float draw_w, float draw_h, float avail_w, float avail_h) {
     const float max_x = std::max(0.0f, (draw_w - avail_w) * 0.5f);
     const float max_y = std::max(0.0f, draw_h - avail_h);
-    return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, 0.0f, max_y));
+    return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, -max_y, 0.0f));
 }
 
 /**

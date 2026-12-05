@@ -163,17 +163,24 @@ TEST_CASE("clamp_pan: a page smaller than the canvas cannot be panned, a larger 
     CHECK(fitted.y == doctest::Approx(0.0f));
 
     // 2x wider: +-200 is the largest x offset that keeps an edge on screen
-    // 2x taller: y is anchored at the page top, so 0..400 (never negative)
+    // 2x taller: y is the page-top offset, so -400 (bottom edge on screen) .. 0 (top edge on screen)
     const ImVec2 bounded = dgui::clamp_pan(ImVec2(1000.0f, -1000.0f), 800.0f, 800.0f, 400.0f, 400.0f);
     CHECK(bounded.x == doctest::Approx(200.0f));
-    CHECK(bounded.y == doctest::Approx(0.0f));
+    CHECK(bounded.y == doctest::Approx(-400.0f));
 
+    // scrolling down moves the page up: the last reachable slice puts the bottom edge on screen
     const ImVec2 bottom = dgui::clamp_pan(ImVec2(0.0f, 1000.0f), 800.0f, 800.0f, 400.0f, 400.0f);
-    CHECK(bottom.y == doctest::Approx(400.0f));
+    CHECK(bottom.y == doctest::Approx(0.0f));
 
-    const ImVec2 inside = dgui::clamp_pan(ImVec2(10.0f, 20.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    const ImVec2 inside = dgui::clamp_pan(ImVec2(10.0f, -20.0f), 800.0f, 800.0f, 400.0f, 400.0f);
     CHECK(inside.x == doctest::Approx(10.0f));
-    CHECK(inside.y == doctest::Approx(20.0f));
+    CHECK(inside.y == doctest::Approx(-20.0f));
+
+    // wheel direction: scrolling down (negative) reveals the lower slices, up at the top edge is a no-op
+    const ImVec2 wheel_down = dgui::clamp_pan(ImVec2(0.0f, -60.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    CHECK(wheel_down.y == doctest::Approx(-60.0f));
+    const ImVec2 wheel_up_at_top = dgui::clamp_pan(ImVec2(0.0f, 60.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    CHECK(wheel_up_at_top.y == doctest::Approx(0.0f));
 }
 
 TEST_CASE("page_third: left third prev, centre toggles chrome, right third next") {

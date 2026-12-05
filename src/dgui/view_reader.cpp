@@ -220,7 +220,13 @@ void ReaderView::render(AppState& state) {
     // ---- toolbar ----
     if (chrome_) {
         if (ImGui::Button("< Back")) {
-            state.active_view = View::Detail;
+            // Coming from the library grid skips Detail, so select this manga before switching:
+            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
+            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+                state.open_detail(target.plugin, target.id, target.title);
+            } else {
+                state.active_view = View::Detail;
+            }
         }
         ImGui::SameLine();
         ImGui::TextUnformatted(title.c_str());
@@ -338,8 +344,9 @@ void ReaderView::render(AppState& state) {
                                          old_scale, scale);
                 draw_size = ImVec2(tex_w * scale, tex_h * scale);
             } else {
-                // Plain wheel scrolls the page, like the web reader; ctrl+wheel zooms.
-                pan_.y -= io.MouseWheel * 60.0f;
+                // Plain wheel scrolls the page, like the web reader; ctrl+wheel zooms. `pan_.y` is the
+                // page-top offset, so wheel-down (negative) moves the page up into the next slice.
+                pan_.y += io.MouseWheel * 60.0f;
             }
         }
         if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -415,6 +422,8 @@ void ReaderView::render(AppState& state) {
             std::lock_guard lock(mutex_);
             page_ = page;
             pending_page_ = page;
+            // A new page opens at its top edge, like the web reader's fresh <img>.
+            pan_ = ImVec2(0.0f, 0.0f);
         }
         glfwPostEmptyEvent(); // the canvas already drew the previous page this frame
     }
