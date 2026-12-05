@@ -478,6 +478,42 @@ void ReaderView::render(AppState& state) {
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
             turn(-1);
         }
+        // Web keyboard map: Space forward / Shift+Space back, Home/End chapter bounds.
+        if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
+            turn(ImGui::GetIO().KeyShift ? -1 : 1);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Home)) {
+            if (page != 1) {
+                page = 1;
+                page_changed = true;
+            }
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_End)) {
+            if (page != page_count) {
+                page = page_count;
+                page_changed = true;
+            }
+        }
+        // + / - zoom, 0 reset (same 1.15 step as the toolbar buttons).
+        if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) {
+            zoom_target_ = std::min(10.0f, zoom_target_ * 1.15f);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) {
+            zoom_target_ = std::max(0.1f, zoom_target_ / 1.15f);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_0) || ImGui::IsKeyPressed(ImGuiKey_Keypad0)) {
+            zoom_target_ = 1.0f;
+            pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
+        }
+    }
+    // Escape leaves the reader (same as the Back button).
+    if (!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+            state.open_detail(target.plugin, target.id, target.title);
+        } else {
+            state.active_view = View::Detail;
+        }
     }
     ImGui::EndChild();
 
