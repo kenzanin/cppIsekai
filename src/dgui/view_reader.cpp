@@ -140,6 +140,49 @@ void ReaderView::save_position(const HttpClient& client, const ReaderTarget& tar
     });
 }
 
+void ReaderView::ensure_chapters(AppState& state, const ReaderTarget& target) {
+    const std::string key = target.plugin + '|' + target.id;
+    {
+        std::lock_guard lock(mutex_);
+        if (chapters_key_ == key) {
+            return;
+        }
+        chapters_key_ = key;
+        chapters_.clear();
+    }
+    const HttpClient client = state.client;
+    worker_.post([this, client, target, key] {
+        const HttpResponse resp =
+            client.get("/api/chapters/" + url_encode(target.plugin) + "/" + url_encode(target.id));
+        std::vector<ChapterOption> opts;
+        if (resp.ok()) {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (const auto it = root.find("data"); it != root.end() && it->second.is_array()) {
+                    for (const auto& el : it->second.get_array()) {
+                        if (!el.is_object()) {
+                            continue;
+                        }
+                        const auto& o = el.get_object();
+                        ChapterOption c;
+                        c.id = json_str(o, "id");
+                        c.number = json_double(o, "number", 0.0);
+                        c.title = json_str(o, "title");
+                        if (!c.id.empty()) {
+                            opts.push_back(std::move(c));
+                        }
+                    }
+                }
+            }
+        }
+        std::lock_guard lock(mutex_);
+        if (chapters_key_ == key) {
+            chapters_ = std::move(opts);
+        }
+    });
+}
+
 void ReaderView::go_to_chapter(AppState& state, double number, const std::string& chapter_id) {
     resume_next_ = false;
     state.open_reader(state.reader_target.plugin, state.reader_target.id, number, chapter_id,
@@ -169,6 +212,7 @@ void ReaderView::render(AppState& state) {
     std::string next_ch_id;
     double prev_ch = 0.0;
     double next_ch = 0.0;
+    std::vector<ChapterOption> chapters;
     int page = 1;
     int saved_page = 0;
     int pending_page = 0;
@@ -177,6 +221,7 @@ void ReaderView::render(AppState& state) {
         if (mark_library_dirty_) {
             mark_library_dirty_ = false;
             state.library_dirty = true;
+            state.position_dirty = true;
         }
         if (key != loaded_key_) {
             loaded_key_ = key;
@@ -207,10 +252,13 @@ void ReaderView::render(AppState& state) {
         next_ch_id = next_ch_id_;
         prev_ch = prev_ch_;
         next_ch = next_ch_;
+        chapters = chapters_;
         page = page_;
         saved_page = saved_page_;
         pending_page = pending_page_;
     }
+
+    ensure_chapters(state, target);
 
     if (trigger) {
         const bool resume = resume_next_;
@@ -238,6 +286,35 @@ void ReaderView::render(AppState& state) {
         ImGui::SameLine();
         ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
         ImGui::SameLine();
+
+        // Chapter dropdown: jump straight to any chapter (mirrors the web chapter list).
+        if (!chapters.empty()) {
+            const std::string cur = !ch_id.empty() ? ch_id : target.chapter_id;
+            std::string current_label = "Ch. " + chapter_label;
+            for (const ChapterOption& c : chapters) {
+                if (c.id == cur) {
+                    current_label = c.title.empty() ? ("Ch. " + chapter_text(c.number)) : c.title;
+                    break;
+                }
+            }
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::BeginCombo("##chapter", current_label.c_str())) {
+                for (const ChapterOption& c : chapters) {
+                    const std::string label =
+                        (c.title.empty() ? ("Ch. " + chapter_text(c.number)) : c.title) +
+                        "##" + c.id;
+                    const bool selected = (c.id == cur);
+                    if (ImGui::Selectable(label.c_str(), selected)) {
+                        go_to_chapter(state, c.number, c.id);
+                    }
+                    if (selected) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+        }
 
         ImGui::BeginDisabled(prev_ch_id.empty());
         if (ImGui::Button("Prev Ch")) {

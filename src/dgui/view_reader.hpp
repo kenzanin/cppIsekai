@@ -115,6 +115,13 @@ enum class FitMode {
     return std::min(ease_factor(std::min(dt, 1.0f / 30.0f), 18.0f), 0.3f);
 }
 
+/** One chapter option for the reader's chapter dropdown (GET /api/chapters). */
+struct ChapterOption {
+    std::string id;
+    double number = 0.0;
+    std::string title;
+};
+
 /**
  * \brief One chapter payload from GET /api/pages: ordered page paths plus chapter navigation.
  */
@@ -196,6 +203,7 @@ private:
     void save_position(const HttpClient& client, const ReaderTarget& target, const std::string& ch_id, int page,
                        std::uint64_t gen);
     void go_to_chapter(AppState& state, double number, const std::string& chapter_id);
+    void ensure_chapters(AppState& state, const ReaderTarget& target);
 
     mutable std::mutex mutex_;
     std::uint64_t gen_ = 0;
@@ -210,6 +218,8 @@ private:
     std::string prev_ch_id_;
     std::string next_ch_id_;
     double prev_ch_ = 0.0;
+    std::vector<ChapterOption> chapters_;
+    std::string chapters_key_;
     double next_ch_ = 0.0;
     int page_ = 1;
     int saved_page_ = 0;
