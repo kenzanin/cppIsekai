@@ -190,7 +190,9 @@ void ReaderView::render(AppState& state) {
             saved_page_ = 0;
             pending_page_ = 0;
             zoom_ = 1.0f;
+            zoom_target_ = 1.0f;
             pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
             trigger = true;
         }
         gen = gen_;
@@ -251,22 +253,24 @@ void ReaderView::render(AppState& state) {
             fit_ = fit_ == FitMode::Width ? FitMode::Height
                                           : (fit_ == FitMode::Height ? FitMode::Original : FitMode::Width);
             pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
         }
         ImGui::SameLine();
         ImGui::TextDisabled("%s", fit_label(fit_));
         ImGui::SameLine();
         if (ImGui::Button("-")) {
-            zoom_ = std::max(0.1f, zoom_ / 1.15f);
+            zoom_target_ = std::max(0.1f, zoom_target_ / 1.15f);
         }
         ImGui::SameLine();
         // The percentage doubles as the reset control (no separate button row).
-        if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_ * 100.0f)) + "%").c_str())) {
-            zoom_ = 1.0f;
+        if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_target_ * 100.0f)) + "%").c_str())) {
+            zoom_target_ = 1.0f;
             pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
         }
         ImGui::SameLine();
         if (ImGui::Button("+")) {
-            zoom_ = std::min(10.0f, zoom_ * 1.15f);
+            zoom_target_ = std::min(10.0f, zoom_target_ * 1.15f);
         }
 
         ImGui::Separator();
@@ -329,32 +333,42 @@ void ReaderView::render(AppState& state) {
         const float tex_w = static_cast<float>(tex.width);
         const float tex_h = static_cast<float>(tex.height);
         const float base = fit_scale(fit_, tex_w, tex_h, avail.x, avail.y);
-        float scale = base * zoom_;
-        ImVec2 draw_size(tex_w * scale, tex_h * scale);
 
         ImGuiIO& io = ImGui::GetIO();
         const bool hovered = ImGui::IsWindowHovered();
         const ImVec2 center(origin.x + avail.x * 0.5f, origin.y); // x centred, y anchored at the page top
         if (hovered && io.MouseWheel != 0.0f) {
             if (io.KeyCtrl) {
-                const float old_scale = scale;
-                zoom_ = std::clamp(zoom_ * std::pow(1.15f, io.MouseWheel), 0.1f, 10.0f);
-                scale = base * zoom_;
-                pan_ = zoom_anchored_pan(pan_, ImVec2(io.MousePos.x - center.x, io.MousePos.y - center.y),
-                                         old_scale, scale);
-                draw_size = ImVec2(tex_w * scale, tex_h * scale);
+                const float old_target = zoom_target_;
+                zoom_target_ = std::clamp(zoom_target_ * std::pow(1.15f, io.MouseWheel), 0.1f, 10.0f);
+                // Anchor the target pan (not the on-screen pan): the eased frame lands on it exactly.
+                pan_target_ = zoom_anchored_pan(pan_target_, ImVec2(io.MousePos.x - center.x, io.MousePos.y - center.y),
+                                                base * old_target, base * zoom_target_);
             } else {
                 // Plain wheel scrolls the page, like the web reader; ctrl+wheel zooms. `pan_.y` is the
                 // page-top offset, so wheel-down (negative) moves the page up into the next slice.
-                pan_.y += io.MouseWheel * 60.0f;
+                pan_target_.y += io.MouseWheel * 60.0f;
             }
         }
+        // Drag is direct: an eased drag would trail the cursor, so both values get the delta.
         if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 delta = io.MouseDelta;
             pan_.x += delta.x;
             pan_.y += delta.y;
+            pan_target_.x += delta.x;
+            pan_target_.y += delta.y;
         }
-        pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
+
+        // Ease toward the targets: one rate for both so a ctrl+wheel keeps its anchor through the
+        // whole animation, snapping to the exact value once close enough to stop the frames.
+        const float k = ease_step(io.DeltaTime);
+        zoom_ = smooth_to(zoom_, zoom_target_, k, 0.001f);
+        float scale = base * zoom_;
+        ImVec2 draw_size(tex_w * scale, tex_h * scale);
+        pan_target_ = clamp_pan(pan_target_, draw_size.x, draw_size.y, avail.x, avail.y);
+        pan_ = clamp_pan(
+            ImVec2(smooth_to(pan_.x, pan_target_.x, k, 0.4f), smooth_to(pan_.y, pan_target_.y, k, 0.4f)), draw_size.x,
+            draw_size.y, avail.x, avail.y);
 
         // Centre a page that fits; anchor an overflowing one at its top edge.
         const float top = draw_size.y > avail.y ? pan_.y : (avail.y - draw_size.y) * 0.5f;
@@ -424,6 +438,7 @@ void ReaderView::render(AppState& state) {
             pending_page_ = page;
             // A new page opens at its top edge, like the web reader's fresh <img>.
             pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
         }
         glfwPostEmptyEvent(); // the canvas already drew the previous page this frame
     }
@@ -440,6 +455,11 @@ void ReaderView::render(AppState& state) {
             save_position(state.client, target, ch_id, save_page, gen);
         }
     }
+}
+
+bool ReaderView::animating() const {
+    return std::fabs(pan_.x - pan_target_.x) > 0.4f || std::fabs(pan_.y - pan_target_.y) > 0.4f ||
+           std::fabs(zoom_ - zoom_target_) > 0.001f;
 }
 
 } // namespace dgui

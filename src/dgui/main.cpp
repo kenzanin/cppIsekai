@@ -173,7 +173,13 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::LogsView logs_view;
 
         while (!glfwWindowShouldClose(window)) {
-            glfwWaitEvents();
+            // Smooth scroll/zoom keeps asking for frames until the canvas settles; a timeout (not
+            // glfwPostEmptyEvent) bounds the animation to ~120 fps instead of spinning flat out.
+            if (reader_view.animating()) {
+                glfwWaitEventsTimeout(1.0 / 120.0);
+            } else {
+                glfwWaitEvents();
+            }
 
             state.textures.process_uploads();
 

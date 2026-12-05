@@ -85,6 +85,37 @@ enum class FitMode {
 }
 
 /**
+ * \brief Frame-rate independent easing factor for one frame: `1 - exp(-rate * dt)`.
+ *
+ * Exponential easing keeps the same feel at any frame rate and never overshoots, so the value
+ * always ends exactly on the target instead of oscillating around it.
+ */
+[[nodiscard]] inline float ease_factor(float dt, float rate) {
+    if (dt <= 0.0f) {
+        return 1.0f;
+    }
+    return 1.0f - std::exp(-rate * dt);
+}
+
+/**
+ * \brief Move `value` a fraction `k` toward `target`, snapping once within `eps`.
+ */
+[[nodiscard]] inline float smooth_to(float value, float target, float k, float eps) {
+    return std::fabs(target - value) <= eps ? target : value + (target - value) * k;
+}
+
+/**
+ * \brief Per-frame easing step for the reader's smooth scroll/zoom.
+ *
+ * The dt is clamped because an event-driven loop reports the whole idle gap as one frame: unclamped,
+ * the first wheel notch after a pause would ease in a single step and look like a jump. The 0.3 cap
+ * keeps that first post-idle frame from covering half the distance on its own.
+ */
+[[nodiscard]] inline float ease_step(float dt) {
+    return std::min(ease_factor(std::min(dt, 1.0f / 30.0f), 18.0f), 0.3f);
+}
+
+/**
  * \brief One chapter payload from GET /api/pages: ordered page paths plus chapter navigation.
  */
 struct ReaderViewPages {
@@ -152,6 +183,14 @@ public:
      */
     void render(AppState& state);
 
+    /**
+     * \brief True while the smooth scroll/zoom animation still has ground to cover.
+     *
+     * The event-driven loop uses this to keep asking for frames (`glfwWaitEventsTimeout`) until the
+     * canvas settles, then goes back to sleeping on `glfwWaitEvents`.
+     */
+    [[nodiscard]] bool animating() const;
+
 private:
     void load(AppState& state, ReaderTarget target, bool resume, std::uint64_t gen);
     void save_position(const HttpClient& client, const ReaderTarget& target, const std::string& ch_id, int page,
@@ -178,6 +217,10 @@ private:
     FitMode fit_ = FitMode::Width;
     float zoom_ = 1.0f;
     ImVec2 pan_{};
+    // Animated values chase these targets: input moves the target so a wheel notch, a zoom step, and
+    // a ctrl+wheel anchor are all interpolated instead of jumping.
+    float zoom_target_ = 1.0f;
+    ImVec2 pan_target_{};
     bool chrome_ = true;
     BackgroundWorker worker_;
 };

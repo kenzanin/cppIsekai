@@ -295,3 +295,39 @@ TEST_CASE("json_bool: crow 0/1 flags read as booleans") {
     CHECK(in_library);
     CHECK_FALSE(pinned);
 }
+
+TEST_CASE("smooth scroll/zoom: exponential easing converges without overshoot") {
+    // One frame at 60 fps is a small step; a long frame covers more ground but never past the target.
+    const float k60 = dgui::ease_factor(1.0f / 60.0f, 18.0f);
+    const float k10 = dgui::ease_factor(0.1f, 18.0f);
+    CHECK(k60 > 0.0f);
+    CHECK(k60 < k10);
+    CHECK(k10 < 1.0f);
+    CHECK(dgui::ease_factor(0.0f, 18.0f) == doctest::Approx(1.0f)); // no dt: snap, never stall
+
+    // A wheel notch scrolls 60 px: monotone approach, no overshoot, and it lands exactly on the target.
+    float pan = 0.0f;
+    const float target = -60.0f;
+    float previous = pan;
+    int frames = 0;
+    while (pan != target && frames < 500) {
+        pan = dgui::smooth_to(pan, target, k60, 0.4f);
+        CHECK(pan <= previous);
+        CHECK(pan >= target);
+        previous = pan;
+        ++frames;
+    }
+    // A handful of 60 fps frames: visible as motion, short enough not to feel sluggish.
+    CHECK(frames > 6);
+    CHECK(frames < 30);
+    CHECK(pan == target); // snap threshold ends the chase instead of easing sub-pixel forever
+
+    // An idle-gap frame (the loop slept for seconds) must not finish the animation in one step.
+    CHECK(dgui::ease_step(5.0f) == doctest::Approx(0.3f));
+    CHECK(dgui::ease_step(1.0f / 60.0f) < dgui::ease_step(1.0f / 30.0f)); // longer frame, bigger step
+    CHECK(dgui::ease_step(1.0f / 60.0f) > 0.2f);
+
+    // Zoom easing at the same rate, and an unchanged target is a no-op.
+    CHECK(dgui::smooth_to(1.0f, 1.15f, k60, 0.001f) == doctest::Approx(1.0f + 0.15f * k60));
+    CHECK(dgui::smooth_to(1.15f, 1.15f, k60, 0.001f) == doctest::Approx(1.15f));
+}
