@@ -30,3 +30,6 @@ src/fetch/tlsclient/libtlsc.h
 
 # Dear ImGui writes window layout into cwd on exit
 imgui.ini
+
+# codebase-memory-mcp local graph index
+.codebase-memory/
