@@ -1,9 +1,8 @@
 #pragma once
 
 /** \file fetch.hpp
- *  \brief The single synchronous fetch gate: one option block and one engine
- *  (wreq, change fetch-single-engine-wreq). The curl-impersonate pair, the
- *  tls-client shim and the curl CLI image path are gone. */
+ *  \brief The single synchronous fetch gate: one option block, one engine
+ *  chosen by [fetch] engine (wreq | curl | rci, change fetch-engine-isekai-req). */
 
 #include <cstdint>
 

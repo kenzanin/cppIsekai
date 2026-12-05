@@ -1,6 +1,6 @@
 #include "main.hpp"
 #include "assets/assets.hpp"
-#include "fetch/fetch_wreq.hpp"
+#include "fetch/fetch_engine.hpp"
 #include "tray.hpp"
 
 int main(int argc, char** argv) {
@@ -95,7 +95,8 @@ int main(int argc, char** argv) {
     plugin::Config plugin_conf;
     plugin_conf.dir = cfg.plugins_dir;
     plugin_conf.fetch_timeout_ms = cfg.fetch_timeout_ms;
-    fetch::configure_wreq(cfg.fetch_wreq_lib);
+    fetch::configure_engine(cfg.fetch_lib, cfg.fetch_engine);
+    spdlog::info("fetch engine={} lib={}", fetch::engine_id(), cfg.fetch_lib);
     plugin_conf.fetch_profile = cfg.fetch_profile;
     plugin_conf.instruction_budget = cfg.plugin_timeout_ops;
     plugin_conf.proxy = cfg.proxy;

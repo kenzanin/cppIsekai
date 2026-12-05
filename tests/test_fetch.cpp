@@ -2,12 +2,14 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "browser/chrome.hpp"
 #include "fetch/fetch.hpp"
-#include "fetch/fetch_wreq.hpp"
+#include "fetch/fetch_engine.hpp"
 #include "plugin/fetch_defaults.hpp"
-#include "plugin/http_client.hpp" // checked_profile: manifest pin -> wreq key
+#include "plugin/http_client.hpp" // checked_profile: manifest pin -> engine profile
 
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
+
+#include <filesystem>
 
 TEST_CASE("loopback url detection for the proxy exemption") {
     CHECK(fetch::is_loopback_url("http://127.0.0.1:8899/mcp"));
@@ -21,36 +23,66 @@ TEST_CASE("loopback url detection for the proxy exemption") {
     CHECK_FALSE(fetch::is_loopback_url("http://localhost.example/x")); // suffix host
 }
 
-TEST_CASE("wreq profile map: exact keys pass through, legacy names map") {
-    // exact keys from wi_profiles() (wreq 0.6, 133 keys)
-    CHECK(fetch::wreq_profile("chrome_131") == "chrome_131");
-    CHECK(fetch::wreq_profile("firefox_147") == "firefox_147");
-    CHECK(fetch::wreq_profile("safari_ios26_2") == "safari_ios26_2");
-    CHECK(fetch::wreq_profile("ok_http3_9") == "ok_http3_9");
+namespace {
 
-    // curl-impersonate spellings the manifests/host still carry
-    CHECK(fetch::wreq_profile("chrome116") == "chrome_149");
-    CHECK(fetch::wreq_profile("chrome150") == "chrome_149");
-    CHECK(fetch::wreq_profile("ff153") == "firefox_147");
-    CHECK(fetch::wreq_profile("firefox155") == "firefox_147");
-    CHECK(fetch::wreq_profile("safari15_5") == "safari15_5");
-
-    // wreq stops at chrome_149: newer Chrome keys clamp
-    CHECK(fetch::wreq_profile("chrome_150") == "chrome_149");
-    CHECK(fetch::wreq_profile("chrome_154") == "chrome_149");
-
-    // empty / unknown -> engine default
-    CHECK(fetch::wreq_profile("") == "chrome_149");
-    CHECK(fetch::wreq_profile("nope") == "chrome_149");
+// Same vendored library the daemon defaults to; resolved from the test cwd.
+std::string engine_lib() {
+    return std::filesystem::path("../../../third_party/isekai-req/libisekai_req.so").lexically_normal().string();
 }
 
-TEST_CASE("checked_profile keeps the manifest pin as a wreq key") {
-    // 2026-12: a manifest fetch_profile=chrome_150 was silently downgraded to the
-    // host default because the guard only knew curl targets.
-    CHECK(plugin::checked_profile("chrome_150", "chrome116") == "chrome_149");
+} // namespace
+
+TEST_CASE("engine profiles: the library owns canonical spelling") {
+    if (!std::filesystem::exists(engine_lib())) {
+        MESSAGE("engine library missing, skipping profile resolution");
+        return;
+    }
+    fetch::configure_engine(engine_lib(), "wreq");
+    // Any spelling the manifests carry lands on the library's own key.
+    CHECK(fetch::resolve_profile("chrome_131") == "chrome131");
+    CHECK(fetch::resolve_profile("CHROME 116") == "chrome116");
+    CHECK(fetch::resolve_profile("firefox_147") == "firefox147");
+    CHECK(fetch::resolve_profile("firefox_135") == "firefox135"); // a real key, not a clamp
+    CHECK(fetch::resolve_profile("safari_ios26_2") == "safari_ios26_2");
+    CHECK(fetch::resolve_profile("ok_http3_9") == "ok_http3_9");
+
+    // curl-impersonate spellings the manifests still carry.
+    CHECK(fetch::resolve_profile("ff153") == "firefox147");
+    CHECK(fetch::resolve_profile("tor145") == "firefox147");
+
+    // wreq stops at chrome149: newer Chrome names take the engine default.
+    CHECK(fetch::resolve_profile("chrome_150") == "chrome149");
+    CHECK(fetch::resolve_profile("chrome154") == "chrome149");
+
+    // empty / unknown -> engine default
+    CHECK(fetch::resolve_profile("") == "chrome149");
+    CHECK(fetch::resolve_profile("nope") == "chrome149");
+}
+
+TEST_CASE("engine switch: curl has no emulation, rci carries chrome150") {
+    if (!std::filesystem::exists(engine_lib())) {
+        MESSAGE("engine library missing, skipping engine switch");
+        return;
+    }
+    fetch::configure_engine(engine_lib(), "curl");
+    CHECK(fetch::engine_id() == "curl");
+    CHECK(fetch::resolve_profile("chrome_131").empty());
+
+    fetch::configure_engine(engine_lib(), "rci");
+    CHECK(fetch::engine_id() == "rci");
+    CHECK(fetch::resolve_profile("chrome_150") == "chrome150"); // rci goes past wreq's ceiling
+
+    fetch::configure_engine(engine_lib(), "wreq"); // leave the default for later cases
+    CHECK(fetch::engine_id() == "wreq");
+}
+
+TEST_CASE("checked_profile keeps the manifest pin as written") {
+    // 2026-12: the guard used to downgrade a manifest pin to the host default,
+    // and a second table here duplicated the engine's own spelling rules.
+    CHECK(plugin::checked_profile("chrome_150", "chrome116") == "chrome_150");
     CHECK(plugin::checked_profile("firefox_135", "chrome116") == "firefox_135");
-    CHECK(plugin::checked_profile("chrome116", "chrome116") == "chrome_149");
-    CHECK(plugin::checked_profile("", "chrome116") == "chrome_149");
+    CHECK(plugin::checked_profile("chrome116", "chrome116") == "chrome116");
+    CHECK(plugin::checked_profile("", "chrome116") == "chrome116");
     CHECK(plugin::checked_profile("lightpanda", "chrome_149") == "lightpanda"); // renderer passthrough
 }
 

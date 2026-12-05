@@ -1,7 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "fetch/fetch_wreq.hpp"
+#include "fetch/fetch_engine.hpp"
 #include "log/log.hpp"
 #include "plugin/http_client.hpp"
 #include "plugin/plugin.hpp"
@@ -32,10 +32,11 @@ plugin::Config test_conf() {
     plugin::Config c;
     c.dir = TEST_PLUGIN_FIXTURES;
     c.instruction_budget = 200000; // small: loop fixture must trip fast
-    // hermetic local-listener tests use the same (only) engine as the daemon.
-    fetch::configure_wreq(
+    // hermetic local-listener tests use the same engine as the daemon.
+    fetch::configure_engine(
         (std::filesystem::path(TEST_PLUGIN_FIXTURES) /
-         "../../../third_party/wreq-ffi/libwreq_ffi.so").lexically_normal().string());
+         "../../../third_party/isekai-req/libisekai_req.so").lexically_normal().string(),
+        "wreq");
     return c;
 }
 
@@ -517,14 +518,14 @@ TEST_CASE("js runtime: broken entry loads as absent") {
     CHECK(host.call("jsfix", "ping", "{}").find("\"ok\":true") != std::string::npos);
 }
 
-TEST_CASE("fetch: one engine, profile guard maps to wreq keys") {
-    CHECK(fetch::wreq_profile("chrome116") == "chrome_149");
-    CHECK(fetch::wreq_profile("ff117") == "firefox_147");
-    CHECK(fetch::wreq_profile("chrome_131") == "chrome_131");
-    CHECK(plugin::checked_profile("", "chrome116") == "chrome_149");
-    CHECK(plugin::checked_profile("bogus9", "chrome116") == "chrome_149");
-    CHECK(plugin::checked_profile("edge101", "chrome116") == "edge_131");
-    CHECK(plugin::checked_profile("ff117", "chrome116") == "firefox_147"); // one engine: no family fallback
+TEST_CASE("fetch: profile guard passes manifest pins through to the engine") {
+    // No mapping table here any more: the engine library owns canonical spelling
+    // (fetch::resolve_profile), so the guard only fills the empty default.
+    CHECK(plugin::checked_profile("", "chrome116") == "chrome116");
+    CHECK(plugin::checked_profile("bogus9", "chrome116") == "bogus9");
+    CHECK(plugin::checked_profile("edge101", "chrome116") == "edge101");
+    CHECK(plugin::checked_profile("ff117", "chrome116") == "ff117");
+    CHECK(plugin::checked_profile("lightpanda", "chrome116") == "lightpanda"); // renderer passthrough
 }
 
 // The jar is host-owned (D3): wreq never sees it, the adapter merges Set-Cookie

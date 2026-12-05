@@ -6,7 +6,6 @@
  *  task 1.1; the machinery moved verbatim to src/fetch/). */
 
 #include "fetch/fetch.hpp"
-#include "fetch/fetch_wreq.hpp" // wreq keys are the only valid profiles
 #include "plugin/fetch_defaults.hpp"
 
 #include <filesystem>
@@ -28,16 +27,14 @@ FetchResult fetch_sync(const std::string& url, long timeout_ms, const std::strin
                        const std::string& cookie_jar = {}, bool plain = false,
                        const FetchDefaults* defaults = nullptr);
 
-/** \brief Profile guard (D4): renderer names pass through, everything else is
- *  normalized to a wreq key (legacy curl names map, unknown -> engine default). */
+/** \brief Profile guard (D4): renderer names pass through; every other value
+ *  is handed to the engine as written -- the library owns canonical spelling
+ *  (isekai_profile_canonical), so no second mapping table lives here. */
 inline std::string checked_profile(std::string want, const std::string& live_default) {
     if (want == "lightpanda" || want == "obscura") {
         return want; // headless-renderer engines (fetch::sync rendered_fetch)
     }
-    if (want.empty()) {
-        want = live_default;
-    }
-    return fetch::wreq_profile(want);
+    return want.empty() ? live_default : want;
 }
 
 /** \brief Per-plugin cookie-jar path (task 2.1): <base>/<id>.cookies.txt

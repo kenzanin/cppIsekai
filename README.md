@@ -137,10 +137,17 @@ Manifest knob: `"image_referer": "none"` sends image fetches with no `Referer` a
 
 ## Fetch engine
 
-One engine: **wreq** (Rust, BoringSSL) through `libwreq_ffi.so`, dlopened at boot from
-`[fetch] fetch_wreq_lib`. There is no build-time engine choice and no second TLS stack:
-curl-impersonate and the Go tls-client shim are gone. Missing library = every request
-fails with an error naming the knob (no silent fallback).
+One library, three engines: **isekai-req** (`libisekai_req.so`, dlopened at boot from
+`[fetch] lib`). `[fetch] engine` picks which one serves every plugin and image request:
+
+| `[fetch] engine` | Transport | Fingerprint | Notes |
+| --- | --- | --- | --- |
+| `wreq` (default) | wreq (Rust, BoringSSL) | 133 profiles | `chrome100`…`chrome149`, `firefox*`, `safari*`, `edge*`, `okhttp*` |
+| `curl` | system libcurl | none | last resort for hosts that reject emulation |
+| `rci` | rust-curl-impersonate (BoringSSL) | 339 profiles, has `chrome150` | needs `librust_curl_impersonate_ffi.so` beside the library (`ISEKAI_RCI_LIB` overrides) |
+
+Missing library = every request fails with an error naming `fetch_lib`; there is no silent
+fallback to another engine.
 
 | Knob | Meaning |
 | --- | --- |
@@ -149,19 +156,16 @@ fails with an error naming the knob (no silent fallback).
 | `image_ua` (manifest) | UA echoed for image fetches; falls back to `user_agent` |
 | renderer profiles `lightpanda` / `obscura` | headless render for CF-challenge sites, GET only |
 
-Profiles are wreq keys (`wi_profiles()`, 133 of them): `chrome100`…`chrome149`, `firefox109`…`firefox151`,
-`edge101`…`edge148`, `opera116`…`opera131`, `safari15_3`…`safari26_4`, `safari_ios*`, `safari_ipad*`,
-`firefox_android*`, `firefox_private*`, `ok_http3_9`…`ok_http5`.
+Profile spelling belongs to the library (`isekai_profile_canonical`), so the host keeps no
+mapping table: `chrome_131` / `Chrome 131` / `chrome131` all run as `chrome131`, any Firefox
+version lands on a real key (`firefox_135` → `firefox135`), and curl-impersonate spellings
+with no canonical key (`ff153`, `tor145`) take their family's newest profile. A pin newer than
+the engine (`chrome_150` on wreq, whose ceiling is read from the library's own profile list)
+takes that engine's newest Chrome (`chrome149`).
 
-Legacy/curl-style names map through one table in `fetch::wreq_profile()`:
-
-| Written | Runs as |
-| --- | --- |
-| `chrome116`, `chrome124`, `chrome131`, `chrome136`, `chrome150`, `chrome154` | `chrome_149` (wreq stops there) |
-| `ff115`, `ff117`, `ff120`, `ff153`…`ff155`, `firefox153`…`firefox155`, `tor145` | `firefox_147` |
-| `edge99`, `edge101` | `edge_131` |
-| exact keys like `chrome_131`, `firefox_147`, `safari_ios26_2` | unchanged |
-| empty / unknown | `chrome_149` |
+The library logs one line per request into the daemon log (`[fetch] wreq GET … -> 200 5120B
+87ms`); its level follows `[log] level`, so request lines appear at `debug`/`trace` and only
+failures otherwise.
 
 Sites that shaped the old split, re-verified on wreq: harimanga webp 654.678 B, fanfox 205.491 B
 (`Range` → 206), mangapill 754.465 B, dynasty 17.627 B, madaradex HTML under chrome and firefox.
@@ -293,6 +297,7 @@ erDiagram
 |---|---|
 | libvips | image processing, WebP/AVIF transcode |
 | curl-impersonate (chrome) | plugin fetch fingerprint; system OpenSSL dlopen path for ff*/firefox fallback hosts |
+| libcurl | plain-curl engine (`[fetch] engine = curl`) and the cache's own image fetches |
 
 ## Via xrepo (`add_requires` in `xmake.lua`, pinned in `xmake-requires.lock`)
 

@@ -27,7 +27,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 32> kEntries{
+inline constexpr std::array<Entry, 33> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -350,12 +350,22 @@ inline constexpr std::array<Entry, 32> kEntries{
         },
         {
             .section = "fetch",
-            .key = "fetch_wreq_lib",
-            .flag = "fetch-wreq-lib",
+            .key = "lib",
+            .flag = "fetch-lib",
             .alias = "",
-            .env = "CPPISEKAI_FETCH_WREQ_LIB",
-            .def = "third_party/wreq-ffi/libwreq_ffi.so",
-            .doc = "Path to the wreq FFI shared library (libwreq_ffi.so); the only HTTP engine",
+            .env = "CPPISEKAI_FETCH_LIB",
+            .def = "third_party/isekai-req/libisekai_req.so",
+            .doc = "Path to the isekai-req engine library (libisekai_req.so); wreq and system curl live inside",
+            .type = Type::Str,
+        },
+        {
+            .section = "fetch",
+            .key = "engine",
+            .flag = "fetch-engine",
+            .alias = "",
+            .env = "CPPISEKAI_FETCH_ENGINE",
+            .def = "wreq",
+            .doc = "HTTP engine for every fetch: wreq (browser emulation) | curl (no fingerprint) | rci (curl-impersonate, needs librust_curl_impersonate_ffi.so)",
             .type = Type::Str,
         },
     },

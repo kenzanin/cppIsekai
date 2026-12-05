@@ -33,9 +33,9 @@ end
 
 local TP = "third_party"
 
--- One HTTP engine (change fetch-single-engine-wreq): libwreq_ffi.so is
--- dlopened at runtime, so there is no link-time engine choice left.
-add_defines("CPPISEKAI_FETCH_ENGINE=\"wreq\"")
+-- HTTP engines (change fetch-engine-isekai-req): libisekai_req.so is dlopened
+-- at runtime ([fetch] lib) and [fetch] engine picks wreq | curl | rci, so there
+-- is no link-time engine choice.
 
 -- shared source groups
 local STORE_SRC = os.files("src/store/**.cpp")
@@ -48,7 +48,7 @@ local FETCH_SRC = os.files("src/fetch/*.cpp")
 add_requires("pkgconfig::vips", {system = true})
 
 -- xrepo pins; formerly vendored/system. Only wasm3 stays vendored; the HTTP
--- engine is third_party/wreq-ffi (dlopened, no build dep).
+-- engines are third_party/isekai-req (dlopened, no build dep).
 -- sol2 is header-only: tell its recipe not to pull a Lua dep (we pin xrepo lua 5.4.8 ourselves),
 -- because xmake resolves bare "lua" to xrepo's lua 5.5 which sol2 3.5.0's compat header rejects
 -- (LUA_ERRGCMM undeclared; 5.1-5.4 only).

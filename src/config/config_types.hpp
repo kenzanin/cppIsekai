@@ -57,7 +57,8 @@ struct Config {
     std::string tray_restart_label; // [tray] restart_label: restart entry
     std::string tray_stop_label;    // [tray] stop_label: stop entry
     std::string assets_path;        // [assets] path: zip archive or folder root, empty = repo layout
-    std::string fetch_wreq_lib; ///< [fetch] fetch_wreq_lib path to libwreq_ffi.so (the only engine); empty = error at use
+    std::string fetch_lib;         // [fetch] lib: isekai-req engine library, empty = error at use
+    std::string fetch_engine;      // [fetch] engine: wreq | curl | rci
 };
 
 // Per-knob CLI state. Explicit = opt->count() > 0 (D7), never value comparison;
