@@ -1,0 +1,3 @@
+The reader already had per-page lazy images but no visible wait state, and full-page server renders (library, search, detail, plugins, settings, log) showed an empty or half-painted grid until covers decoded. Chrome rendered at opacity tricks was also unreadable over light manga pages: the reader page indicator (`text-zinc-500 opacity-60`) vanished while the nav bars were hidden, and the library plugin badge (`bg-black/40`) disappeared over bright covers.
+
+This change adds one shared loading overlay for fetch-driven and full-page loads, a reader-local decode spinner, and replaces both opacity tricks with solid, bordered chrome. No new dependency, no server response field, and no new route.

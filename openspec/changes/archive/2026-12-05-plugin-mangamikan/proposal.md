@@ -1,0 +1,3 @@
+mangamikan.com was not covered by any plugin. The site has no published API, but the browser capture (`tmp/manhuascans.har` / the mangamikan navigation capture) shows two usable shapes: a JSON `/quick-search?q=` endpoint for search, and server-rendered `/title/<slug>` and `/read/<chapter-id>` pages for detail, chapters and pages.
+
+This change adds the Lua plugin `plugins_dev/lua/mangamikan/` (manifest + entry + logo) and verifies it end to end through the daemon in a real browser: search, detail, chapters and pages.
