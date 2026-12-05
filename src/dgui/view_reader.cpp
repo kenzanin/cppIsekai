@@ -581,6 +581,21 @@ void ReaderView::render(AppState& state) {
         }
     }
 
+    // REQ-DGUI-08: while chrome is hidden, a non-interactive page indicator pill shows position.
+    if (!chrome_ && page_count > 0) {
+        const std::string pill = "p " + std::to_string(page) + " / " + std::to_string(page_count);
+        const ImVec2 sz = ImGui::CalcTextSize(pill.c_str());
+        const ImVec2 pad(8.0f, 4.0f);
+        const ImVec2 win_pos = ImGui::GetWindowPos();
+        const ImVec2 win_sz = ImGui::GetWindowSize();
+        const ImVec2 p_min(win_pos.x + win_sz.x * 0.5f - (sz.x + pad.x * 2.0f) * 0.5f,
+                           win_pos.y + win_sz.y - sz.y - pad.y * 2.0f - 8.0f);
+        const ImVec2 p_max(p_min.x + sz.x + pad.x * 2.0f, p_min.y + sz.y + pad.y * 2.0f);
+        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        fg->AddRectFilled(p_min, p_max, IM_COL32(0, 0, 0, 160), 8.0f);
+        fg->AddText(ImVec2(p_min.x + pad.x, p_min.y + pad.y), IM_COL32(245, 245, 245, 255), pill.c_str());
+    }
+
     if (page_changed) {
         {
             std::lock_guard lock(mutex_);
