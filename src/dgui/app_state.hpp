@@ -140,6 +140,9 @@ struct AppState {
     bool hide_done = false;
     bool daemon_online = false;
     bool library_dirty = false;
+    // Set by a view when it changed state the current frame already drew around
+    // (the loop is event driven, so an unrequested frame would wait for input).
+    bool request_redraw = false;
     SelectedManga selected_manga;
     ReaderTarget reader_target;
 
@@ -316,8 +319,10 @@ inline void find_library_row(const std::string& library_json, const std::string&
 
 /**
  * \brief Render a uniform aspect-preserving cover box backed by TextureCache.
+ * \param placeholder text drawn when there is no image ("No Cover" by default).
  */
-inline void render_cover_box(TextureCache& textures, const std::string& cache_path, ImVec2 box_size) {
+inline void render_cover_box(TextureCache& textures, const std::string& cache_path, ImVec2 box_size,
+                             const char* placeholder = "No Cover") {
     const ImVec2 top_left = ImGui::GetCursorScreenPos();
     const ImVec2 bottom_right(top_left.x + box_size.x, top_left.y + box_size.y);
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -342,7 +347,7 @@ inline void render_cover_box(TextureCache& textures, const std::string& cache_pa
         }
     }
 
-    const char* status_text = "No Cover";
+    const char* status_text = placeholder;
     if (!cache_path.empty()) {
         if (textures.is_pending(cache_path)) {
             status_text = "Loading...";

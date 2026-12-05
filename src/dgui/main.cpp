@@ -215,8 +215,10 @@ int main(int /*argc*/, char** /*argv*/) {
 
             // A view switch mid-frame leaves the rest of that frame drawing the old view;
             // glfwWaitEvents would then sit idle on a half-painted window until the next
-            // mouse move, so ask for one more frame immediately.
-            if (state.active_view != view_before) {
+            // mouse move, so ask for one more frame immediately. A view that changed state
+            // after drawing around it (e.g. the cover toggle) asks the same way.
+            if (state.active_view != view_before || state.request_redraw) {
+                state.request_redraw = false;
                 glfwPostEmptyEvent();
             }
         }

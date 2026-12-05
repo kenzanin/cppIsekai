@@ -67,6 +67,12 @@ struct ChapterFlagsAllClearRequest {
     int clear = 1;
 };
 
+struct ResetEnrichRequest {
+    std::string plugin;
+    std::string slug;
+    std::string mode;
+};
+
 } // namespace detail
 
 namespace {
@@ -121,29 +127,6 @@ std::string format_release_date(const std::string& raw) {
     return raw;
 }
 
-std::string join_string_array(const glz::generic::object_t& obj, const char* key) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) {
-        return {};
-    }
-    if (const auto* s = std::get_if<std::string>(&it->second.data); s != nullptr) {
-        return *s;
-    }
-    if (!it->second.is_array()) {
-        return {};
-    }
-    std::string joined;
-    for (const auto& el : it->second.get_array()) {
-        if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr && !s->empty()) {
-            if (!joined.empty()) {
-                joined += ", ";
-            }
-            joined += *s;
-        }
-    }
-    return joined;
-}
-
 bool parse_detail_payload(const std::string& body, const std::string& plugin, const std::string& slug,
                           const std::string& fallback_title, DetailMetadata& out, std::string& err) {
     glz::generic parsed;
@@ -177,12 +160,12 @@ bool parse_detail_payload(const std::string& body, const std::string& plugin, co
     }
     meta.cover_path = cover_cache_path(meta.cover, plugin, slug);
     meta.status = json_str(obj, "status");
-    meta.authors = join_string_array(obj, "authors");
+    meta.authors = json_join_strings(obj, "authors");
     if (meta.authors.empty()) {
         meta.authors = json_str(obj, "author");
     }
-    meta.artists = join_string_array(obj, "artists");
-    meta.tags = join_string_array(obj, "tags");
+    meta.artists = json_join_strings(obj, "artists");
+    meta.tags = json_join_strings(obj, "tags");
     meta.synopsis = json_str(obj, "description");
     if (meta.synopsis.empty()) {
         meta.synopsis = json_str(obj, "synopsis");
@@ -411,6 +394,7 @@ void DetailView::load_manga(const HttpClient& client, const SelectedManga& targe
             }
         }
 
+        const std::string chosen = enrichment_chosen_json(detail_resp.body);
         const bool online = (detail_resp.status > 0) || (chapters_resp.status > 0);
         std::lock_guard lock(mutex_);
         if (gen != request_gen_) {
@@ -424,6 +408,7 @@ void DetailView::load_manga(const HttpClient& client, const SelectedManga& targe
         if (err.empty()) {
             detail_ = std::move(parsed_detail);
             chapters_ = std::move(parsed_chapters);
+            chosen_json_ = chosen;
             error_.clear();
         } else {
             error_ = std::move(err);
@@ -488,6 +473,195 @@ void DetailView::set_pinned(const HttpClient& client, const std::string& plugin,
             error_.clear();
         } else if (!err.empty()) {
             error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::open_enrich(const HttpClient& client, const std::string& plugin, const std::string& id, int kind,
+                             std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (enrich_busy_) {
+            return;
+        }
+        enrich_busy_ = true;
+        enrich_kind_ = kind;
+        enrich_error_.clear();
+        enrich_cands_.clear();
+    }
+
+    worker_.post([this, client, plugin, id, kind, gen]() {
+        // /api/enrichment lists the loaded enrichment plugins; one cached call per
+        // source returns that source's candidates for this title.
+        std::vector<EnrichCandidate> cands;
+        std::string err;
+        const std::string query = "?plugin=" + url_encode(plugin) + "&slug=" + url_encode(id) + "&force=0";
+        const std::string kind_name = kind == 2 ? "covers" : "detail";
+        const HttpResponse src_resp = client.get("/api/enrichment");
+        glz::generic env;
+        if (!src_resp.ok()) {
+            err = src_resp.status == 0 ? "Cannot reach daemon for enrichment"
+                                       : "HTTP " + std::to_string(src_resp.status) + " from /api/enrichment";
+        } else if (glz::read_json(env, src_resp.body) != glz::error_code::none || !env.is_object()) {
+            err = "Invalid JSON response from /api/enrichment";
+        } else {
+            const auto& root = env.get_object();
+            const auto sources_it = root.find("sources");
+            if (!json_bool(root, "ok", false) || sources_it == root.end() || !sources_it->second.is_array()) {
+                err = json_str(root, "error", "No enrichment sources available");
+            } else {
+                for (const auto& el : sources_it->second.get_array()) {
+                    if (!el.is_object()) {
+                        continue;
+                    }
+                    const auto& src = el.get_object();
+                    const std::string source_id = json_str(src, "id");
+                    if (source_id.empty()) {
+                        continue;
+                    }
+                    const HttpResponse resp =
+                        client.get("/api/enrichment/" + url_encode(source_id) + "/" + kind_name + query);
+                    EnrichCandidate cand;
+                    std::string one_err;
+                    if (!parse_enrichment_candidate(resp.body, source_id, json_str(src, "name", source_id),
+                                                    kind == 2, cand, one_err)) {
+                        // cand.error carries the per-source reason; the modal shows it
+                    }
+                    cands.push_back(std::move(cand));
+                }
+                if (cands.empty()) {
+                    err = "No enrichment sources loaded";
+                }
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        enrich_busy_ = false;
+        enrich_cands_ = std::move(cands);
+        enrich_error_ = err.empty() ? std::string{} : std::move(err);
+    });
+}
+
+void DetailView::apply_chosen(const HttpClient& client, const std::string& plugin, const std::string& id,
+                              ChosenPatch patch, std::string label, std::uint64_t gen) {
+    std::string existing;
+    {
+        std::lock_guard lock(mutex_);
+        if (enrich_busy_) {
+            return;
+        }
+        enrich_busy_ = true;
+        enrich_error_.clear();
+        existing = chosen_json_;
+    }
+
+    worker_.post([this, client, plugin, id, patch = std::move(patch), label = std::move(label), existing,
+                  gen]() {
+        // The POST is a full overwrite per (plugin, slug), so the stored overlay is
+        // merged first -- otherwise picking a cover would drop a chosen title.
+        const std::string chosen = chosen_json_merged(existing, patch);
+        const std::string body = chosen_request_body(plugin, id, chosen);
+        bool ok = false;
+        std::string err;
+        if (body.empty()) {
+            err = "Failed to serialize the enrichment choice";
+        } else {
+            const HttpResponse resp = client.post_json("/api/enrichment/chosen", body);
+            if (!resp.ok()) {
+                err = resp.status == 0 ? "Cannot reach daemon to save the enrichment choice"
+                                       : "HTTP " + std::to_string(resp.status) + " from /api/enrichment/chosen";
+            } else {
+                glz::generic parsed;
+                if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object() &&
+                    json_bool(parsed.get_object(), "ok", false)) {
+                    ok = true;
+                } else {
+                    err = "Invalid JSON response from /api/enrichment/chosen";
+                }
+            }
+        }
+
+        bool reload = false;
+        {
+            std::lock_guard lock(mutex_);
+            if (gen != request_gen_) {
+                return;
+            }
+            enrich_busy_ = false;
+            enrich_kind_ = 0;
+            if (ok) {
+                chosen_json_ = chosen;
+                status_msg_ = "Applied " + label;
+                error_.clear();
+                reload = true;
+            } else {
+                error_ = std::move(err);
+                status_msg_.clear();
+            }
+        }
+        if (reload) {
+            load_manga(client, SelectedManga{plugin, id, {}}, gen);
+        }
+    });
+}
+
+void DetailView::reset_cover(const HttpClient& client, const std::string& plugin, const std::string& id,
+                             std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (enrich_busy_) {
+            return;
+        }
+        enrich_busy_ = true;
+        enrich_error_.clear();
+    }
+
+    worker_.post([this, client, plugin, id, gen]() {
+        std::string payload;
+        const auto ec = glz::write_json(detail::ResetEnrichRequest{plugin, id, "cover"}, payload);
+        bool ok = false;
+        std::string err;
+        if (ec != glz::error_code::none) {
+            err = "Failed to serialize the cover reset request";
+        } else {
+            const HttpResponse resp = client.post_json("/api/enrichment/reset", payload);
+            if (!resp.ok()) {
+                err = resp.status == 0 ? "Cannot reach daemon to reset the cover"
+                                       : "HTTP " + std::to_string(resp.status) + " from /api/enrichment/reset";
+            } else {
+                glz::generic parsed;
+                if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object() &&
+                    json_bool(parsed.get_object(), "ok", false)) {
+                    ok = true;
+                } else {
+                    err = "Invalid JSON response from /api/enrichment/reset";
+                }
+            }
+        }
+
+        bool reload = false;
+        {
+            std::lock_guard lock(mutex_);
+            if (gen != request_gen_) {
+                return;
+            }
+            enrich_busy_ = false;
+            enrich_kind_ = 0;
+            if (ok) {
+                chosen_json_ = "{}";
+                status_msg_ = "Cover reset to the site's own";
+                error_.clear();
+                reload = true;
+            } else {
+                error_ = std::move(err);
+                status_msg_.clear();
+            }
+        }
+        if (reload) {
+            load_manga(client, SelectedManga{plugin, id, {}}, gen);
         }
     });
 }
@@ -843,9 +1017,6 @@ void DetailView::set_all_read(const HttpClient& client, const std::string& plugi
             std::lock_guard lock(mutex_);
             if (gen == request_gen_) {
                 bulk_flag_pending_ = false;
-            pin_pending_ = false;
-            in_library_ = false;
-            pinned_ = false;
                 error_ = "Failed to serialize bulk read request";
             }
             return;
@@ -908,6 +1079,11 @@ void DetailView::render(AppState& state) {
     std::string status_msg;
     DetailMetadata detail_snap;
     std::vector<ChapterItem> chapters_snap;
+    bool cover_hidden = false;
+    int enrich_kind = 0;
+    bool enrich_busy = false;
+    std::string enrich_error;
+    std::vector<EnrichCandidate> enrich_snap;
 
     {
         std::lock_guard lock(mutex_);
@@ -941,6 +1117,12 @@ void DetailView::render(AppState& state) {
             exporting_ = false;
             removing_ = false;
             bulk_flag_pending_ = false;
+            cover_hidden_ = false;
+            enrich_kind_ = 0;
+            enrich_busy_ = false;
+            enrich_error_.clear();
+            enrich_cands_.clear();
+            chosen_json_ = "{}";
 
             if (!loaded_plugin_.empty() && !loaded_id_.empty()) {
                 loading_ = true;
@@ -965,6 +1147,11 @@ void DetailView::render(AppState& state) {
         status_msg = status_msg_;
         detail_snap = detail_;
         chapters_snap = chapters_;
+        cover_hidden = cover_hidden_;
+        enrich_kind = enrich_kind_;
+        enrich_busy = enrich_busy_;
+        enrich_error = enrich_error_;
+        enrich_snap = enrich_cands_;
     }
 
     if (trigger_load) {
@@ -1041,7 +1228,8 @@ void DetailView::render(AppState& state) {
     constexpr float kCoverH = 284.0f;
     ImGui::BeginChild("DetailHeader", ImVec2(0.0f, kCoverH + 16.0f), false);
 
-    render_cover_box(state.textures, detail_snap.cover_path, ImVec2(kCoverW, kCoverH));
+    render_cover_box(state.textures, cover_hidden ? std::string{} : detail_snap.cover_path, ImVec2(kCoverW, kCoverH),
+                     cover_hidden ? "Cover hidden" : "No Cover");
     ImGui::SameLine();
 
     ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
@@ -1126,8 +1314,204 @@ void DetailView::render(AppState& state) {
     }
     ImGui::EndDisabled();
 
+    ImGui::SameLine();
+    if (ImGui::Button(cover_hidden ? "Show Cover" : "Hide Cover")) {
+        cover_hidden_ = !cover_hidden_;
+        state.request_redraw = true;
+    }
+
+    // Alt detail / alt cover: candidates come from the enrichment plugins
+    // (same endpoints the Web detail wizards call); only saved titles enrich.
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!in_library || enrich_busy);
+    if (ImGui::Button("Alt Detail")) {
+        open_enrich(state.client, plugin, manga_id, 1, active_gen);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Alt Cover")) {
+        open_enrich(state.client, plugin, manga_id, 2, active_gen);
+    }
+    ImGui::EndDisabled();
+    if (!in_library) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("save to library to enrich");
+    }
+
     ImGui::EndChild();
     ImGui::EndChild();
+
+    // The action row above runs after the cover was drawn, and the modal is drawn
+    // after the snapshot: re-read the live state so a click shows up in this frame.
+    {
+        std::lock_guard lock(mutex_);
+        enrich_kind = enrich_kind_;
+        enrich_busy = enrich_busy_;
+        enrich_error = enrich_error_;
+        enrich_snap = enrich_cands_;
+    }
+
+    // Alt detail / alt cover window: one block per enrichment source; picking a
+    // field POSTs the merged `chosen` overlay and reloads the detail page.
+    if (enrich_kind != 0) {
+        bool open = true;
+        ImGui::SetNextWindowSize(ImVec2(900.0f, 640.0f), ImGuiCond_Appearing);
+        if (ImGui::Begin(enrich_kind == 2 ? "Alt cover candidates" : "Alt detail candidates", &open,
+                         ImGuiWindowFlags_NoCollapse)) {
+            if (enrich_busy) {
+                ImGui::TextDisabled("Fetching candidates from the enrichment sources...");
+            }
+            if (!enrich_error.empty()) {
+                ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", enrich_error.c_str());
+            }
+            const auto run_patch = [&](ChosenPatch patch, const char* what) {
+                if (patch.fields.empty() && patch.lists.empty()) {
+                    return;
+                }
+                apply_chosen(state.client, plugin, manga_id, std::move(patch), what, active_gen);
+            };
+            for (std::size_t ci = 0; ci < enrich_snap.size(); ++ci) {
+                const EnrichCandidate& cand = enrich_snap[ci];
+                ImGui::PushID(static_cast<int>(ci));
+                ImGui::Separator();
+                ImGui::Text("%s%s", cand.name.c_str(), cand.cached ? "  (cached)" : "");
+                if (!cand.ok) {
+                    ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", cand.error.c_str());
+                    ImGui::PopID();
+                    continue;
+                }
+                ImGui::BeginDisabled(enrich_busy);
+                if (enrich_kind == 2) {
+                    constexpr float kThumbW = 96.0f;
+                    constexpr float kThumbH = 140.0f;
+                    for (std::size_t k = 0; k < cand.covers.size(); ++k) {
+                        if (k % 6 != 0) {
+                            ImGui::SameLine();
+                        }
+                        ImGui::PushID(static_cast<int>(k));
+                        const std::string path = cover_cache_path(cand.covers[k], cand.source, manga_id);
+                        const Texture tex = state.textures.get(path);
+                        const ImVec2 top_left = ImGui::GetCursorScreenPos();
+                        const bool clicked = ImGui::InvisibleButton("##cover", ImVec2(kThumbW, kThumbH));
+                        ImDrawList* draw = ImGui::GetWindowDrawList();
+                        const ImVec2 bottom_right(top_left.x + kThumbW, top_left.y + kThumbH);
+                        if (tex.valid()) {
+                            const float sx = kThumbW / static_cast<float>(tex.width);
+                            const float sy = kThumbH / static_cast<float>(tex.height);
+                            const float scale = std::min(sx, sy);
+                            const float draw_w = static_cast<float>(tex.width) * scale;
+                            const float draw_h = static_cast<float>(tex.height) * scale;
+                            const ImVec2 img_min(top_left.x + (kThumbW - draw_w) * 0.5f,
+                                                 top_left.y + (kThumbH - draw_h) * 0.5f);
+                            draw->AddImage(static_cast<ImTextureID>(tex.id), img_min,
+                                           ImVec2(img_min.x + draw_w, img_min.y + draw_h));
+                        } else {
+                            draw->AddRectFilled(top_left, bottom_right, IM_COL32(28, 28, 34, 255), 4.0f);
+                            const char* status = state.textures.is_failed(path) ? "broken" : "loading";
+                            const ImVec2 ts = ImGui::CalcTextSize(status);
+                            draw->AddText(ImVec2(top_left.x + (kThumbW - ts.x) * 0.5f,
+                                                 top_left.y + (kThumbH - ts.y) * 0.5f),
+                                          IM_COL32(140, 140, 155, 255), status);
+                        }
+                        if (ImGui::IsItemHovered()) {
+                            draw->AddRect(top_left, bottom_right, IM_COL32(96, 184, 128, 255), 4.0f, 0, 2.0f);
+                        }
+                        if (clicked) {
+                            ChosenPatch patch;
+                            patch.fields.emplace_back("cover", cand.covers[k]);
+                            run_patch(std::move(patch), "cover");
+                        }
+                        ImGui::PopID();
+                    }
+                } else {
+                    const bool use_all = ImGui::Button("Use all");
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(cand.title.empty());
+                    const bool use_title = ImGui::Button("Use title");
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(cand.synopsis.empty());
+                    const bool use_syn = ImGui::Button("Use synopsis");
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(cand.authors.empty());
+                    const bool use_author = ImGui::Button("Use authors");
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(cand.artists.empty());
+                    const bool use_artist = ImGui::Button("Use artists");
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(cand.tags.empty());
+                    const bool use_tags = ImGui::Button("Use tags");
+                    ImGui::EndDisabled();
+                    if (use_all) {
+                        ChosenPatch patch;
+                        if (!cand.title.empty()) {
+                            patch.fields.emplace_back("title", cand.title);
+                        }
+                        if (!cand.synopsis.empty()) {
+                            patch.fields.emplace_back("synopsis", cand.synopsis);
+                        }
+                        if (!cand.authors.empty()) {
+                            patch.lists.emplace_back("author", cand.authors);
+                        }
+                        if (!cand.artists.empty()) {
+                            patch.lists.emplace_back("artist", cand.artists);
+                        }
+                        if (!cand.tags.empty()) {
+                            patch.lists.emplace_back("tags_add", cand.tags);
+                        }
+                        run_patch(std::move(patch), "all detail fields");
+                    } else if (use_title || use_syn || use_author || use_artist || use_tags) {
+                        ChosenPatch patch;
+                        std::string what;
+                        if (use_title) {
+                            patch.fields.emplace_back("title", cand.title);
+                            what = "title";
+                        } else if (use_syn) {
+                            patch.fields.emplace_back("synopsis", cand.synopsis);
+                            what = "synopsis";
+                        } else if (use_author) {
+                            patch.lists.emplace_back("author", cand.authors);
+                            what = "authors";
+                        } else if (use_artist) {
+                            patch.lists.emplace_back("artist", cand.artists);
+                            what = "artists";
+                        } else {
+                            patch.lists.emplace_back("tags_add", cand.tags);
+                            what = "tags";
+                        }
+                        run_patch(std::move(patch), what.c_str());
+                    }
+                    if (!cand.title.empty()) {
+                        ImGui::TextWrapped("Title: %s", cand.title.c_str());
+                    }
+                    if (!cand.authors.empty() || !cand.artists.empty() || !cand.tags.empty()) {
+                        ImGui::TextDisabled("Author: %s   Artist: %s", join_names(cand.authors).c_str(),
+                                            join_names(cand.artists).c_str());
+                        ImGui::TextWrapped("Tags: %s", join_names(cand.tags).c_str());
+                    }
+                    if (!cand.synopsis.empty()) {
+                        ImGui::BeginChild("##syn", ImVec2(0.0f, 90.0f), false);
+                        ImGui::TextWrapped("%s", cand.synopsis.c_str());
+                        ImGui::EndChild();
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
+            ImGui::Separator();
+            ImGui::BeginDisabled(enrich_busy);
+            if (enrich_kind == 2 && ImGui::Button("Reset cover (back to the site's own)")) {
+                reset_cover(state.client, plugin, manga_id, active_gen);
+            }
+            ImGui::EndDisabled();
+        }
+        ImGui::End();
+        if (!open) {
+            enrich_kind_ = 0;
+        }
+    }
 
     ImGui::Separator();
 

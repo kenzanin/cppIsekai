@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dgui {
@@ -83,8 +84,209 @@ struct ChapterItem {
 }
 
 /**
+ * \brief Read a JSON string-list field (or a bare string) as a vector of names.
+ */
+[[nodiscard]] inline std::vector<std::string> json_string_list(const glz::generic::object_t& obj, const char* key) {
+    std::vector<std::string> out;
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return out;
+    }
+    if (const auto* s = std::get_if<std::string>(&it->second.data); s != nullptr) {
+        if (!s->empty()) {
+            out.push_back(*s);
+        }
+        return out;
+    }
+    if (!it->second.is_array()) {
+        return out;
+    }
+    for (const auto& el : it->second.get_array()) {
+        if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr && !s->empty()) {
+            out.push_back(*s);
+        }
+    }
+    return out;
+}
+
+/**
+ * \brief Join names with ", " for one-line display.
+ */
+[[nodiscard]] inline std::string join_names(const std::vector<std::string>& names) {
+    std::string joined;
+    for (const auto& name : names) {
+        if (!joined.empty()) {
+            joined += ", ";
+        }
+        joined += name;
+    }
+    return joined;
+}
+
+/**
+ * \brief Join a JSON string-list field (or a bare string) with ", ".
+ */
+[[nodiscard]] inline std::string json_join_strings(const glz::generic::object_t& obj, const char* key) {
+    return join_names(json_string_list(obj, key));
+}
+
+/**
+ * \brief One enrichment source's candidate payload: detail fields or candidate cover URLs.
+ */
+struct EnrichCandidate {
+    std::string source; // enrichment plugin id (also the image referer the covers need)
+    std::string name;   // display name
+    bool ok = false;
+    bool cached = false;
+    std::string error;
+    std::string title;
+    std::string synopsis;
+    std::vector<std::string> authors;
+    std::vector<std::string> artists;
+    std::vector<std::string> tags;
+    std::vector<std::string> covers;
+};
+
+/**
+ * \brief Fields merged into the stored `chosen` enrichment overlay (POST /api/enrichment/chosen).
+ */
+struct ChosenPatch {
+    std::vector<std::pair<std::string, std::string>> fields;             // title, synopsis, cover
+    std::vector<std::pair<std::string, std::vector<std::string>>> lists; // author, artist, tags_add
+};
+
+/**
+ * \brief Parse one GET /api/enrichment/<id>/<kind> envelope into a candidate; false fills err.
+ */
+[[nodiscard]] inline bool parse_enrichment_candidate(const std::string& body, std::string source_id,
+                                                     std::string display_name, bool covers_kind,
+                                                     EnrichCandidate& out, std::string& err) {
+    out = EnrichCandidate{};
+    out.source = std::move(source_id);
+    out.name = std::move(display_name);
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from enrichment source";
+        out.error = err;
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    out.cached = json_bool(root, "cached", false);
+    const auto data_it = root.find("data");
+    if (!json_bool(root, "ok", false)) {
+        err = json_str(root, "error", "Enrichment source failed");
+        out.error = err;
+        return false;
+    }
+    if (data_it == root.end() || !data_it->second.is_object()) {
+        err = "Enrichment source returned no data";
+        out.error = err;
+        return false;
+    }
+    const auto& d = data_it->second.get_object();
+    if (covers_kind) {
+        const auto covers_it = d.find("covers");
+        if (covers_it != d.end() && covers_it->second.is_array()) {
+            for (const auto& el : covers_it->second.get_array()) {
+                if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr && !s->empty()) {
+                    out.covers.push_back(*s);
+                }
+            }
+        }
+        if (out.covers.empty()) {
+            err = "No cover candidates";
+            out.error = err;
+            return false;
+        }
+    } else {
+        out.title = json_str(d, "title");
+        out.synopsis = json_str(d, "synopsis");
+        if (out.synopsis.empty()) {
+            out.synopsis = json_str(d, "description"); // site envelope spelling
+        }
+        out.authors = json_string_list(d, "authors");
+        out.artists = json_string_list(d, "artists");
+        out.tags = json_string_list(d, "tags");
+        if (out.title.empty() && out.synopsis.empty() && out.tags.empty()) {
+            err = "Empty detail candidate";
+            out.error = err;
+            return false;
+        }
+    }
+    out.ok = true;
+    err.clear();
+    return true;
+}
+
+/**
+ * \brief Extract the stored `chosen` overlay from a GET /api/detail envelope ("{}" when absent).
+ */
+[[nodiscard]] inline std::string enrichment_chosen_json(const std::string& detail_body) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, detail_body) != glz::error_code::none || !parsed.is_object()) {
+        return "{}";
+    }
+    const auto& root = parsed.get_object();
+    const auto e = root.find("enrichment");
+    if (e == root.end() || !e->second.is_object()) {
+        return "{}";
+    }
+    const auto& eo = e->second.get_object();
+    const auto c = eo.find("chosen");
+    if (c == eo.end() || !c->second.is_object()) {
+        return "{}";
+    }
+    return glz::write_json(c->second).value_or("{}");
+}
+
+/**
+ * \brief Merge a patch over the existing chosen overlay (full-overwrite POST keeps the other keys).
+ */
+[[nodiscard]] inline std::string chosen_json_merged(const std::string& existing_json, const ChosenPatch& patch) {
+    glz::generic::object_t obj;
+    glz::generic existing;
+    if (!existing_json.empty() && glz::read_json(existing, existing_json) == glz::error_code::none &&
+        existing.is_object()) {
+        obj = existing.get_object();
+    }
+    for (const auto& [key, value] : patch.fields) {
+        obj[key].data = value;
+    }
+    for (const auto& [key, values] : patch.lists) {
+        glz::generic::array_t arr;
+        arr.reserve(values.size());
+        for (const auto& v : values) {
+            glz::generic el;
+            el.data = v;
+            arr.push_back(std::move(el));
+        }
+        obj[key].data = std::move(arr);
+    }
+    glz::generic out;
+    out.data = std::move(obj);
+    return glz::write_json(out).value_or("{}");
+}
+
+/**
+ * \brief Build the POST /api/enrichment/chosen body around an already merged chosen object.
+ */
+[[nodiscard]] inline std::string chosen_request_body(const std::string& plugin, const std::string& slug,
+                                                     const std::string& chosen_json) {
+    glz::generic root;
+    auto& obj = root.data.emplace<glz::generic::object_t>();
+    obj["plugin"].data = plugin;
+    obj["slug"].data = slug;
+    glz::generic chosen;
+    if (glz::read_json(chosen, chosen_json) != glz::error_code::none || !chosen.is_object()) {
+        chosen.data = glz::generic::object_t{};
+    }
+    obj["chosen"] = std::move(chosen);
+    return glz::write_json(root).value_or(std::string{});
+}
+
+/**
  * \brief Manga detail and chapter list view backed by /api/detail, /api/chapters, /api/refresh, /export/cbz,
- *        /api/library/pin, /api/library/remove, and /chapter/{flags,<id>/skip}.
+ *        /api/library/pin, /api/library/remove, /chapter/{flags,<id>/skip}, and /api/enrichment.
  */
 class DetailView {
 public:
@@ -108,6 +310,12 @@ private:
                       std::uint64_t gen);
     void set_pinned(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_pinned,
                     std::uint64_t gen);
+    // kind: 1 = alt detail candidates, 2 = alt cover candidates.
+    void open_enrich(const HttpClient& client, const std::string& plugin, const std::string& id, int kind,
+                     std::uint64_t gen);
+    void apply_chosen(const HttpClient& client, const std::string& plugin, const std::string& id, ChosenPatch patch,
+                      std::string label, std::uint64_t gen);
+    void reset_cover(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
 
     mutable std::mutex mutex_;
     std::uint64_t request_gen_ = 0;
@@ -128,6 +336,12 @@ private:
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
+    bool cover_hidden_ = false;
+    int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
+    bool enrich_busy_ = false;
+    std::string enrich_error_;
+    std::string chosen_json_ = "{}"; // stored overlay, merged into every POST (it is full-overwrite)
+    std::vector<EnrichCandidate> enrich_cands_;
     std::string error_;
     std::string status_msg_;
     DetailMetadata detail_;

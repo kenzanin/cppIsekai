@@ -353,3 +353,95 @@ TEST_CASE("smooth scroll/zoom: exponential easing converges without overshoot") 
     CHECK(dgui::smooth_to(1.0f, 1.15f, k60, 0.001f) == doctest::Approx(1.0f + 0.15f * k60));
     CHECK(dgui::smooth_to(1.15f, 1.15f, k60, 0.001f) == doctest::Approx(1.15f));
 }
+
+TEST_CASE("parse_enrichment_candidate: detail fields, cover urls, and failure shapes") {
+    using dgui::EnrichCandidate;
+    EnrichCandidate cand;
+    std::string err;
+
+    const std::string detail = R"({"ok":true,"cached":true,"source":"mangadex-enrichment","data":{
+        "title":"Kikori no Isekai Tan","synopsis":"A boy with an axe.",
+        "authors":["Amano Hazama"],"artists":["Fujimoto Kishino"],
+        "tags":["Action","Fantasy"],"covers":["https://x/1.jpg"]}})";
+    CHECK(dgui::parse_enrichment_candidate(detail, "mangadex-enrichment", "MangaDex", false, cand, err));
+    CHECK(cand.ok);
+    CHECK(cand.cached); // cached flag comes from the envelope, not the data object
+    CHECK(cand.title == "Kikori no Isekai Tan");
+    CHECK(cand.synopsis == "A boy with an axe.");
+    CHECK(cand.authors == std::vector<std::string>{"Amano Hazama"});
+    CHECK(cand.tags.size() == 2);
+
+    // covers kind reads the url list; one bad ui entry must not fail the whole set.
+    const std::string covers =
+        R"({"ok":true,"data":{"covers":["https://x/1.jpg","https://x/2.jpg",42,""]}})";
+    CHECK(dgui::parse_enrichment_candidate(covers, "mangadex-enrichment", "MangaDex", true, cand, err));
+    CHECK(cand.covers.size() == 2);
+    CHECK(cand.covers[1] == "https://x/2.jpg");
+
+    // failure shapes: envelope error, no data, no covers, junk body
+    CHECK_FALSE(dgui::parse_enrichment_candidate(R"({"ok":false,"error":"manga not found"})", "s", "S", false, cand,
+                                                err));
+    CHECK(cand.error == "manga not found");
+    CHECK_FALSE(dgui::parse_enrichment_candidate(R"({"ok":true})", "s", "S", false, cand, err));
+    CHECK_FALSE(dgui::parse_enrichment_candidate(R"({"ok":true,"data":{"covers":[]}})", "s", "S", true, cand, err));
+    CHECK(cand.error == "No cover candidates");
+    CHECK_FALSE(dgui::parse_enrichment_candidate("not json", "s", "S", false, cand, err));
+    CHECK(err == "Invalid JSON response from enrichment source");
+}
+
+TEST_CASE("chosen_json_merged: patch over the stored overlay keeps unrelated keys") {
+    const std::string existing = R"({"title":"Old","author":["A"],"related_add":[{"name":"n","url":"u"}]})";
+    dgui::ChosenPatch patch;
+    patch.fields.emplace_back("title", "New");
+    patch.lists.emplace_back("tags_add", std::vector<std::string>{"Action", "Fantasy"});
+    const std::string merged = dgui::chosen_json_merged(existing, patch);
+
+    auto parse = [](const std::string& s) {
+        glz::generic g;
+        REQUIRE(glz::read_json(g, s) == glz::error_code::none);
+        return g;
+    };
+    const auto obj = parse(merged).get_object();
+    CHECK(dgui::json_str(obj, "title") == "New");                        // overwritten
+    CHECK(dgui::json_str(obj, "author") == "");                          // list, not a string
+    CHECK(dgui::json_string_list(obj, "author") == std::vector<std::string>{"A"}); // kept
+    CHECK(dgui::json_string_list(obj, "tags_add").size() == 2);          // added
+    CHECK(obj.contains("related_add"));                                  // untouched
+
+    // Empty/broken overlay: the patch still becomes a valid object.
+    const std::string fresh = dgui::chosen_json_merged("", patch);
+    CHECK(dgui::json_str(parse(fresh).get_object(), "title") == "New");
+    CHECK(dgui::json_str(parse(dgui::chosen_json_merged("garbage", patch)).get_object(), "title") == "New");
+}
+
+TEST_CASE("chosen_request_body: plugin/slug envelope around the merged overlay") {
+    const std::string body =
+        dgui::chosen_request_body("mangamikan", "kikori", R"({"title":"T","cover":"https://x/c.jpg"})");
+    glz::generic g;
+    REQUIRE(glz::read_json(g, body) == glz::error_code::none);
+    const auto& obj = g.get_object();
+    CHECK(dgui::json_str(obj, "plugin") == "mangamikan");
+    CHECK(dgui::json_str(obj, "slug") == "kikori");
+    const auto chosen_it = obj.find("chosen");
+    REQUIRE(chosen_it != obj.end());
+    REQUIRE(chosen_it->second.is_object());
+    CHECK(dgui::json_str(chosen_it->second.get_object(), "cover") == "https://x/c.jpg");
+
+    // A broken overlay degrades to an empty object instead of invalid JSON.
+    CHECK(dgui::chosen_request_body("p", "s", "nope").find("\"chosen\":{}") != std::string::npos);
+}
+
+TEST_CASE("enrichment_chosen_json: reads the overlay out of a /api/detail envelope") {
+    CHECK(dgui::enrichment_chosen_json(R"({"ok":true,"enrichment":{"chosen":{"title":"T"}}})") ==
+          R"({"title":"T"})");
+    CHECK(dgui::enrichment_chosen_json(R"({"ok":true,"enrichment":{"chosen":{}}})") == "{}");
+    CHECK(dgui::enrichment_chosen_json(R"({"ok":true,"enrichment":{}})") == "{}");
+    CHECK(dgui::enrichment_chosen_json(R"({"ok":true})") == "{}");
+    CHECK(dgui::enrichment_chosen_json("junk") == "{}");
+}
+
+TEST_CASE("join_names: display join and empty list") {
+    CHECK(dgui::join_names({}) == "");
+    CHECK(dgui::join_names({"A"}) == "A");
+    CHECK(dgui::join_names({"A", "B"}) == "A, B");
+}
