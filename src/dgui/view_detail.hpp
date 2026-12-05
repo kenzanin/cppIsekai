@@ -50,7 +50,7 @@ struct ChapterItem {
 
 /**
  * \brief Manga detail and chapter list view backed by /api/detail, /api/chapters, /api/refresh, /export/cbz,
- *        /api/library/remove, and /chapter/{flags,<id>/skip}.
+ *        /api/library/pin, /api/library/remove, and /chapter/{flags,<id>/skip}.
  */
 class DetailView {
 public:
@@ -70,6 +70,8 @@ private:
                      const std::string& chapter_id, bool next_read, std::uint64_t gen);
     void set_all_read(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_read,
                       std::uint64_t gen);
+    void set_pinned(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_pinned,
+                    std::uint64_t gen);
 
     mutable std::mutex mutex_;
     std::uint64_t request_gen_ = 0;
@@ -84,6 +86,9 @@ private:
     bool last_online_ = false;
     bool mark_library_dirty_ = false;
     bool navigate_to_library_ = false;
+    bool in_library_ = false;
+    bool pinned_ = false;
+    bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
     std::string error_;

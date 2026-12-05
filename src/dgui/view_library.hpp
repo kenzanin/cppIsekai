@@ -23,7 +23,6 @@ struct LibraryItem {
     int read_ch = 0;
     int status_flags = 0;
     bool pinned = false;
-    bool pin_pending = false;
 
     /**
      * \brief Return true if this manga is marked done via status_flags or chapter progress.
@@ -39,7 +38,33 @@ struct LibraryItem {
 };
 
 /**
- * \brief Library grid view backed by GET /api/library and POST /api/library/pin.
+ * \brief Highest chapter number in a GET /api/chapters envelope (0 when none).
+ */
+[[nodiscard]] inline double latest_chapter_number(const std::string& chapters_json) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, chapters_json) != glz::error_code::none || !parsed.is_object()) {
+        return 0.0;
+    }
+    const auto& root = parsed.get_object();
+    const auto data_it = root.find("data");
+    if (!json_bool(root, "ok", false) || data_it == root.end() || !data_it->second.is_array()) {
+        return 0.0;
+    }
+    double latest = 0.0;
+    for (const auto& el : data_it->second.get_array()) {
+        if (!el.is_object()) {
+            continue;
+        }
+        const double number = json_double(el.get_object(), "number", 0.0);
+        if (number > latest) {
+            latest = number;
+        }
+    }
+    return latest;
+}
+
+/**
+ * \brief Library grid view backed by GET /api/library.
  */
 class LibraryView {
 public:
@@ -54,9 +79,21 @@ public:
     void render(AppState& state);
 
 private:
-    void toggle_pin(const HttpClient& client, const std::string& plugin, const std::string& slug, bool next_pinned);
+    // The card click resolves its chapter on the worker; render() performs the
+    // actual view switch on the main thread (AppState is not thread-safe).
+    struct PendingRead {
+        std::string plugin;
+        std::string slug;
+        std::string title;
+        double chapter = 0.0;
+        bool ready = false;
+    };
+
+    void open_read(const AppState& state, const LibraryItem& item);
+    bool take_pending_read(AppState& state);
 
     BackgroundWorker worker_;
+    PendingRead pending_read_;
     mutable std::mutex mutex_;
     bool initialized_ = false;
     bool loading_ = false;

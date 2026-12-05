@@ -21,6 +21,12 @@ struct RemoveLibraryRequest {
     std::string slug;
 };
 
+struct PinRequest {
+    std::string plugin;
+    std::string slug;
+    bool pinned = false;
+};
+
 struct ChapterStateRequest {
     std::string plugin;
     std::string slug;
@@ -346,6 +352,12 @@ void DetailView::load_manga(const HttpClient& client, const SelectedManga& targe
         const HttpResponse detail_resp = client.get("/api/detail/" + encoded_pair);
         const HttpResponse chapters_resp = client.get("/api/chapters/" + encoded_pair);
         const HttpResponse pos_resp = client.get("/api/position/" + encoded_pair);
+        // library-pin: no dedicated saved-row endpoint exists, so the pin state
+        // comes from the same envelope the Web detail page reads.
+        const HttpResponse lib_resp = client.get("/api/library");
+        bool in_library = false;
+        bool pinned = false;
+        find_library_row(lib_resp.body, target.plugin, target.id, in_library, pinned);
 
         DetailMetadata parsed_detail;
         std::vector<ChapterItem> parsed_chapters;
@@ -407,11 +419,74 @@ void DetailView::load_manga(const HttpClient& client, const SelectedManga& targe
         loading_ = false;
         has_online_update_ = true;
         last_online_ = online;
+        in_library_ = in_library;
+        pinned_ = pinned;
         if (err.empty()) {
             detail_ = std::move(parsed_detail);
             chapters_ = std::move(parsed_chapters);
             error_.clear();
         } else {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::set_pinned(const HttpClient& client, const std::string& plugin, const std::string& id,
+                            bool next_pinned, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (pin_pending_) {
+            return;
+        }
+        pin_pending_ = true;
+    }
+
+    worker_.post([this, client, plugin, id, next_pinned, gen]() {
+        std::string payload;
+        if (glz::write_json(detail::PinRequest{plugin, id, next_pinned}, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                pin_pending_ = false;
+                error_ = "Failed to serialize pin request";
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/api/library/pin", payload);
+        bool applied = false;
+        bool resulting_pin = next_pinned;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon for pin update"
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/library/pin";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    applied = true;
+                    resulting_pin = json_bool(root, "pinned", next_pinned);
+                } else {
+                    err = json_str(root, "error", "Pin update failed");
+                }
+            } else {
+                err = "Invalid JSON response from /api/library/pin";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        pin_pending_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (applied) {
+            pinned_ = resulting_pin;
+            mark_library_dirty_ = true;
+            status_msg_ = resulting_pin ? "Pinned" : "Unpinned";
+            error_.clear();
+        } else if (!err.empty()) {
             error_ = std::move(err);
         }
     });
@@ -761,6 +836,9 @@ void DetailView::set_all_read(const HttpClient& client, const std::string& plugi
             std::lock_guard lock(mutex_);
             if (gen == request_gen_) {
                 bulk_flag_pending_ = false;
+            pin_pending_ = false;
+            in_library_ = false;
+            pinned_ = false;
                 error_ = "Failed to serialize bulk read request";
             }
             return;
@@ -815,6 +893,9 @@ void DetailView::render(AppState& state) {
     bool is_exporting = false;
     bool is_removing = false;
     bool is_bulk_pending = false;
+    bool in_library = false;
+    bool pinned = false;
+    bool is_pin_pending = false;
     std::string error;
     std::string status_msg;
     DetailMetadata detail_snap;
@@ -868,6 +949,9 @@ void DetailView::render(AppState& state) {
         is_exporting = exporting_;
         is_removing = removing_;
         is_bulk_pending = bulk_flag_pending_;
+        in_library = in_library_;
+        pinned = pinned_;
+        is_pin_pending = pin_pending_;
         error = error_;
         status_msg = status_msg_;
         detail_snap = detail_;
@@ -994,6 +1078,20 @@ void DetailView::render(AppState& state) {
         return;
     }
     ImGui::EndDisabled();
+
+    // library-pin: pin lives here, not on the library cards (a card is a read
+    // shortcut); only a saved title can be pinned.
+    ImGui::SameLine();
+    const bool pin_busy = is_pin_pending;
+    ImGui::BeginDisabled(!in_library || pin_busy);
+    if (ImGui::Button(pinned ? "Unpin" : "Pin")) {
+        set_pinned(state.client, plugin, manga_id, !pinned, active_gen);
+    }
+    ImGui::EndDisabled();
+    if (!in_library) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("not in library");
+    }
 
     if (detail_snap.has_position && !detail_snap.is_novel) {
         const ChapterItem* pos_ch = nullptr;

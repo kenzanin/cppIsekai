@@ -8,6 +8,7 @@
 #include "app_state.hpp"
 #include "http_client.hpp"
 #include "image_loader.hpp"
+#include "view_library.hpp"
 #include "view_reader.hpp"
 
 #include <imgui.h>
@@ -225,4 +226,50 @@ TEST_CASE("reader_resume_page: only the stored chapter resumes, page 1 otherwise
     CHECK(dgui::reader_resume_page(R"({"ok":false})", 7.0) == 0);
     CHECK(dgui::reader_resume_page("", 7.0) == 0);
     CHECK(dgui::reader_resume_page(R"({"ch":7,"page":0})", 7.0) == 0);
+}
+
+TEST_CASE("latest_chapter_number: highest chapter, 0 when nothing readable") {
+    CHECK(dgui::latest_chapter_number(
+              R"({"ok":true,"data":[{"number":1},{"number":33.5},{"number":"7"},{"number":12}]})") ==
+          doctest::Approx(33.5));
+    CHECK(dgui::latest_chapter_number(R"({"ok":true,"data":[]})") == 0.0);
+    CHECK(dgui::latest_chapter_number(R"({"ok":false,"error":"boom"})") == 0.0); // error envelope is not a list
+    CHECK(dgui::latest_chapter_number(R"({"data":"nope"})") == 0.0);
+    CHECK(dgui::latest_chapter_number("<html>") == 0.0);
+}
+
+TEST_CASE("find_library_row: saved title, pin bit, and unknown slug") {
+    const std::string lib =
+        R"({"ok":true,"data":[{"plugin":"a","slug":"one","pinned":true},{"plugin":"b","slug":"two"}]})";
+    bool in_library = false;
+    bool pinned = false;
+
+    dgui::find_library_row(lib, "a", "one", in_library, pinned);
+    CHECK(in_library);
+    CHECK(pinned);
+
+    dgui::find_library_row(lib, "b", "two", in_library, pinned); // absent pinned defaults to false
+    CHECK(in_library);
+    CHECK_FALSE(pinned);
+
+    dgui::find_library_row(lib, "a", "two", in_library, pinned); // plugin and slug must both match
+    CHECK_FALSE(in_library);
+    CHECK_FALSE(pinned);
+
+    dgui::find_library_row(R"({"ok":false})", "a", "one", in_library, pinned);
+    CHECK_FALSE(in_library);
+}
+
+TEST_CASE("json_bool: crow 0/1 flags read as booleans") {
+    const std::string lib = R"({"ok":true,"data":[{"plugin":"a","slug":"one","pinned":1}]})";
+    bool in_library = false;
+    bool pinned = false;
+    dgui::find_library_row(lib, "a", "one", in_library, pinned);
+    CHECK(in_library);
+    CHECK(pinned); // numeric flag from crow::json, not a JSON bool literal
+
+    dgui::find_library_row(R"({"ok":true,"data":[{"plugin":"a","slug":"one","pinned":0}]})", "a", "one", in_library,
+                           pinned);
+    CHECK(in_library);
+    CHECK_FALSE(pinned);
 }

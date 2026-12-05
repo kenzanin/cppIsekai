@@ -275,7 +275,43 @@ struct AppState {
     if (const auto* b = std::get_if<bool>(&it->second.data); b != nullptr) {
         return *b;
     }
+    // crow's json serializes some bool columns as 0/1 (e.g. /api/library pinned),
+    // so a numeric flag is the same boolean, not a type error.
+    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
+        return *n != 0.0;
+    }
     return fallback;
+}
+
+/**
+ * \brief Locate one saved title in a GET /api/library envelope.
+ */
+/// library-pin: `/api/library` is the only endpoint that carries the saved-row
+/// `pinned` bit, so both the grid and the detail pin toggle read it from there.
+inline void find_library_row(const std::string& library_json, const std::string& plugin, const std::string& slug,
+                             bool& in_library, bool& pinned) {
+    in_library = false;
+    pinned = false;
+    glz::generic env;
+    if (glz::read_json(env, library_json) != glz::error_code::none || !env.is_object()) {
+        return;
+    }
+    const auto& root = env.get_object();
+    const auto data_it = root.find("data");
+    if (!json_bool(root, "ok", false) || data_it == root.end() || !data_it->second.is_array()) {
+        return;
+    }
+    for (const auto& el : data_it->second.get_array()) {
+        if (!el.is_object()) {
+            continue;
+        }
+        const auto& obj = el.get_object();
+        if (json_str(obj, "plugin") == plugin && json_str(obj, "slug") == slug) {
+            in_library = true;
+            pinned = json_bool(obj, "pinned");
+            return;
+        }
+    }
 }
 
 /**

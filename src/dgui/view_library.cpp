@@ -2,19 +2,8 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <utility>
 
 namespace dgui {
-
-namespace detail {
-
-struct PinRequest {
-    std::string plugin;
-    std::string slug;
-    bool pinned = false;
-};
-
-} // namespace detail
 
 namespace {
 
@@ -66,6 +55,46 @@ bool parse_library_payload(const std::string& body, std::vector<LibraryItem>& ou
 
 } // namespace
 
+void LibraryView::open_read(const AppState& state, const LibraryItem& item) {
+    const HttpClient client = state.client;
+    std::string plugin = item.plugin;
+    std::string slug = item.slug;
+    std::string title = item.name;
+    worker_.post([this, client, plugin, slug, title] {
+        const std::string pair = url_encode(plugin) + "/" + url_encode(slug);
+        double chapter = 0.0;
+        const HttpResponse pos = client.get("/api/position/" + pair);
+        glz::generic parsed;
+        if (pos.ok() && glz::read_json(parsed, pos.body) == glz::error_code::none && parsed.is_object()) {
+            chapter = json_double(parsed.get_object(), "ch", 0.0);
+        }
+        if (chapter <= 0.0) {
+            chapter = latest_chapter_number(client.get("/api/chapters/" + pair).body);
+        }
+
+        std::lock_guard lock(mutex_);
+        if (chapter <= 0.0) {
+            error_ = "No readable chapter found for \"" + title + "\"";
+            return;
+        }
+        pending_read_ = PendingRead{plugin, slug, title, chapter, true};
+    });
+}
+
+bool LibraryView::take_pending_read(AppState& state) {
+    PendingRead ready;
+    {
+        std::lock_guard lock(mutex_);
+        if (!pending_read_.ready) {
+            return false;
+        }
+        ready = pending_read_;
+        pending_read_ = {};
+    }
+    state.open_reader(ready.plugin, ready.slug, ready.chapter, {}, ready.title);
+    return true;
+}
+
 void LibraryView::refresh(const HttpClient& client) {
     {
         std::lock_guard lock(mutex_);
@@ -102,71 +131,11 @@ void LibraryView::refresh(const HttpClient& client) {
     });
 }
 
-void LibraryView::toggle_pin(const HttpClient& client, const std::string& plugin, const std::string& slug,
-                             bool next_pinned) {
-    {
-        std::lock_guard lock(mutex_);
-        for (auto& item : items_) {
-            if (item.plugin == plugin && item.slug == slug) {
-                item.pin_pending = true;
-                break;
-            }
-        }
+void LibraryView::render(AppState& state) {
+    if (take_pending_read(state)) {
+        return; // the view switched; a stale library frame would linger otherwise
     }
 
-    worker_.post([this, client, plugin, slug, next_pinned]() {
-        const detail::PinRequest req{plugin, slug, next_pinned};
-        std::string payload;
-        if (const auto ec = glz::write_json(req, payload); ec != glz::error_code::none) {
-            std::lock_guard lock(mutex_);
-            error_ = "Failed to serialize pin request";
-            return;
-        }
-        const HttpResponse resp = client.post_json("/api/library/pin", payload);
-
-        bool applied = false;
-        bool resulting_pin = next_pinned;
-        std::string err;
-        if (!resp.ok()) {
-            err = resp.status == 0 ? "Cannot reach daemon for pin update"
-                                   : "HTTP " + std::to_string(resp.status) + " from /api/library/pin";
-        } else {
-            glz::generic parsed;
-            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
-                const auto& root = parsed.get_object();
-                if (json_bool(root, "ok", false)) {
-                    applied = true;
-                    resulting_pin = json_bool(root, "pinned", next_pinned);
-                } else {
-                    err = json_str(root, "error", "Pin update failed");
-                }
-            } else {
-                err = "Invalid JSON response from /api/library/pin";
-            }
-        }
-
-        std::lock_guard lock(mutex_);
-        has_online_update_ = true;
-        last_online_ = resp.status > 0;
-        for (auto& item : items_) {
-            if (item.plugin == plugin && item.slug == slug) {
-                item.pin_pending = false;
-                if (applied) {
-                    item.pinned = resulting_pin;
-                }
-                break;
-            }
-        }
-        if (applied) {
-            std::stable_partition(items_.begin(), items_.end(), [](const LibraryItem& it) { return it.pinned; });
-            error_.clear();
-        } else if (!err.empty()) {
-            error_ = std::move(err);
-        }
-    });
-}
-
-void LibraryView::render(AppState& state) {
     bool should_init = false;
     bool is_loading = false;
     std::string error;
@@ -248,8 +217,26 @@ void LibraryView::render(AppState& state) {
         ImGui::BeginChild("Card", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollbar);
 
+        const ImVec2 cover_min = ImGui::GetCursorScreenPos();
         render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h));
+        const ImVec2 cover_max(cover_min.x + grid.cover_w, cover_min.y + grid.cover_h);
+        const bool cover_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+                                   ImGui::IsMouseHoveringRect(cover_min, cover_max);
+        if (cover_hovered) {
+            ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max, IM_COL32(122, 170, 255, 220), 4.0f, 0, 2.0f);
+            ImGui::SetTooltip("Read %s", item.name.c_str());
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                open_read(state, item);
+            }
+        }
+
         render_card_title(item.name);
+        const ImVec2 title_min = ImGui::GetItemRectMin();
+        const ImVec2 title_max = ImGui::GetItemRectMax();
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+            ImGui::IsMouseHoveringRect(title_min, title_max) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            state.open_detail(item.plugin, item.slug, item.name);
+        }
 
         char prog_buf[64];
         if (item.total_ch > 0) {
@@ -266,19 +253,6 @@ void LibraryView::render(AppState& state) {
             ImGui::SameLine();
             ImGui::TextColored(ImVec4(0.42f, 0.85f, 0.55f, 1.0f), "[NEW]");
         }
-
-        const float btn_avail = ImGui::GetContentRegionAvail().x;
-        const float half_w = std::max(40.0f, (btn_avail - grid.spacing_x) * 0.5f);
-        if (ImGui::Button("Open", ImVec2(half_w, 0.0f))) {
-            state.open_detail(item.plugin, item.slug, item.name);
-        }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(item.pin_pending);
-        const char* pin_label = item.pinned ? "Unpin" : "Pin";
-        if (ImGui::Button(pin_label, ImVec2(half_w, 0.0f))) {
-            toggle_pin(state.client, item.plugin, item.slug, !item.pinned);
-        }
-        ImGui::EndDisabled();
 
         ImGui::EndChild();
         ImGui::PopID();
