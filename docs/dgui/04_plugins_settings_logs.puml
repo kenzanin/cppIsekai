@@ -1,0 +1,23 @@
+@startsalt
+{+
+  { <b>Plugins</b> | [Reload All] | [Clear Cache] }
+  {#
+    <b>Plugin</b> | <b>Runtime</b> | <b>Status</b> | <b>Action</b>
+    mangadex | Lua (sol2) | Enabled | [Disable]
+    komikcast | Lua (sol2) | Enabled | [Disable]
+  }
+  ===
+  { <b>Settings</b> | [Save Config] | [Restart Daemon] }
+  {
+    Daemon URL:  | "http://127.0.0.1:8090"
+    Cache Max:   | "2048 MB"
+    UI Scale:    | "1.25x (16px TTF)"
+  }
+  ===
+  { <b>Logs</b> | ^INFO^ | [Clear] | [X] Auto-scroll }
+  {
+    [08:15:01] [info] daemon listening on 127.0.0.1:8090
+    [08:15:04] [info] cache hit: mangadex/solo-leveling/ch178/p005.webp
+  }
+}
+@endsalt

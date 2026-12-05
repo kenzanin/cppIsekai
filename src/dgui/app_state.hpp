@@ -1,0 +1,365 @@
+#pragma once
+
+#include "http_client.hpp"
+#include "image_loader.hpp"
+
+#include <GLFW/glfw3.h>
+#include <glaze/glaze.hpp>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cctype>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <variant>
+
+namespace dgui {
+
+/**
+ * \brief Top-level navigation views in the desktop GUI.
+ */
+enum class View {
+    Library,
+    Search,
+    Detail,
+    Reader,
+    Plugins,
+    Settings,
+    Logs,
+};
+
+/**
+ * \brief Selected manga identifier used when navigating into Detail or Reader views.
+ */
+struct SelectedManga {
+    std::string plugin;
+    std::string id;
+    std::string title;
+};
+
+/**
+ * \brief Target chapter and manga passed to the Reader view.
+ */
+struct ReaderTarget {
+    std::string plugin;
+    std::string id;
+    double chapter_num = 0.0;
+    std::string chapter_id;
+    std::string title;
+};
+
+/**
+ * \brief Single-thread background task queue that wakes GLFW after each completed task.
+ */
+class BackgroundWorker {
+public:
+    BackgroundWorker() : worker_([this]() { loop(); }) {}
+
+    BackgroundWorker(const BackgroundWorker&) = delete;
+    BackgroundWorker& operator=(const BackgroundWorker&) = delete;
+    BackgroundWorker(BackgroundWorker&&) = delete;
+    BackgroundWorker& operator=(BackgroundWorker&&) = delete;
+
+    ~BackgroundWorker() { shutdown(); }
+
+    /**
+     * \brief Enqueue a task to execute on the background worker thread.
+     */
+    void post(std::function<void()> fn) {
+        {
+            std::lock_guard lock(mutex_);
+            if (stopping_) {
+                return;
+            }
+            tasks_.push_back(std::move(fn));
+        }
+        cv_.notify_one();
+    }
+
+    /**
+     * \brief Stop accepting tasks and join the worker thread.
+     */
+    void shutdown() {
+        {
+            std::lock_guard lock(mutex_);
+            if (stopping_) {
+                return;
+            }
+            stopping_ = true;
+            tasks_.clear();
+        }
+        cv_.notify_all();
+        if (worker_.joinable()) {
+            worker_.join();
+        }
+    }
+
+private:
+    void loop() {
+        for (;;) {
+            std::function<void()> task;
+            {
+                std::unique_lock lock(mutex_);
+                cv_.wait(lock, [this]() { return stopping_ || !tasks_.empty(); });
+                if (stopping_) {
+                    return;
+                }
+                task = std::move(tasks_.front());
+                tasks_.pop_front();
+            }
+            if (task) {
+                task();
+                glfwPostEmptyEvent();
+            }
+        }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    bool stopping_ = false;
+    std::deque<std::function<void()>> tasks_;
+    std::thread worker_;
+};
+
+/**
+ * \brief Shared application state passed to all desktop GUI views.
+ */
+struct AppState {
+    HttpClient client;
+    TextureCache textures;
+    View active_view = View::Library;
+    bool dim_blur = true;
+    bool hide_done = false;
+    bool daemon_online = false;
+    bool library_dirty = false;
+    SelectedManga selected_manga;
+    ReaderTarget reader_target;
+
+    /**
+     * \brief Construct shared state targeting the given daemon base URL.
+     */
+    explicit AppState(std::string base_url = "http://127.0.0.1:8090")
+        : client(std::move(base_url)), textures(client) {}
+
+    /**
+     * \brief Select a manga and switch the active view to Detail.
+     */
+    void open_detail(std::string plugin, std::string id, std::string title) {
+        selected_manga = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        active_view = View::Detail;
+    }
+
+    /**
+     * \brief Select a manga chapter and switch the active view to Reader.
+     */
+    void open_reader(std::string plugin, std::string id, double chapter_num, std::string chapter_id,
+                     std::string title) {
+        reader_target = ReaderTarget{std::move(plugin), std::move(id), chapter_num, std::move(chapter_id),
+                                     std::move(title)};
+        active_view = View::Reader;
+    }
+};
+
+/**
+ * \brief Percent-encode a string for use in URL query parameters.
+ */
+[[nodiscard]] inline std::string url_encode(std::string_view input) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(input.size() * 3 / 2 + 4);
+    for (const unsigned char c : input) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+            c == '.' || c == '~') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[(c >> 4U) & 0x0FU]);
+            out.push_back(kHex[c & 0x0FU]);
+        }
+    }
+    return out;
+}
+
+/**
+ * \brief Build the daemon /cache/img request path for a cover URL.
+ */
+[[nodiscard]] inline std::string cover_cache_path(std::string_view cover_url, std::string_view plugin,
+                                                  std::string_view slug = {}) {
+    if (cover_url.empty()) {
+        return {};
+    }
+    if (cover_url.starts_with("/cache/img")) {
+        return std::string(cover_url);
+    }
+    std::string path = "/cache/img?url=" + url_encode(cover_url) + "&cover=1&plugin=" + url_encode(plugin);
+    if (!slug.empty()) {
+        path += "&slug=" + url_encode(slug);
+    }
+    return path;
+}
+
+/**
+ * \brief Return true if haystack contains needle using ASCII case-insensitive matching.
+ */
+[[nodiscard]] inline bool contains_icase(std::string_view haystack, std::string_view needle) {
+    if (needle.empty()) {
+        return true;
+    }
+    auto it = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+                          [](char a, char b) {
+                              return std::tolower(static_cast<unsigned char>(a)) ==
+                                     std::tolower(static_cast<unsigned char>(b));
+                          });
+    return it != haystack.end();
+}
+
+/**
+ * \brief Extract a string field from a glaze generic JSON object, or return fallback.
+ */
+[[nodiscard]] inline std::string json_str(const glz::generic::object_t& obj, const char* key,
+                                          std::string fallback = {}) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return fallback;
+    }
+    if (const auto* s = std::get_if<std::string>(&it->second.data); s != nullptr) {
+        return *s;
+    }
+    return fallback;
+}
+
+/**
+ * \brief Extract an integer field from a glaze generic JSON object, or return fallback.
+ */
+[[nodiscard]] inline int json_int(const glz::generic::object_t& obj, const char* key, int fallback = 0) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return fallback;
+    }
+    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
+        return static_cast<int>(*n);
+    }
+    return fallback;
+}
+
+/**
+ * \brief Extract a floating-point field from a glaze generic JSON object, or return fallback.
+ */
+[[nodiscard]] inline double json_double(const glz::generic::object_t& obj, const char* key, double fallback = 0.0) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return fallback;
+    }
+    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
+        return *n;
+    }
+    return fallback;
+}
+
+/**
+ * \brief Extract a boolean field from a glaze generic JSON object, or return fallback.
+ */
+[[nodiscard]] inline bool json_bool(const glz::generic::object_t& obj, const char* key, bool fallback = false) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return fallback;
+    }
+    if (const auto* b = std::get_if<bool>(&it->second.data); b != nullptr) {
+        return *b;
+    }
+    return fallback;
+}
+
+/**
+ * \brief Render a uniform aspect-preserving cover box backed by TextureCache.
+ */
+inline void render_cover_box(TextureCache& textures, const std::string& cache_path, ImVec2 box_size) {
+    const ImVec2 top_left = ImGui::GetCursorScreenPos();
+    const ImVec2 bottom_right(top_left.x + box_size.x, top_left.y + box_size.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(top_left, bottom_right, IM_COL32(28, 28, 34, 255), 4.0f);
+    draw->AddRect(top_left, bottom_right, IM_COL32(55, 55, 65, 255), 4.0f);
+
+    if (!cache_path.empty()) {
+        const Texture tex = textures.get(cache_path);
+        if (tex.valid()) {
+            const float sx = box_size.x / static_cast<float>(tex.width);
+            const float sy = box_size.y / static_cast<float>(tex.height);
+            const float scale = std::min(sx, sy);
+            const float draw_w = static_cast<float>(tex.width) * scale;
+            const float draw_h = static_cast<float>(tex.height) * scale;
+            const float pad_x = (box_size.x - draw_w) * 0.5f;
+            const float pad_y = (box_size.y - draw_h) * 0.5f;
+            const ImVec2 img_min(top_left.x + pad_x, top_left.y + pad_y);
+            const ImVec2 img_max(img_min.x + draw_w, img_min.y + draw_h);
+            draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
+            ImGui::Dummy(box_size);
+            return;
+        }
+    }
+
+    const char* status_text = "No Cover";
+    if (!cache_path.empty()) {
+        if (textures.is_pending(cache_path)) {
+            status_text = "Loading...";
+        } else if (textures.is_failed(cache_path)) {
+            status_text = "No Image";
+        }
+    }
+    const ImVec2 text_size = ImGui::CalcTextSize(status_text);
+    const ImVec2 text_pos(top_left.x + (box_size.x - text_size.x) * 0.5f,
+                          top_left.y + (box_size.y - text_size.y) * 0.5f);
+    draw->AddText(text_pos, IM_COL32(140, 140, 155, 255), status_text);
+    ImGui::Dummy(box_size);
+}
+
+/**
+ * \brief Responsive card grid dimensions computed from available panel width.
+ */
+struct GridMetrics {
+    int cols = 1;
+    float spacing_x = 8.0f;
+    float card_w = 176.0f;
+    float cover_w = 160.0f;
+    float cover_h = 227.0f;
+    float card_h = 335.0f;
+};
+
+/**
+ * \brief Compute responsive grid column count and uniform card/cover sizes.
+ */
+[[nodiscard]] inline GridMetrics compute_grid_metrics(float avail_w, float min_card_w = 176.0f,
+                                                      float footer_h = 108.0f) {
+    GridMetrics m;
+    m.spacing_x = ImGui::GetStyle().ItemSpacing.x;
+    m.cols = std::max(1, static_cast<int>((avail_w + m.spacing_x) / (min_card_w + m.spacing_x)));
+    m.card_w =
+        std::max(140.0f, (avail_w - m.spacing_x * static_cast<float>(m.cols - 1)) / static_cast<float>(m.cols));
+    constexpr float kCardPad = 8.0f;
+    m.cover_w = std::max(80.0f, m.card_w - kCardPad * 2.0f);
+    m.cover_h = m.cover_w * 1.42f;
+    m.card_h = m.cover_h + footer_h;
+    return m;
+}
+
+/**
+ * \brief Render a fixed-height wrapped card title with full-text hover tooltip.
+ */
+inline void render_card_title(const std::string& title) {
+    const float title_h = ImGui::GetTextLineHeight() * 2.2f;
+    ImGui::BeginChild("Title", ImVec2(0.0f, title_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+    ImGui::TextWrapped("%s", title.c_str());
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+        ImGui::SetTooltip("%s", title.c_str());
+    }
+    ImGui::EndChild();
+}
+
+} // namespace dgui

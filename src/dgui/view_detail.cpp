@@ -1,0 +1,1150 @@
+#include "view_detail.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
+#include <unordered_map>
+#include <utility>
+
+namespace dgui {
+
+namespace detail {
+
+struct RemoveLibraryRequest {
+    std::string plugin;
+    std::string slug;
+};
+
+struct ChapterStateRequest {
+    std::string plugin;
+    std::string slug;
+    std::vector<std::string> ids;
+};
+
+struct ChapterSkipRequest {
+    bool skipped = false;
+    std::string plugin;
+    std::string slug;
+};
+
+struct ChapterFlagsSetRequest {
+    std::string plugin;
+    std::string slug;
+    std::vector<std::string> ids;
+    int set = 0;
+};
+
+struct ChapterFlagsClearRequest {
+    std::string plugin;
+    std::string slug;
+    std::vector<std::string> ids;
+    int clear = 0;
+};
+
+struct ChapterFlagsAllSetRequest {
+    std::string plugin;
+    std::string slug;
+    bool all = true;
+    int set = 1;
+};
+
+struct ChapterFlagsAllClearRequest {
+    std::string plugin;
+    std::string slug;
+    bool all = true;
+    int clear = 1;
+};
+
+} // namespace detail
+
+namespace {
+
+constexpr int kChapterFlagRead = 1 << 0;
+constexpr int kChapterFlagSkip = 1 << 1;
+
+std::string format_chapter_number(double num) {
+    char buf[32];
+    const double rounded = std::round(num);
+    if (std::fabs(num - rounded) < 1e-6) {
+        std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(rounded));
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.2f", num);
+        std::string s(buf);
+        while (!s.empty() && s.back() == '0') {
+            s.pop_back();
+        }
+        if (!s.empty() && s.back() == '.') {
+            s.pop_back();
+        }
+        return s;
+    }
+    return std::string(buf);
+}
+
+std::string format_release_date(const std::string& raw) {
+    if (raw.empty() || raw == "0") {
+        return {};
+    }
+    const bool all_digits = std::all_of(raw.begin(), raw.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    if (all_digits) {
+        try {
+            const auto epoch = static_cast<std::time_t>(std::stoll(raw));
+            if (epoch <= 0) {
+                return {};
+            }
+            std::tm tm_utc{};
+            if (gmtime_r(&epoch, &tm_utc) != nullptr) {
+                char buf[16];
+                if (std::strftime(buf, sizeof(buf), "%Y-%m-%d", &tm_utc) > 0) {
+                    return std::string(buf);
+                }
+            }
+        } catch (...) {
+            return raw;
+        }
+    }
+    if (raw.size() >= 10 && raw[4] == '-' && raw[7] == '-') {
+        return raw.substr(0, 10);
+    }
+    return raw;
+}
+
+std::string join_string_array(const glz::generic::object_t& obj, const char* key) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        return {};
+    }
+    if (const auto* s = std::get_if<std::string>(&it->second.data); s != nullptr) {
+        return *s;
+    }
+    if (!it->second.is_array()) {
+        return {};
+    }
+    std::string joined;
+    for (const auto& el : it->second.get_array()) {
+        if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr && !s->empty()) {
+            if (!joined.empty()) {
+                joined += ", ";
+            }
+            joined += *s;
+        }
+    }
+    return joined;
+}
+
+bool parse_detail_payload(const std::string& body, const std::string& plugin, const std::string& slug,
+                          const std::string& fallback_title, DetailMetadata& out, std::string& err) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from /api/detail";
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    if (!json_bool(root, "ok", false)) {
+        err = json_str(root, "error", "Failed to load manga detail");
+        return false;
+    }
+    const auto data_it = root.find("data");
+    if (data_it == root.end() || !data_it->second.is_object()) {
+        err = "Missing data object in /api/detail response";
+        return false;
+    }
+    const auto& obj = data_it->second.get_object();
+
+    DetailMetadata meta;
+    meta.name = json_str(obj, "name");
+    if (meta.name.empty()) {
+        meta.name = json_str(obj, "title");
+    }
+    if (meta.name.empty()) {
+        meta.name = fallback_title.empty() ? slug : fallback_title;
+    }
+    meta.cover = json_str(root, "chosen_cover");
+    if (meta.cover.empty()) {
+        meta.cover = json_str(obj, "cover");
+    }
+    meta.cover_path = cover_cache_path(meta.cover, plugin, slug);
+    meta.status = json_str(obj, "status");
+    meta.authors = join_string_array(obj, "authors");
+    if (meta.authors.empty()) {
+        meta.authors = json_str(obj, "author");
+    }
+    meta.artists = join_string_array(obj, "artists");
+    meta.tags = join_string_array(obj, "tags");
+    meta.synopsis = json_str(obj, "description");
+    if (meta.synopsis.empty()) {
+        meta.synopsis = json_str(obj, "synopsis");
+    }
+    if (const auto rel_it = obj.find("release_at"); rel_it != obj.end()) {
+        if (const auto* s = std::get_if<std::string>(&rel_it->second.data); s != nullptr) {
+            meta.release_at = format_release_date(*s);
+        } else if (const auto* n = std::get_if<double>(&rel_it->second.data); n != nullptr) {
+            meta.release_at = format_release_date(std::to_string(static_cast<long long>(*n)));
+        }
+    }
+    meta.status_flags = json_int(obj, "status_flags");
+    meta.cached = json_bool(root, "cached", false);
+    meta.is_novel = json_bool(obj, "is_novel", false);
+
+    out = std::move(meta);
+    err.clear();
+    return true;
+}
+
+bool parse_chapters_payload(const std::string& body, std::vector<ChapterItem>& out, bool& cached_out, std::string& err) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from /api/chapters";
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    if (!json_bool(root, "ok", false)) {
+        err = json_str(root, "error", "Failed to load chapters");
+        return false;
+    }
+    cached_out = json_bool(root, "cached", false);
+    const auto data_it = root.find("data");
+    if (data_it == root.end()) {
+        out.clear();
+        err.clear();
+        return true;
+    }
+    if (!data_it->second.is_array()) {
+        // Empty Lua tables serialize as `{}` when no chapters exist.
+        if (data_it->second.is_object() && data_it->second.get_object().empty()) {
+            out.clear();
+            err.clear();
+            return true;
+        }
+        err = "Invalid data field in /api/chapters response";
+        return false;
+    }
+
+    std::vector<ChapterItem> chapters;
+    const auto& arr = data_it->second.get_array();
+    chapters.reserve(arr.size());
+    for (const auto& el : arr) {
+        if (!el.is_object()) {
+            continue;
+        }
+        const auto& obj = el.get_object();
+        ChapterItem ch;
+        ch.id = json_str(obj, "id");
+        if (ch.id.empty()) {
+            continue;
+        }
+        ch.number = json_double(obj, "number", 0.0);
+        ch.number_text = format_chapter_number(ch.number);
+        ch.title = json_str(obj, "title");
+        if (ch.title.empty()) {
+            ch.title = "Chapter " + ch.number_text;
+        }
+        if (const auto rel_it = obj.find("release_at"); rel_it != obj.end()) {
+            if (const auto* s = std::get_if<std::string>(&rel_it->second.data); s != nullptr) {
+                ch.release_at = *s;
+            } else if (const auto* n = std::get_if<double>(&rel_it->second.data); n != nullptr) {
+                ch.release_at = std::to_string(static_cast<long long>(*n));
+            }
+        }
+        ch.date_text = format_release_date(ch.release_at);
+        const int flags = json_int(obj, "flags", 0);
+        ch.is_read = (flags & kChapterFlagRead) != 0;
+        ch.is_skipped = (flags & kChapterFlagSkip) != 0;
+        chapters.push_back(std::move(ch));
+    }
+
+    out = std::move(chapters);
+    err.clear();
+    return true;
+}
+
+void apply_chapter_state_payload(const std::string& body, std::vector<ChapterItem>& chapters) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        return;
+    }
+    const auto& root = parsed.get_object();
+    std::unordered_map<std::string, std::size_t> index_by_id;
+    index_by_id.reserve(chapters.size());
+    for (std::size_t i = 0; i < chapters.size(); ++i) {
+        index_by_id.emplace(chapters[i].id, i);
+    }
+    for (const auto& [cid, val] : root) {
+        if (!val.is_object()) {
+            continue;
+        }
+        const auto idx_it = index_by_id.find(cid);
+        if (idx_it == index_by_id.end()) {
+            continue;
+        }
+        ChapterItem& ch = chapters[idx_it->second];
+        const auto& st = val.get_object();
+        ch.is_skipped = json_bool(st, "skip", ch.is_skipped);
+        ch.is_read = json_bool(st, "done", ch.is_read);
+        ch.read_pages = json_int(st, "read", 0);
+        ch.total_pages = json_int(st, "total", 0);
+        ch.cached_pages = json_int(st, "cached", 0);
+    }
+}
+
+std::string sanitize_filename(std::string_view slug) {
+    std::string out;
+    out.reserve(slug.size());
+    for (const unsigned char c : slug) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('_');
+        }
+    }
+    if (out.empty()) {
+        return "export";
+    }
+    return out;
+}
+
+std::filesystem::path choose_export_path(const std::string& slug) {
+    const std::string fname = sanitize_filename(slug) + ".cbz";
+    std::error_code ec;
+    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+        const std::filesystem::path downloads = std::filesystem::path(home) / "Downloads";
+        if (std::filesystem::is_directory(downloads, ec)) {
+            return downloads / fname;
+        }
+    }
+    const std::filesystem::path data_exports = std::filesystem::path("data") / "exports";
+    std::filesystem::create_directories(data_exports, ec);
+    if (!ec && std::filesystem::is_directory(data_exports, ec)) {
+        return data_exports / fname;
+    }
+    return std::filesystem::path(fname);
+}
+
+std::string format_bytes(std::size_t bytes) {
+    char buf[32];
+    if (bytes >= 1024ULL * 1024ULL) {
+        std::snprintf(buf, sizeof(buf), "%.2f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    } else if (bytes >= 1024ULL) {
+        std::snprintf(buf, sizeof(buf), "%.1f KB", static_cast<double>(bytes) / 1024.0);
+    } else {
+        std::snprintf(buf, sizeof(buf), "%zu B", bytes);
+    }
+    return std::string(buf);
+}
+
+} // namespace
+
+void DetailView::load_manga(const HttpClient& client, const SelectedManga& target, std::uint64_t gen) {
+    worker_.post([this, client, target, gen]() {
+        const std::string encoded_pair = url_encode(target.plugin) + "/" + url_encode(target.id);
+        const HttpResponse detail_resp = client.get("/api/detail/" + encoded_pair);
+        const HttpResponse chapters_resp = client.get("/api/chapters/" + encoded_pair);
+        const HttpResponse pos_resp = client.get("/api/position/" + encoded_pair);
+
+        DetailMetadata parsed_detail;
+        std::vector<ChapterItem> parsed_chapters;
+        std::string err;
+        bool ch_cached = false;
+
+        if (!detail_resp.ok()) {
+            err = detail_resp.status == 0
+                      ? "Cannot reach daemon at " + client.base_url()
+                      : "HTTP " + std::to_string(detail_resp.status) + " from /api/detail";
+        } else if (!parse_detail_payload(detail_resp.body, target.plugin, target.id, target.title, parsed_detail,
+                                         err)) {
+            // err populated by parse_detail_payload
+        } else if (!chapters_resp.ok()) {
+            err = chapters_resp.status == 0
+                      ? "Cannot reach daemon at " + client.base_url()
+                      : "HTTP " + std::to_string(chapters_resp.status) + " from /api/chapters";
+        } else if (!parse_chapters_payload(chapters_resp.body, parsed_chapters, ch_cached, err)) {
+            // err populated by parse_chapters_payload
+        }
+
+        if (err.empty()) {
+            parsed_detail.cached = parsed_detail.cached || ch_cached;
+            if (!parsed_chapters.empty()) {
+                detail::ChapterStateRequest st_req;
+                st_req.plugin = target.plugin;
+                st_req.slug = target.id;
+                st_req.ids.reserve(parsed_chapters.size());
+                for (const auto& ch : parsed_chapters) {
+                    st_req.ids.push_back(ch.id);
+                }
+                std::string st_payload;
+                if (glz::write_json(st_req, st_payload) == glz::error_code::none) {
+                    const HttpResponse st_resp = client.post_json("/chapter/state", st_payload);
+                    if (st_resp.ok()) {
+                        apply_chapter_state_payload(st_resp.body, parsed_chapters);
+                    }
+                }
+            }
+            if (pos_resp.ok()) {
+                glz::generic pos_json;
+                if (glz::read_json(pos_json, pos_resp.body) == glz::error_code::none && pos_json.is_object()) {
+                    const auto& po = pos_json.get_object();
+                    const double ch = json_double(po, "ch", 0.0);
+                    if (ch > 0.0) {
+                        parsed_detail.has_position = true;
+                        parsed_detail.pos_ch = ch;
+                        parsed_detail.pos_page = std::max(1, json_int(po, "page", 1));
+                    }
+                }
+            }
+        }
+
+        const bool online = (detail_resp.status > 0) || (chapters_resp.status > 0);
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        loading_ = false;
+        has_online_update_ = true;
+        last_online_ = online;
+        if (err.empty()) {
+            detail_ = std::move(parsed_detail);
+            chapters_ = std::move(parsed_chapters);
+            error_.clear();
+        } else {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::refresh_manga(const HttpClient& client, const std::string& plugin, const std::string& id,
+                               std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (refreshing_ || loading_) {
+            return;
+        }
+        refreshing_ = true;
+        error_.clear();
+        status_msg_ = "Refreshing from source...";
+    }
+
+    worker_.post([this, client, plugin, id, gen]() {
+        const std::string encoded_pair = url_encode(plugin) + "/" + url_encode(id);
+        const HttpResponse resp = client.post_json("/api/refresh/" + encoded_pair, "{}");
+
+        bool ok = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon for refresh"
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/refresh";
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                err = json_str(parsed.get_object(), "error", err);
+            }
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    ok = true;
+                } else {
+                    err = json_str(root, "error", "Refresh failed");
+                }
+            } else {
+                err = "Invalid JSON response from /api/refresh";
+            }
+        }
+
+        std::string title_hint;
+        {
+            std::lock_guard lock(mutex_);
+            if (gen != request_gen_) {
+                return;
+            }
+            refreshing_ = false;
+            has_online_update_ = true;
+            last_online_ = resp.status > 0;
+            if (!ok) {
+                error_ = std::move(err);
+                status_msg_.clear();
+                return;
+            }
+            loading_ = true;
+            status_msg_ = "Refreshed; reloading detail...";
+            title_hint = detail_.name;
+        }
+        load_manga(client, SelectedManga{plugin, id, title_hint}, gen);
+    });
+}
+
+void DetailView::export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
+                            std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (exporting_) {
+            return;
+        }
+        exporting_ = true;
+        error_.clear();
+        status_msg_ = "Exporting CBZ...";
+    }
+
+    worker_.post([this, client, plugin, id, gen]() {
+        const std::string path = "/export/cbz?plugin=" + url_encode(plugin) + "&slug=" + url_encode(id);
+        const HttpResponse resp = client.get(path);
+
+        std::string err;
+        std::string msg;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon for CBZ export"
+                                   : "HTTP " + std::to_string(resp.status) + " from /export/cbz";
+        } else {
+            const std::filesystem::path out_path = choose_export_path(id);
+            std::ofstream ofs(out_path, std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) {
+                err = "Failed to open output file: " + out_path.string();
+            } else {
+                ofs.write(resp.body.data(), static_cast<std::streamsize>(resp.body.size()));
+                ofs.close();
+                if (!ofs) {
+                    err = "Failed to write CBZ file: " + out_path.string();
+                } else {
+                    msg = "Exported CBZ (" + format_bytes(resp.body.size()) + ") -> " + out_path.string();
+                }
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        exporting_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (err.empty()) {
+            status_msg_ = std::move(msg);
+        } else {
+            error_ = std::move(err);
+            status_msg_.clear();
+        }
+    });
+}
+
+void DetailView::remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id,
+                              std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (removing_) {
+            return;
+        }
+        removing_ = true;
+        error_.clear();
+        status_msg_ = "Removing from library...";
+    }
+
+    worker_.post([this, client, plugin, id, gen]() {
+        const detail::RemoveLibraryRequest req{plugin, id};
+        std::string payload;
+        if (glz::write_json(req, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                removing_ = false;
+                error_ = "Failed to serialize remove request";
+                status_msg_.clear();
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/api/library/remove", payload);
+        bool ok = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to remove manga"
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/library/remove";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    ok = true;
+                } else {
+                    err = json_str(root, "error", "Failed to remove from library");
+                }
+            } else {
+                err = "Invalid JSON response from /api/library/remove";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        removing_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (ok) {
+            mark_library_dirty_ = true;
+            navigate_to_library_ = true;
+            status_msg_.clear();
+        } else {
+            error_ = std::move(err);
+            status_msg_.clear();
+        }
+    });
+}
+
+void DetailView::toggle_skip(const HttpClient& client, const std::string& plugin, const std::string& id,
+                             const std::string& chapter_id, bool next_skipped, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        for (auto& ch : chapters_) {
+            if (ch.id == chapter_id) {
+                ch.action_pending = true;
+                break;
+            }
+        }
+    }
+
+    worker_.post([this, client, plugin, id, chapter_id, next_skipped, gen]() {
+        const detail::ChapterSkipRequest req{next_skipped, plugin, id};
+        std::string payload;
+        if (glz::write_json(req, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                for (auto& ch : chapters_) {
+                    if (ch.id == chapter_id) {
+                        ch.action_pending = false;
+                        break;
+                    }
+                }
+                error_ = "Failed to serialize skip request";
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/chapter/" + url_encode(chapter_id) + "/skip", payload);
+        bool applied = false;
+        bool resulting_skip = next_skipped;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to update skip state"
+                                   : "HTTP " + std::to_string(resp.status) + " from /chapter/skip";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                applied = true;
+                resulting_skip = json_bool(parsed.get_object(), "skipped", next_skipped);
+            } else {
+                err = "Invalid JSON response from /chapter/skip";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        for (auto& ch : chapters_) {
+            if (ch.id == chapter_id) {
+                ch.action_pending = false;
+                if (applied) {
+                    ch.is_skipped = resulting_skip;
+                }
+                break;
+            }
+        }
+        if (applied) {
+            status_msg_ = resulting_skip ? "Chapter skipped" : "Chapter unskipped";
+            error_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::toggle_read(const HttpClient& client, const std::string& plugin, const std::string& id,
+                             const std::string& chapter_id, bool next_read, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        for (auto& ch : chapters_) {
+            if (ch.id == chapter_id) {
+                ch.action_pending = true;
+                break;
+            }
+        }
+    }
+
+    worker_.post([this, client, plugin, id, chapter_id, next_read, gen]() {
+        std::string payload;
+        const auto ec =
+            next_read ? glz::write_json(detail::ChapterFlagsSetRequest{plugin, id, {chapter_id}, kChapterFlagRead},
+                                        payload)
+                      : glz::write_json(detail::ChapterFlagsClearRequest{plugin, id, {chapter_id}, kChapterFlagRead},
+                                        payload);
+        if (ec != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                for (auto& ch : chapters_) {
+                    if (ch.id == chapter_id) {
+                        ch.action_pending = false;
+                        break;
+                    }
+                }
+                error_ = "Failed to serialize read state request";
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/chapter/flags", payload);
+        bool applied = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to update read state"
+                                   : "HTTP " + std::to_string(resp.status) + " from /chapter/flags";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    applied = true;
+                } else {
+                    err = json_str(root, "error", "Failed to update read state");
+                }
+            } else {
+                err = "Invalid JSON response from /chapter/flags";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        for (auto& ch : chapters_) {
+            if (ch.id == chapter_id) {
+                ch.action_pending = false;
+                if (applied) {
+                    ch.is_read = next_read;
+                }
+                break;
+            }
+        }
+        if (applied) {
+            mark_library_dirty_ = true;
+            status_msg_ = next_read ? "Marked chapter read" : "Marked chapter unread";
+            error_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::set_all_read(const HttpClient& client, const std::string& plugin, const std::string& id,
+                              bool next_read, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (bulk_flag_pending_ || chapters_.empty()) {
+            return;
+        }
+        bulk_flag_pending_ = true;
+    }
+
+    worker_.post([this, client, plugin, id, next_read, gen]() {
+        std::string payload;
+        const auto ec =
+            next_read ? glz::write_json(detail::ChapterFlagsAllSetRequest{plugin, id, true, kChapterFlagRead}, payload)
+                      : glz::write_json(detail::ChapterFlagsAllClearRequest{plugin, id, true, kChapterFlagRead}, payload);
+        if (ec != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                bulk_flag_pending_ = false;
+                error_ = "Failed to serialize bulk read request";
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/chapter/flags", payload);
+        bool applied = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon for bulk update"
+                                   : "HTTP " + std::to_string(resp.status) + " from /chapter/flags";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    applied = true;
+                } else {
+                    err = json_str(root, "error", "Bulk update failed");
+                }
+            } else {
+                err = "Invalid JSON response from /chapter/flags";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        bulk_flag_pending_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (applied) {
+            for (auto& ch : chapters_) {
+                ch.is_read = next_read;
+            }
+            mark_library_dirty_ = true;
+            status_msg_ = next_read ? "Marked all chapters read" : "Cleared read status";
+            error_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::render(AppState& state) {
+    bool trigger_load = false;
+    std::uint64_t active_gen = 0;
+    SelectedManga target;
+    bool is_loading = false;
+    bool is_refreshing = false;
+    bool is_exporting = false;
+    bool is_removing = false;
+    bool is_bulk_pending = false;
+    std::string error;
+    std::string status_msg;
+    DetailMetadata detail_snap;
+    std::vector<ChapterItem> chapters_snap;
+
+    {
+        std::lock_guard lock(mutex_);
+        if (has_online_update_) {
+            state.daemon_online = last_online_;
+            has_online_update_ = false;
+        }
+        if (mark_library_dirty_) {
+            state.library_dirty = true;
+            mark_library_dirty_ = false;
+        }
+        if (navigate_to_library_) {
+            navigate_to_library_ = false;
+            loaded_plugin_.clear();
+            loaded_id_.clear();
+            state.active_view = View::Library;
+            return;
+        }
+
+        if (state.selected_manga.plugin != loaded_plugin_ || state.selected_manga.id != loaded_id_) {
+            loaded_plugin_ = state.selected_manga.plugin;
+            loaded_id_ = state.selected_manga.id;
+            ++request_gen_;
+            error_.clear();
+            status_msg_.clear();
+            detail_ = DetailMetadata{};
+            detail_.name = state.selected_manga.title.empty() ? state.selected_manga.id : state.selected_manga.title;
+            chapters_.clear();
+            filter_buf_[0] = '\0';
+            refreshing_ = false;
+            exporting_ = false;
+            removing_ = false;
+            bulk_flag_pending_ = false;
+
+            if (!loaded_plugin_.empty() && !loaded_id_.empty()) {
+                loading_ = true;
+                trigger_load = true;
+                target = state.selected_manga;
+            } else {
+                loading_ = false;
+            }
+        }
+
+        active_gen = request_gen_;
+        is_loading = loading_;
+        is_refreshing = refreshing_;
+        is_exporting = exporting_;
+        is_removing = removing_;
+        is_bulk_pending = bulk_flag_pending_;
+        error = error_;
+        status_msg = status_msg_;
+        detail_snap = detail_;
+        chapters_snap = chapters_;
+    }
+
+    if (trigger_load) {
+        load_manga(state.client, target, active_gen);
+    }
+
+    if (state.selected_manga.plugin.empty() || state.selected_manga.id.empty()) {
+        if (ImGui::Button("< Back to Library")) {
+            state.active_view = View::Library;
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("No manga selected.");
+        return;
+    }
+
+    const std::string& plugin = state.selected_manga.plugin;
+    const std::string& manga_id = state.selected_manga.id;
+    const std::string display_title =
+        !detail_snap.name.empty() ? detail_snap.name
+                                  : (!state.selected_manga.title.empty() ? state.selected_manga.title : manga_id);
+
+    // Top bar
+    if (ImGui::Button("< Back to Library")) {
+        state.active_view = View::Library;
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::Text("%s", display_title.c_str());
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
+    if (ImGui::Button(is_refreshing ? "Refreshing..." : "Refresh")) {
+        refresh_manga(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(is_exporting || is_removing);
+    if (ImGui::Button(is_exporting ? "Exporting..." : "Export CBZ")) {
+        export_cbz(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(is_removing);
+    if (ImGui::Button(is_removing ? "Removing..." : "Remove")) {
+        remove_manga(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    if (is_loading) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("Loading...");
+    }
+
+    if (!error.empty()) {
+        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", error.c_str());
+    } else if (!status_msg.empty()) {
+        ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "%s", status_msg.c_str());
+    }
+
+    ImGui::Separator();
+
+    // Pick highest-numbered chapter for [Read Latest]
+    const ChapterItem* latest_ch = nullptr;
+    for (const auto& ch : chapters_snap) {
+        if (latest_ch == nullptr || ch.number > latest_ch->number) {
+            latest_ch = &ch;
+        }
+    }
+
+    // Cover + Metadata card
+    constexpr float kCoverW = 200.0f;
+    constexpr float kCoverH = 284.0f;
+    ImGui::BeginChild("DetailHeader", ImVec2(0.0f, kCoverH + 16.0f), false);
+
+    render_cover_box(state.textures, detail_snap.cover_path, ImVec2(kCoverW, kCoverH));
+    ImGui::SameLine();
+
+    ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
+    ImGui::TextWrapped("%s", display_title.c_str());
+
+    ImGui::TextDisabled("Plugin: %s  |  Status: %s%s", plugin.c_str(),
+                        detail_snap.status.empty() ? "unknown" : detail_snap.status.c_str(),
+                        detail_snap.cached ? "  |  [cached]" : "");
+
+    if (!detail_snap.authors.empty()) {
+        ImGui::Text("Author: %s", detail_snap.authors.c_str());
+    }
+    if (!detail_snap.artists.empty() && detail_snap.artists != detail_snap.authors) {
+        ImGui::Text("Artist: %s", detail_snap.artists.c_str());
+    }
+    if (!detail_snap.release_at.empty()) {
+        ImGui::TextDisabled("Updated: %s", detail_snap.release_at.c_str());
+    }
+    if (!detail_snap.tags.empty()) {
+        ImGui::TextWrapped("Tags: %s", detail_snap.tags.c_str());
+    }
+
+    ImGui::Separator();
+    const float action_bar_h = ImGui::GetFrameHeightWithSpacing() + 8.0f;
+    const float syn_avail_h = std::max(48.0f, ImGui::GetContentRegionAvail().y - action_bar_h);
+    ImGui::BeginChild("DetailSynopsis", ImVec2(0.0f, syn_avail_h), false);
+    if (!detail_snap.synopsis.empty()) {
+        ImGui::TextWrapped("%s", detail_snap.synopsis.c_str());
+    } else if (!is_loading) {
+        ImGui::TextDisabled("No synopsis available.");
+    }
+    ImGui::EndChild();
+
+    // Primary read & bulk chapter actions
+    ImGui::BeginDisabled(latest_ch == nullptr || detail_snap.is_novel);
+    const std::string read_latest_label =
+        latest_ch != nullptr ? ("Read Latest (Ch. " + latest_ch->number_text + ")") : "Read Latest";
+    if (ImGui::Button(read_latest_label.c_str())) {
+        state.open_reader(plugin, manga_id, latest_ch->number, latest_ch->id, display_title);
+        ImGui::EndDisabled();
+        ImGui::EndChild();
+        ImGui::EndChild();
+        return;
+    }
+    ImGui::EndDisabled();
+
+    if (detail_snap.has_position && !detail_snap.is_novel) {
+        const ChapterItem* pos_ch = nullptr;
+        for (const auto& ch : chapters_snap) {
+            if (std::fabs(ch.number - detail_snap.pos_ch) < 1e-4) {
+                pos_ch = &ch;
+                break;
+            }
+        }
+        if (pos_ch != nullptr) {
+            ImGui::SameLine();
+            const std::string cont_label = "Continue Ch. " + pos_ch->number_text;
+            if (ImGui::Button(cont_label.c_str())) {
+                state.open_reader(plugin, manga_id, pos_ch->number, pos_ch->id, display_title);
+                ImGui::EndChild();
+                ImGui::EndChild();
+                return;
+            }
+        }
+    }
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(chapters_snap.empty() || is_bulk_pending);
+    if (ImGui::Button("Mark All Read")) {
+        set_all_read(state.client, plugin, manga_id, true, active_gen);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear Read")) {
+        set_all_read(state.client, plugin, manga_id, false, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::EndChild();
+    ImGui::EndChild();
+
+    ImGui::Separator();
+
+    // Chapter filter bar
+    ImGui::SetNextItemWidth(260.0f);
+    ImGui::InputTextWithHint("##ch_filter", "Filter chapters...", filter_buf_, sizeof(filter_buf_));
+    ImGui::SameLine();
+    ImGui::Checkbox("Hide Read", &hide_read_);
+    ImGui::SameLine();
+    if (ImGui::Button(sort_desc_ ? "Sort: Descending" : "Sort: Ascending")) {
+        sort_desc_ = !sort_desc_;
+    }
+
+    std::vector<const ChapterItem*> visible;
+    visible.reserve(chapters_snap.size());
+    const std::string_view filter(filter_buf_);
+    for (const auto& ch : chapters_snap) {
+        if (hide_read_ && ch.is_read) {
+            continue;
+        }
+        if (!contains_icase(ch.title, filter) && !contains_icase(ch.number_text, filter)) {
+            continue;
+        }
+        visible.push_back(&ch);
+    }
+
+    std::stable_sort(visible.begin(), visible.end(), [this](const ChapterItem* a, const ChapterItem* b) {
+        return sort_desc_ ? (a->number > b->number) : (a->number < b->number);
+    });
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("%zu / %zu chapters", visible.size(), chapters_snap.size());
+
+    if (visible.empty()) {
+        if (!is_loading && error.empty()) {
+            ImGui::TextDisabled(chapters_snap.empty() ? "No chapters found." : "No chapters match the current filter.");
+        }
+        return;
+    }
+
+    // Chapter table
+    constexpr ImGuiTableFlags kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
+                                            ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+    if (ImGui::BeginTable("ChaptersTable", 5, kTableFlags, ImVec2(0.0f, 0.0f))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 72.0f);
+        ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+        ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 120.0f);
+        ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 230.0f);
+        ImGui::TableHeadersRow();
+
+        for (std::size_t idx = 0; idx < visible.size(); ++idx) {
+            const ChapterItem& ch = *visible[idx];
+            ImGui::TableNextRow();
+            ImGui::PushID(ch.id.c_str());
+
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextUnformatted(ch.number_text.c_str());
+
+            ImGui::TableSetColumnIndex(1);
+            if (ch.is_skipped) {
+                ImGui::TextDisabled("%s", ch.title.c_str());
+            } else {
+                ImGui::TextUnformatted(ch.title.c_str());
+            }
+
+            ImGui::TableSetColumnIndex(2);
+            if (!ch.date_text.empty()) {
+                ImGui::TextDisabled("%s", ch.date_text.c_str());
+            } else {
+                ImGui::TextDisabled("-");
+            }
+
+            ImGui::TableSetColumnIndex(3);
+            if (ch.is_skipped) {
+                ImGui::TextColored(ImVec4(0.65f, 0.65f, 0.70f, 1.0f), "Skipped");
+            } else if (ch.is_read) {
+                ImGui::TextColored(ImVec4(0.42f, 0.85f, 0.55f, 1.0f), "Read");
+            } else {
+                ImGui::TextUnformatted("Unread");
+            }
+            if (ch.total_pages > 0 || ch.read_pages > 0) {
+                ImGui::SameLine();
+                if (ch.total_pages > 0) {
+                    ImGui::TextDisabled("(%d/%d)", ch.read_pages, ch.total_pages);
+                } else {
+                    ImGui::TextDisabled("(p.%d)", ch.read_pages);
+                }
+            }
+
+            ImGui::TableSetColumnIndex(4);
+            ImGui::BeginDisabled(detail_snap.is_novel);
+            if (ImGui::SmallButton("Read")) {
+                state.open_reader(plugin, manga_id, ch.number, ch.id, display_title);
+                ImGui::EndDisabled();
+                ImGui::PopID();
+                break;
+            }
+            ImGui::EndDisabled();
+
+            ImGui::SameLine();
+            ImGui::BeginDisabled(ch.action_pending || is_bulk_pending);
+            if (ImGui::SmallButton(ch.is_read ? "Unread" : "Mark Read")) {
+                toggle_read(state.client, plugin, manga_id, ch.id, !ch.is_read, active_gen);
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ch.is_skipped ? "Unskip" : "Skip")) {
+                toggle_skip(state.client, plugin, manga_id, ch.id, !ch.is_skipped, active_gen);
+            }
+            ImGui::EndDisabled();
+
+            ImGui::PopID();
+        }
+
+        ImGui::EndTable();
+    }
+}
+
+} // namespace dgui

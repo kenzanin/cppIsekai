@@ -1,0 +1,426 @@
+#include "view_search.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace dgui {
+
+namespace detail {
+
+struct SaveLibraryRequest {
+    std::string plugin;
+    std::string slug;
+    std::string name;
+    std::string cover;
+};
+
+} // namespace detail
+
+namespace {
+
+bool parse_plugins_payload(const std::string& body, std::vector<PluginInfo>& out, std::string& err) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from /api/plugins";
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    const auto plugins_it = root.find("plugins");
+    if (plugins_it == root.end() || !plugins_it->second.is_array()) {
+        err = "Missing plugins array in /api/plugins response";
+        return false;
+    }
+
+    std::vector<PluginInfo> list;
+    for (const auto& el : plugins_it->second.get_array()) {
+        if (!el.is_object()) {
+            continue;
+        }
+        const auto& obj = el.get_object();
+        if (!json_bool(obj, "enabled", false)) {
+            continue;
+        }
+        PluginInfo info;
+        info.key = json_str(obj, "key");
+        if (info.key.empty()) {
+            continue;
+        }
+        info.name = json_str(obj, "name", info.key);
+        info.state = json_str(obj, "state");
+        info.saved = json_int(obj, "saved");
+        list.push_back(std::move(info));
+    }
+
+    std::sort(list.begin(), list.end(), [](const PluginInfo& a, const PluginInfo& b) {
+        if (a.saved != b.saved) {
+            return a.saved > b.saved;
+        }
+        return a.name < b.name;
+    });
+
+    out = std::move(list);
+    err.clear();
+    return true;
+}
+
+bool parse_search_payload(const std::string& body, const std::string& plugin_key, std::vector<SearchItem>& out,
+                          int& total_out, std::string& err) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from plugin search";
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    if (!json_bool(root, "ok", false)) {
+        err = json_str(root, "error", "Plugin search failed");
+        return false;
+    }
+    const auto data_it = root.find("data");
+    if (data_it == root.end() || !data_it->second.is_object()) {
+        err = "Missing data object in search response";
+        return false;
+    }
+    const auto& data_obj = data_it->second.get_object();
+    const auto items_it = data_obj.find("items");
+    if (items_it == data_obj.end() || !items_it->second.is_array()) {
+        err = "Missing items array in search response";
+        return false;
+    }
+
+    std::vector<SearchItem> list;
+    const auto& arr = items_it->second.get_array();
+    list.reserve(arr.size());
+    for (const auto& el : arr) {
+        if (!el.is_object()) {
+            continue;
+        }
+        const auto& obj = el.get_object();
+        SearchItem item;
+        item.id = json_str(obj, "id");
+        if (item.id.empty()) {
+            item.id = json_str(obj, "slug");
+        }
+        if (item.id.empty()) {
+            continue;
+        }
+        item.title = json_str(obj, "title");
+        if (item.title.empty()) {
+            item.title = json_str(obj, "name", item.id);
+        }
+        item.cover = json_str(obj, "cover");
+        item.cover_path = cover_cache_path(item.cover, plugin_key);
+        item.status = json_str(obj, "status");
+        list.push_back(std::move(item));
+    }
+
+    total_out = json_int(data_obj, "total", static_cast<int>(list.size()));
+    out = std::move(list);
+    err.clear();
+    return true;
+}
+
+} // namespace
+
+void SearchView::refresh_plugins(const HttpClient& client) {
+    {
+        std::lock_guard lock(mutex_);
+        if (loading_plugins_) {
+            return;
+        }
+        plugins_initialized_ = true;
+        loading_plugins_ = true;
+        error_.clear();
+    }
+
+    worker_.post([this, client]() {
+        const HttpResponse resp = client.get("/api/plugins");
+        std::vector<PluginInfo> parsed;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon at " + client.base_url()
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/plugins";
+        } else {
+            parse_plugins_payload(resp.body, parsed, err);
+        }
+
+        std::lock_guard lock(mutex_);
+        loading_plugins_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (err.empty()) {
+            plugins_ = std::move(parsed);
+            const bool still_exists = std::any_of(plugins_.begin(), plugins_.end(),
+                                                  [this](const PluginInfo& p) { return p.key == selected_plugin_; });
+            if (!still_exists) {
+                selected_plugin_ = plugins_.empty() ? std::string{} : plugins_.front().key;
+            }
+            error_.clear();
+        } else {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void SearchView::search(const HttpClient& client, const std::string& plugin_key, const std::string& query) {
+    if (plugin_key.empty()) {
+        return;
+    }
+    {
+        std::lock_guard lock(mutex_);
+        if (searching_) {
+            return;
+        }
+        searching_ = true;
+        error_.clear();
+    }
+
+    worker_.post([this, client, plugin_key, query]() {
+        const std::string path =
+            "/plugin/" + url_encode(plugin_key) + "/search?title=" + url_encode(query) + "&page=1&limit=24";
+        const HttpResponse resp = client.get(path);
+        std::vector<SearchItem> items;
+        int total = -1;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon at " + client.base_url()
+                                   : "HTTP " + std::to_string(resp.status) + " from plugin search";
+        } else {
+            parse_search_payload(resp.body, plugin_key, items, total, err);
+        }
+
+        std::lock_guard lock(mutex_);
+        searching_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (err.empty()) {
+            active_result_plugin_ = plugin_key;
+            results_ = std::move(items);
+            total_results_ = total;
+            error_.clear();
+        } else {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void SearchView::save_manga(const HttpClient& client, const std::string& plugin_key, const SearchItem& item) {
+    {
+        std::lock_guard lock(mutex_);
+        for (auto& entry : results_) {
+            if (entry.id == item.id) {
+                entry.saving = true;
+                break;
+            }
+        }
+    }
+
+    const std::string item_id = item.id;
+    const std::string item_title = item.title;
+    const std::string item_cover = item.cover;
+
+    worker_.post([this, client, plugin_key, item_id, item_title, item_cover]() {
+        const detail::SaveLibraryRequest req{plugin_key, item_id, item_title, item_cover};
+        std::string payload;
+        if (const auto ec = glz::write_json(req, payload); ec != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            error_ = "Failed to serialize save request";
+            return;
+        }
+        const HttpResponse resp = client.post_json("/api/library", payload);
+
+        bool saved_ok = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to save manga"
+                                   : "HTTP " + std::to_string(resp.status) + " from POST /api/library";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    saved_ok = true;
+                } else {
+                    err = json_str(root, "error", "Failed to save manga");
+                }
+            } else {
+                err = "Invalid JSON response from POST /api/library";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        for (auto& entry : results_) {
+            if (entry.id == item_id) {
+                entry.saving = false;
+                if (saved_ok) {
+                    entry.saved = true;
+                }
+                break;
+            }
+        }
+        if (saved_ok) {
+            mark_library_dirty_ = true;
+            error_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+        }
+    });
+}
+
+void SearchView::render(AppState& state) {
+    bool should_init = false;
+    bool loading_plugins = false;
+    bool searching = false;
+    std::string error;
+    std::vector<PluginInfo> plugins;
+    std::string selected_plugin;
+    std::string result_plugin;
+    std::vector<SearchItem> results;
+    int total_results = -1;
+
+    {
+        std::lock_guard lock(mutex_);
+        if (has_online_update_) {
+            state.daemon_online = last_online_;
+            has_online_update_ = false;
+        }
+        if (mark_library_dirty_) {
+            state.library_dirty = true;
+            mark_library_dirty_ = false;
+        }
+        should_init = !plugins_initialized_;
+        loading_plugins = loading_plugins_;
+        searching = searching_;
+        error = error_;
+        plugins = plugins_;
+        selected_plugin = selected_plugin_;
+        result_plugin = active_result_plugin_;
+        results = results_;
+        total_results = total_results_;
+    }
+
+    if (should_init) {
+        refresh_plugins(state.client);
+    }
+
+    std::string preview = "No enabled plugins";
+    for (const auto& p : plugins) {
+        if (p.key == selected_plugin) {
+            preview = p.name;
+            break;
+        }
+    }
+
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::BeginCombo("##search_plugin", preview.c_str())) {
+        for (const auto& p : plugins) {
+            const bool is_selected = (p.key == selected_plugin);
+            const std::string label = p.name + " (" + p.key + ")";
+            if (ImGui::Selectable(label.c_str(), is_selected)) {
+                std::lock_guard lock(mutex_);
+                selected_plugin_ = p.key;
+                selected_plugin = p.key;
+            }
+            if (is_selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(280.0f);
+    const bool enter_pressed = ImGui::InputTextWithHint("##search_query", "Search manga...", query_buf_,
+                                                        sizeof(query_buf_), ImGuiInputTextFlags_EnterReturnsTrue);
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(selected_plugin.empty() || searching);
+    const bool search_clicked = ImGui::Button("Search");
+    ImGui::EndDisabled();
+
+    if ((enter_pressed || search_clicked) && !selected_plugin.empty() && !searching) {
+        search(state.client, selected_plugin, query_buf_);
+    }
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(loading_plugins);
+    if (ImGui::Button("Reload Plugins")) {
+        refresh_plugins(state.client);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    if (searching) {
+        ImGui::TextDisabled("Searching...");
+    } else if (loading_plugins) {
+        ImGui::TextDisabled("Loading plugins...");
+    } else if (total_results >= 0) {
+        ImGui::TextDisabled("%d results", total_results);
+    }
+
+    if (!error.empty()) {
+        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", error.c_str());
+    }
+
+    ImGui::Separator();
+
+    if (plugins.empty() && !loading_plugins && error.empty()) {
+        ImGui::TextDisabled("No enabled plugins available.");
+        return;
+    }
+
+    if (results.empty()) {
+        if (!searching && total_results == 0) {
+            ImGui::TextDisabled("No results for this search.");
+        } else if (!searching && total_results < 0) {
+            ImGui::TextDisabled("Select a plugin and enter a query to search.");
+        }
+        return;
+    }
+
+    ImGui::BeginChild("SearchGridScroll", ImVec2(0.0f, 0.0f), false);
+
+    const GridMetrics grid = compute_grid_metrics(ImGui::GetContentRegionAvail().x);
+    const std::string& item_plugin = result_plugin.empty() ? selected_plugin : result_plugin;
+
+    for (std::size_t idx = 0; idx < results.size(); ++idx) {
+        const SearchItem& item = results[idx];
+        if (idx % static_cast<std::size_t>(grid.cols) != 0) {
+            ImGui::SameLine();
+        }
+
+        ImGui::PushID(static_cast<int>(idx));
+        ImGui::BeginChild("SearchCard", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders,
+                          ImGuiWindowFlags_NoScrollbar);
+
+        render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h));
+        render_card_title(item.title);
+
+        if (!item.status.empty()) {
+            ImGui::TextDisabled("%s", item.status.c_str());
+        } else {
+            ImGui::TextDisabled("%s", item_plugin.c_str());
+        }
+
+        const float btn_avail = ImGui::GetContentRegionAvail().x;
+        const float half_w = std::max(40.0f, (btn_avail - grid.spacing_x) * 0.5f);
+        if (ImGui::Button("Open", ImVec2(half_w, 0.0f))) {
+            state.open_detail(item_plugin, item.id, item.title);
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(item.saving || item.saved);
+        const char* save_label = item.saved ? "Saved" : (item.saving ? "Saving..." : "Save");
+        if (ImGui::Button(save_label, ImVec2(half_w, 0.0f))) {
+            save_manga(state.client, item_plugin, item);
+        }
+        ImGui::EndDisabled();
+
+        ImGui::EndChild();
+        ImGui::PopID();
+    }
+
+    ImGui::EndChild();
+}
+
+} // namespace dgui

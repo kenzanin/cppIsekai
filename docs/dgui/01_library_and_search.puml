@@ -1,0 +1,53 @@
+@startsalt
+{+
+  {
+    {* <b>cppIsekai</b> | v0.2.0 | [Daemon: Connected 127.0.0.1:8090] }
+  }
+  ---
+  {
+    {
+      <b>Navigation</b>
+      [  Library  ]
+      [  Search   ]
+      [  Plugins  ]
+      [  Settings ]
+      [  Logs     ]
+      ---
+      <b>Display</b>
+      [X] Dim/Blur
+      [ ] Hide Done
+    } | {
+      <b>Library (24 titles)</b>
+      { "Filter title..." | [Search] | ^All Plugins^ | ^Updated^ | [Refresh] }
+      ---
+      {
+        {+
+          [Cover 1]
+          <b>Solo Leveling</b>
+          Ch. 179 / 179
+          [Read] [Pin]
+        } | {+
+          [Cover 2]
+          <b>One Piece</b>
+          Ch. 1110 / 1112
+          [Read] [Pin]
+        } | {+
+          [Cover 3]
+          <b>Berserk</b>
+          Ch. 375 / 375
+          [Read] [Pin]
+        } | {+
+          [Cover 4]
+          <b>Dandadan</b>
+          Ch. 150 / 155
+          [Read] [Pin]
+        }
+      }
+      ---
+      <b>Search View (when Search tab selected)</b>
+      { ^mangadex^ | "Enter manga title..." | [Search] }
+      { [Result Cover] | <b>Title Name</b> (Author) | [Save to Library] }
+    }
+  }
+}
+@endsalt

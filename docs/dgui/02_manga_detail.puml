@@ -1,0 +1,29 @@
+@startsalt
+{+
+  { [< Back to Library] | <b>Manga Detail</b> | [Open in Reader] | [Refresh] | [Export CBZ] | [Migrate] }
+  ---
+  {
+    {+
+      [ Large Cover ]
+      [ (240 x 340) ]
+    } | {
+      <b>Title:</b> Solo Leveling
+      <b>Plugin:</b> mangadex  |  <b>Status:</b> Completed
+      <b>Author:</b> Chugong   |  <b>Updated:</b> 2026-12-01
+      ---
+      <b>Synopsis:</b>
+      In a world where hunters must battle deadly monsters...
+      ---
+      [Read Ch. 179] [Mark All Read] [Reset Enrichment]
+    }
+  }
+  ---
+  { "Filter chapters..." | [X] Hide Read | ^Descending^ }
+  {#
+    <b>#</b> | <b>Chapter Title</b> | <b>Date</b> | <b>Status</b> | <b>Actions</b>
+    179 | Chapter 179: Epilogue | 2026-11-20 | Read | [Read] [Skip]
+    178 | Chapter 178 | 2026-11-18 | Unread | [Read] [Skip]
+    177 | Chapter 177 | 2026-11-15 | Unread | [Read] [Skip]
+  }
+}
+@endsalt

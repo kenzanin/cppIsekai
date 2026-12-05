@@ -65,6 +65,10 @@ add_requires("glaze 9.1.0", "thread-pool 5.1.0", "readerwriterqueue 1.0.7", "lex
 -- asio is pulled by crow's recipe with no version constraint of its own.
 add_requires("asio 1.36.0", "crow 1.3.5", {configs = {ssl = false}})
 add_requires("cli11 2.7.2", {configs = {cmake = false}})
+add_requires("glfw")
+add_requires("imgui", {configs = {glfw_opengl3 = true}})
+add_requires("cpp-httplib", "stb")
+add_requires("pkgconfig::libwebp", {system = true})
 
 -- reproc++ retired with the lightpanda backend; the browser is app-local CDP
 -- via vendored cdp-cpp (third_party/cdp-cpp, MIT) driving headless Chrome.
@@ -100,6 +104,7 @@ local function cxx_bin(name, cfg)
         end
         if cfg.reqs then add_packages(table.unpack(cfg.reqs)) end
         if cfg.deps then add_deps(table.unpack(cfg.deps)) end
+        if cfg.default ~= nil then set_default(cfg.default) end -- false = opt-in (`xmake build <t>`), not built by `xmake -y`
         if cfg.defs then add_defines(table.unpack(cfg.defs)) end
         if cfg.ldflags then add_ldflags(table.unpack(cfg.ldflags), {force = true}) end
         if cfg.rpath then add_rpathdirs(cfg.rpath) end
@@ -188,13 +193,23 @@ target("cdp-cpp")
 
 --- daemon ---
 cxx_bin("cppIsekai", {
-    files = {"src/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
+    files = {"src/**.cpp|dgui/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
     incs = {"src", TP .. "/traypp/tray/include"},
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
     pkgs = {"vips"},
     pkgconfig = {"appindicator3-0.1", "gtk+-3.0"}, -- traypp gtk/appindicator (raw pkg-config; see on_load)
     reqs = {"lua", "crow", "cli11", "asio", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "libzippp", "quickjs-ng", "simpleini", "sqlite_orm", "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "backward-cpp"},
     defs = {"CROW_USE_LOCALTIMEZONE", "CROW_ENABLE_COMPRESSION"},
+})
+
+--- desktop gui (isolated, opt-in: needs GLFW/GL/X11, useless on a headless box) ---
+cxx_bin("cppIsekai-dgui", {
+    -- "|" excludes are relative to the glob root (src/dgui): tests live next
+    -- to the code but never link into the app binary (they have their own main).
+    files = {"src/dgui/**.cpp|tests/**.cpp"},
+    incs = {"src/dgui"},
+    reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
+    default = false, -- `xmake -y` stays headless; build with `xmake build cppIsekai-dgui`
 })
 
 -- --- tests (doctest, system package; `xmake test` runs all) ---
@@ -360,6 +375,13 @@ cxx_bin("test_gridjs", {
     files = {"tests/test_gridjs.cpp"},
     defs = {'CPPISEKAI_GRID_SRC="$(projectdir)/templates/grid_body.mustache"'},
     reqs = {"quickjs-ng"},
+    test = true,
+})
+
+cxx_bin("test_dgui", {
+    files = {"src/dgui/tests/test_dgui.cpp", "src/dgui/image_loader.cpp"},
+    incs = {"src/dgui"},
+    reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
     test = true,
 })
 
