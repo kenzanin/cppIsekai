@@ -39,25 +39,48 @@ enum class FitMode {
 }
 
 /**
- * \brief Largest pan offset that still keeps the page touching the canvas.
+ * \brief Pan offset bounded so the page never leaves the canvas.
+ *
+ * x is centred (=-overflow/2 is the left edge, +overflow/2 the right edge). y is anchored at the
+ * page top (0) down to the last slice (draw_h - avail_h), so a page taller than the canvas opens
+ * at its top like the web reader instead of showing its middle.
  */
 [[nodiscard]] inline ImVec2 clamp_pan(ImVec2 pan, float draw_w, float draw_h, float avail_w, float avail_h) {
     const float max_x = std::max(0.0f, (draw_w - avail_w) * 0.5f);
-    const float max_y = std::max(0.0f, (draw_h - avail_h) * 0.5f);
-    return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, -max_y, max_y));
+    const float max_y = std::max(0.0f, draw_h - avail_h);
+    return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, 0.0f, max_y));
+}
+
+/**
+ * \brief Tap zone for an x offset inside the canvas: -1 previous page, 0 toggle chrome, 1 next.
+ *
+ * Mirrors the three fixed tap zones of the web reader (`templates/reader.mustache`).
+ */
+[[nodiscard]] inline int page_third(float x, float avail_w) {
+    if (avail_w <= 0.0f) {
+        return 0;
+    }
+    const float third = avail_w / 3.0f;
+    if (x < third) {
+        return -1;
+    }
+    return x >= 2.0f * third ? 1 : 0;
 }
 
 /**
  * \brief Pan offset that keeps the point under the cursor fixed across a zoom step.
+ *
+ * \param cursor_from_anchor Cursor offset from the canvas centre in x and from the page top in y
+ *        (the anchoring `clamp_pan` and the draw code use).
  */
-[[nodiscard]] inline ImVec2 zoom_anchored_pan(ImVec2 pan, ImVec2 cursor_from_center, float old_scale,
+[[nodiscard]] inline ImVec2 zoom_anchored_pan(ImVec2 pan, ImVec2 cursor_from_anchor, float old_scale,
                                              float new_scale) {
     if (old_scale <= 0.0f) {
         return pan;
     }
     const float ratio = new_scale / old_scale;
-    return ImVec2(cursor_from_center.x - (cursor_from_center.x - pan.x) * ratio,
-                  cursor_from_center.y - (cursor_from_center.y - pan.y) * ratio);
+    return ImVec2(cursor_from_anchor.x - (cursor_from_anchor.x - pan.x) * ratio,
+                  cursor_from_anchor.y - (cursor_from_anchor.y - pan.y) * ratio);
 }
 
 /**
@@ -154,6 +177,7 @@ private:
     FitMode fit_ = FitMode::Width;
     float zoom_ = 1.0f;
     ImVec2 pan_{};
+    bool chrome_ = true;
     BackgroundWorker worker_;
 };
 

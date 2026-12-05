@@ -153,6 +153,10 @@ int main(int /*argc*/, char** /*argv*/) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    // This loop renders on events (glfwWaitEvents), so every event that arrives in one wake must be
+    // applied in one frame: with trickling, a press+release landing together is split across frames
+    // and the release sits queued until some later motion event, which looks like a dead click.
+    io.ConfigInputTrickleEventQueue = false;
     dgui::init_style_and_fonts();
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);

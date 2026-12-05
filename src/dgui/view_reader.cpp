@@ -218,56 +218,58 @@ void ReaderView::render(AppState& state) {
     const std::string chapter_label = chapter_text(target.chapter_num);
 
     // ---- toolbar ----
-    if (ImGui::Button("< Back")) {
-        state.active_view = View::Detail;
-    }
-    ImGui::SameLine();
-    ImGui::TextUnformatted(title.c_str());
-    ImGui::SameLine();
-    ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
-    ImGui::SameLine();
+    if (chrome_) {
+        if (ImGui::Button("< Back")) {
+            state.active_view = View::Detail;
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(title.c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
+        ImGui::SameLine();
 
-    ImGui::BeginDisabled(prev_ch_id.empty());
-    if (ImGui::Button("Prev Ch")) {
-        go_to_chapter(state, prev_ch, prev_ch_id);
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(next_ch_id.empty());
-    if (ImGui::Button("Next Ch")) {
-        go_to_chapter(state, next_ch, next_ch_id);
-    }
-    ImGui::EndDisabled();
+        ImGui::BeginDisabled(prev_ch_id.empty());
+        if (ImGui::Button("Prev Ch")) {
+            go_to_chapter(state, prev_ch, prev_ch_id);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(next_ch_id.empty());
+        if (ImGui::Button("Next Ch")) {
+            go_to_chapter(state, next_ch, next_ch_id);
+        }
+        ImGui::EndDisabled();
 
-    ImGui::SameLine();
-    if (ImGui::Button("Fit")) {
-        fit_ = fit_ == FitMode::Width ? FitMode::Height
-                                      : (fit_ == FitMode::Height ? FitMode::Original : FitMode::Width);
-        pan_ = ImVec2(0.0f, 0.0f);
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", fit_label(fit_));
-    ImGui::SameLine();
-    if (ImGui::Button("-")) {
-        zoom_ = std::max(0.1f, zoom_ / 1.15f);
-    }
-    ImGui::SameLine();
-    // The percentage doubles as the reset control (no separate button row).
-    if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_ * 100.0f)) + "%").c_str())) {
-        zoom_ = 1.0f;
-        pan_ = ImVec2(0.0f, 0.0f);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("+")) {
-        zoom_ = std::min(10.0f, zoom_ * 1.15f);
-    }
+        ImGui::SameLine();
+        if (ImGui::Button("Fit")) {
+            fit_ = fit_ == FitMode::Width ? FitMode::Height
+                                          : (fit_ == FitMode::Height ? FitMode::Original : FitMode::Width);
+            pan_ = ImVec2(0.0f, 0.0f);
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", fit_label(fit_));
+        ImGui::SameLine();
+        if (ImGui::Button("-")) {
+            zoom_ = std::max(0.1f, zoom_ / 1.15f);
+        }
+        ImGui::SameLine();
+        // The percentage doubles as the reset control (no separate button row).
+        if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_ * 100.0f)) + "%").c_str())) {
+            zoom_ = 1.0f;
+            pan_ = ImVec2(0.0f, 0.0f);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("+")) {
+            zoom_ = std::min(10.0f, zoom_ * 1.15f);
+        }
 
-    ImGui::Separator();
+        ImGui::Separator();
+    }
 
     // ---- canvas ----
     // Reserve the page bar's row so the bar is not pushed off the bottom edge.
     const float bar_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("ReaderCanvas", ImVec2(0.0f, -bar_h), true,
+    ImGui::BeginChild("ReaderCanvas", ImVec2(0.0f, chrome_ ? -bar_h : 0.0f), true,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -291,6 +293,23 @@ void ReaderView::render(AppState& state) {
     };
 
     bool page_changed = false;
+    // Page turn shared by the keyboard and the canvas tap zones: step inside the chapter and wrap
+    // into the neighbouring one at the edges.
+    auto turn = [&](int step) {
+        if (step > 0) {
+            if (page < page_count) {
+                page += 1;
+                page_changed = true;
+            } else if (!next_ch_id.empty()) {
+                go_to_chapter(state, next_ch, next_ch_id);
+            }
+        } else if (page > 1) {
+            page -= 1;
+            page_changed = true;
+        } else if (!prev_ch_id.empty()) {
+            go_to_chapter(state, prev_ch, prev_ch_id);
+        }
+    };
     if (is_loading) {
         draw_centered_text("Loading chapter...");
     } else if (!error.empty()) {
@@ -307,82 +326,97 @@ void ReaderView::render(AppState& state) {
         float scale = base * zoom_;
         ImVec2 draw_size(tex_w * scale, tex_h * scale);
 
-        if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
-            const ImVec2 center(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
-            const float old_scale = scale;
-            zoom_ = std::clamp(zoom_ * std::pow(1.15f, ImGui::GetIO().MouseWheel), 0.1f, 10.0f);
-            scale = base * zoom_;
-            pan_ = zoom_anchored_pan(pan_, ImVec2(mouse.x - center.x, mouse.y - center.y), old_scale, scale);
-            draw_size = ImVec2(tex_w * scale, tex_h * scale);
+        ImGuiIO& io = ImGui::GetIO();
+        const bool hovered = ImGui::IsWindowHovered();
+        const ImVec2 center(origin.x + avail.x * 0.5f, origin.y); // x centred, y anchored at the page top
+        if (hovered && io.MouseWheel != 0.0f) {
+            if (io.KeyCtrl) {
+                const float old_scale = scale;
+                zoom_ = std::clamp(zoom_ * std::pow(1.15f, io.MouseWheel), 0.1f, 10.0f);
+                scale = base * zoom_;
+                pan_ = zoom_anchored_pan(pan_, ImVec2(io.MousePos.x - center.x, io.MousePos.y - center.y),
+                                         old_scale, scale);
+                draw_size = ImVec2(tex_w * scale, tex_h * scale);
+            } else {
+                // Plain wheel scrolls the page, like the web reader; ctrl+wheel zooms.
+                pan_.y -= io.MouseWheel * 60.0f;
+            }
         }
-        if (ImGui::IsWindowHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            const ImVec2 delta = io.MouseDelta;
             pan_.x += delta.x;
             pan_.y += delta.y;
         }
         pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
 
-        const ImVec2 center(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
-        const ImVec2 img_min(center.x + pan_.x - draw_size.x * 0.5f, center.y + pan_.y - draw_size.y * 0.5f);
+        // Centre a page that fits; anchor an overflowing one at its top edge.
+        const float top = draw_size.y > avail.y ? pan_.y : (avail.y - draw_size.y) * 0.5f;
+        const ImVec2 img_min(center.x + pan_.x - draw_size.x * 0.5f, center.y + top);
         const ImVec2 img_max(img_min.x + draw_size.x, img_min.y + draw_size.y);
         draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
         ImGui::Dummy(avail);
-    }
 
-    // Keyboard page turn: arrows step pages, wrapping into the neighbouring chapter.
-    if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
-            if (page < page_count) {
-                page += 1;
-                page_changed = true;
-            } else if (!next_ch_id.empty()) {
-                go_to_chapter(state, next_ch, next_ch_id);
+        // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
+        if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+            io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < 16.0f) {
+            const int zone = page_third(io.MousePos.x - origin.x, avail.x);
+            if (zone == 0) {
+                chrome_ = !chrome_;
+                glfwPostEmptyEvent(); // the toolbar was already drawn this frame
+            } else if (page_count > 0) {
+                turn(zone);
             }
         }
+    }
+
+    // Keyboard page turn mirrors the canvas tap zones (arrows and PageUp/PageDown step pages).
+    if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
+            turn(1);
+        }
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
-            if (page > 1) {
-                page -= 1;
-                page_changed = true;
-            } else if (!prev_ch_id.empty()) {
-                go_to_chapter(state, prev_ch, prev_ch_id);
-            }
+            turn(-1);
         }
     }
     ImGui::EndChild();
 
     // ---- page bar ----
-    ImGui::BeginDisabled(page_count == 0);
-    if (ImGui::Button("Prev Page") && page > 1) {
-        page -= 1;
-        page_changed = true;
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(page_count <= 1);
-    int page_ui = page;
-    ImGui::SetNextItemWidth(-220.0f);
-    if (ImGui::SliderInt("##page", &page_ui, 1, std::max(1, page_count), "Page %d")) {
-        page = page_ui;
-        page_changed = true;
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::Text("Page %d / %d", page, page_count);
-    ImGui::SameLine();
-    if (ImGui::Button("Next Page") && page < page_count) {
-        page += 1;
-        page_changed = true;
-    }
-    ImGui::EndDisabled();
-    if (saved_page != 0 && saved_page != page) {
+    if (chrome_) {
+        ImGui::BeginDisabled(page_count == 0);
+        if (ImGui::Button("Prev Page") && page > 1) {
+            page -= 1;
+            page_changed = true;
+        }
         ImGui::SameLine();
-        ImGui::TextDisabled("(saved p %d)", saved_page);
+        ImGui::BeginDisabled(page_count <= 1);
+        int page_ui = page;
+        ImGui::SetNextItemWidth(-220.0f);
+        if (ImGui::SliderInt("##page", &page_ui, 1, std::max(1, page_count), "Page %d")) {
+            page = page_ui;
+            page_changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::Text("Page %d / %d", page, page_count);
+        ImGui::SameLine();
+        if (ImGui::Button("Next Page") && page < page_count) {
+            page += 1;
+            page_changed = true;
+        }
+        ImGui::EndDisabled();
+        if (saved_page != 0 && saved_page != page) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(saved p %d)", saved_page);
+        }
     }
 
     if (page_changed) {
-        std::lock_guard lock(mutex_);
-        page_ = page;
-        pending_page_ = page;
+        {
+            std::lock_guard lock(mutex_);
+            page_ = page;
+            pending_page_ = page;
+        }
+        glfwPostEmptyEvent(); // the canvas already drew the previous page this frame
     }
     // Save as soon as nothing is in flight: no timer, so a fully cached chapter (no
     // image events to wake the loop) still persists the position. A burst of page

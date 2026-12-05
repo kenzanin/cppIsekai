@@ -162,14 +162,29 @@ TEST_CASE("clamp_pan: a page smaller than the canvas cannot be panned, a larger 
     CHECK(fitted.x == doctest::Approx(0.0f));
     CHECK(fitted.y == doctest::Approx(0.0f));
 
-    // 2x wider/taller: +-200 is the largest offset that keeps an edge on screen
+    // 2x wider: +-200 is the largest x offset that keeps an edge on screen
+    // 2x taller: y is anchored at the page top, so 0..400 (never negative)
     const ImVec2 bounded = dgui::clamp_pan(ImVec2(1000.0f, -1000.0f), 800.0f, 800.0f, 400.0f, 400.0f);
     CHECK(bounded.x == doctest::Approx(200.0f));
-    CHECK(bounded.y == doctest::Approx(-200.0f));
+    CHECK(bounded.y == doctest::Approx(0.0f));
+
+    const ImVec2 bottom = dgui::clamp_pan(ImVec2(0.0f, 1000.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    CHECK(bottom.y == doctest::Approx(400.0f));
 
     const ImVec2 inside = dgui::clamp_pan(ImVec2(10.0f, 20.0f), 800.0f, 800.0f, 400.0f, 400.0f);
     CHECK(inside.x == doctest::Approx(10.0f));
     CHECK(inside.y == doctest::Approx(20.0f));
+}
+
+TEST_CASE("page_third: left third prev, centre toggles chrome, right third next") {
+    CHECK(dgui::page_third(0.0f, 900.0f) == -1);
+    CHECK(dgui::page_third(299.0f, 900.0f) == -1);
+    CHECK(dgui::page_third(300.0f, 900.0f) == 0);
+    CHECK(dgui::page_third(599.0f, 900.0f) == 0);
+    CHECK(dgui::page_third(600.0f, 900.0f) == 1);
+    CHECK(dgui::page_third(900.0f, 900.0f) == 1);
+    // degenerate canvas (first frame): no zone rather than a divide by zero
+    CHECK(dgui::page_third(5.0f, 0.0f) == 0);
 }
 
 TEST_CASE("zoom_anchored_pan: the point under the cursor stays put across a zoom step") {
