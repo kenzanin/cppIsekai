@@ -8,6 +8,7 @@
 #include "app_state.hpp"
 #include "http_client.hpp"
 #include "image_loader.hpp"
+#include "view_reader.hpp"
 
 #include <imgui.h>
 
@@ -142,4 +143,86 @@ TEST_CASE("HttpClient: base url normalisation and response ok()") {
     CHECK_FALSE(dgui::HttpResponse{0, {}}.ok()); // connection failure shape
     CHECK_FALSE(dgui::HttpResponse{304, {}}.ok());
     CHECK_FALSE(dgui::HttpResponse{500, {}}.ok());
+}
+
+TEST_CASE("fit_scale: width, height, original, and unusable inputs") {
+    // 800x1200 page in a 400x400 canvas
+    CHECK(dgui::fit_scale(dgui::FitMode::Width, 800.0f, 1200.0f, 400.0f, 400.0f) == doctest::Approx(0.5f));
+    CHECK(dgui::fit_scale(dgui::FitMode::Height, 800.0f, 1200.0f, 400.0f, 400.0f) == doctest::Approx(1.0f / 3.0f));
+    CHECK(dgui::fit_scale(dgui::FitMode::Original, 800.0f, 1200.0f, 400.0f, 400.0f) == doctest::Approx(1.0f));
+    // a zero dimension (texture not uploaded yet) must not divide by zero
+    CHECK(dgui::fit_scale(dgui::FitMode::Width, 0.0f, 0.0f, 400.0f, 400.0f) == doctest::Approx(1.0f));
+    CHECK(dgui::fit_scale(dgui::FitMode::Height, 800.0f, 1200.0f, 0.0f, 0.0f) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("clamp_pan: a page smaller than the canvas cannot be panned, a larger one is bounded") {
+    // fits: every offset collapses to 0 so the page stays centred
+    const ImVec2 fitted = dgui::clamp_pan(ImVec2(50.0f, -50.0f), 300.0f, 300.0f, 400.0f, 400.0f);
+    CHECK(fitted.x == doctest::Approx(0.0f));
+    CHECK(fitted.y == doctest::Approx(0.0f));
+
+    // 2x wider/taller: +-200 is the largest offset that keeps an edge on screen
+    const ImVec2 bounded = dgui::clamp_pan(ImVec2(1000.0f, -1000.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    CHECK(bounded.x == doctest::Approx(200.0f));
+    CHECK(bounded.y == doctest::Approx(-200.0f));
+
+    const ImVec2 inside = dgui::clamp_pan(ImVec2(10.0f, 20.0f), 800.0f, 800.0f, 400.0f, 400.0f);
+    CHECK(inside.x == doctest::Approx(10.0f));
+    CHECK(inside.y == doctest::Approx(20.0f));
+}
+
+TEST_CASE("zoom_anchored_pan: the point under the cursor stays put across a zoom step") {
+    // cursor 100px right of centre, pan 0, doubling scale: image point p = 100/1 -> pan = 100 - 100*2
+    const ImVec2 panned = dgui::zoom_anchored_pan(ImVec2(0.0f, 0.0f), ImVec2(100.0f, 0.0f), 1.0f, 2.0f);
+    CHECK(panned.x == doctest::Approx(-100.0f));
+    // zooming back out restores the old pan exactly
+    const ImVec2 restored = dgui::zoom_anchored_pan(panned, ImVec2(100.0f, 0.0f), 2.0f, 1.0f);
+    CHECK(restored.x == doctest::Approx(0.0f));
+    // a degenerate old scale must be a no-op, not a division by zero
+    const ImVec2 unchanged = dgui::zoom_anchored_pan(ImVec2(7.0f, 8.0f), ImVec2(1.0f, 1.0f), 0.0f, 2.0f);
+    CHECK(unchanged.x == doctest::Approx(7.0f));
+    CHECK(unchanged.y == doctest::Approx(8.0f));
+}
+
+TEST_CASE("parse_reader_pages: page order, chapter navigation, and failure shapes") {
+    dgui::ReaderViewPages out;
+    std::string err;
+    REQUIRE(dgui::parse_reader_pages(
+        R"({"ch_id":"/c/2","prev_ch":1,"prev_ch_id":"/c/1","next_ch":3,"next_ch_id":"/c/3",
+            "pages":["/cache/img?page=1","/cache/img?page=2"]})",
+        out, err));
+    CHECK(out.pages.size() == 2);
+    CHECK(out.pages.front() == "/cache/img?page=1"); // reader order is the array order, never sorted here
+    CHECK(out.pages.back() == "/cache/img?page=2");
+    CHECK(out.ch_id == "/c/2");
+    CHECK(out.prev_ch_id == "/c/1");
+    CHECK(out.next_ch == doctest::Approx(3.0));
+    CHECK(out.next_ch_id == "/c/3");
+    CHECK(err.empty());
+
+    // no pages array: the daemon's error text survives, empty list is a failure
+    dgui::ReaderViewPages empty;
+    std::string empty_err;
+    CHECK_FALSE(dgui::parse_reader_pages(R"({"ok":false,"error":"unknown chapter"})", empty, empty_err));
+    CHECK(empty_err == "unknown chapter");
+    CHECK(empty.pages.empty());
+
+    dgui::ReaderViewPages junk;
+    std::string junk_err;
+    CHECK_FALSE(dgui::parse_reader_pages("<html>", junk, junk_err));
+    CHECK(junk_err == "Invalid JSON response from /api/pages");
+
+    dgui::ReaderViewPages blank;
+    std::string blank_err;
+    CHECK_FALSE(dgui::parse_reader_pages(R"({"pages":[]})", blank, blank_err));
+    CHECK(blank_err == "No pages for this chapter");
+}
+
+TEST_CASE("reader_resume_page: only the stored chapter resumes, page 1 otherwise") {
+    const std::string pos = R"({"ch":7,"page":12,"mode":"paged"})";
+    CHECK(dgui::reader_resume_page(pos, 7.0) == 12);
+    CHECK(dgui::reader_resume_page(pos, 7.5) == 0); // different chapter number: start at page 1
+    CHECK(dgui::reader_resume_page(R"({"ok":false})", 7.0) == 0);
+    CHECK(dgui::reader_resume_page("", 7.0) == 0);
+    CHECK(dgui::reader_resume_page(R"({"ch":7,"page":0})", 7.0) == 0);
 }

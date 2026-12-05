@@ -1,0 +1,402 @@
+#include "view_reader.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <utility>
+
+namespace dgui {
+
+// glaze reflection needs external linkage (same reason as view_detail's request structs).
+namespace reader_ui {
+
+struct PositionRequest {
+    std::string plugin;
+    std::string manga;
+    std::string chapter;
+    int page = 1;
+    double chapter_number = 0.0;
+};
+
+} // namespace reader_ui
+
+namespace {
+
+const char* fit_label(FitMode mode) {
+    switch (mode) {
+    case FitMode::Width:
+        return "Fit Width";
+    case FitMode::Height:
+        return "Fit Height";
+    case FitMode::Original:
+        return "Original";
+    }
+    return "Fit Width";
+}
+
+/** Path segment for the `<double>` route slot: 1.0 -> "1", 1.5 -> "1.5". */
+std::string chapter_path_number(double num) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.10g", num);
+    return std::string(buf);
+}
+
+std::string chapter_text(double num) {
+    char buf[32];
+    const double rounded = std::round(num);
+    if (std::fabs(num - rounded) < 1e-6) {
+        std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(rounded));
+        return std::string(buf);
+    }
+    std::snprintf(buf, sizeof(buf), "%.2f", num);
+    std::string s(buf);
+    while (!s.empty() && s.back() == '0') {
+        s.pop_back();
+    }
+    if (!s.empty() && s.back() == '.') {
+        s.pop_back();
+    }
+    return s;
+}
+
+} // namespace
+
+void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::uint64_t gen) {
+    const HttpClient client = state.client;
+    worker_.post([this, client, target, resume, gen] {
+        int resume_page = 0;
+        if (resume) {
+            const HttpResponse pos =
+                client.get("/api/position/" + url_encode(target.plugin) + "/" + url_encode(target.id));
+            if (pos.ok()) {
+                resume_page = reader_resume_page(pos.body, target.chapter_num);
+            }
+        }
+        std::string path = "/api/pages/" + url_encode(target.plugin) + "/" + url_encode(target.id) + "/" +
+                           chapter_path_number(target.chapter_num);
+        if (!target.chapter_id.empty()) {
+            path += "?ch_id=" + url_encode(target.chapter_id);
+        }
+        const HttpResponse resp = client.get(path);
+
+        ReaderViewPages parsed;
+        std::string err;
+        const bool ok = resp.ok() && parse_reader_pages(resp.body, parsed, err);
+        if (!ok && err.empty()) {
+            err = resp.status == 0 ? std::string("Daemon offline or unreachable")
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/pages";
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != gen_) {
+            return;
+        }
+        loading_ = false;
+        if (!ok) {
+            error_ = err;
+            return;
+        }
+        error_.clear();
+        pages_ = std::move(parsed.pages);
+        ch_id_ = parsed.ch_id;
+        prev_ch_ = parsed.prev_ch;
+        prev_ch_id_ = parsed.prev_ch_id;
+        next_ch_ = parsed.next_ch;
+        next_ch_id_ = parsed.next_ch_id;
+        const int last = static_cast<int>(pages_.size());
+        page_ = std::clamp(resume_page > 0 ? resume_page : 1, 1, last);
+        saved_page_ = 0;
+        pending_page_ = 0;
+        zoom_ = 1.0f;
+        pan_ = ImVec2(0.0f, 0.0f);
+    });
+}
+
+void ReaderView::save_position(const HttpClient& client, const ReaderTarget& target, const std::string& ch_id, int page,
+                               std::uint64_t gen) {
+    worker_.post([this, client, target, ch_id, page, gen] {
+        reader_ui::PositionRequest req;
+        req.plugin = target.plugin;
+        req.manga = target.id;
+        req.chapter = ch_id;
+        req.page = page;
+        req.chapter_number = target.chapter_num;
+        std::string body;
+        if (glz::write_json(req, body) != glz::error_code::none) {
+            return;
+        }
+        const HttpResponse resp = client.post_json("/reader/position", body);
+        std::lock_guard lock(mutex_);
+        if (gen != gen_) {
+            return;
+        }
+        saving_ = false;
+        if (resp.ok()) {
+            saved_page_ = page;
+            mark_library_dirty_ = true;
+        }
+    });
+}
+
+void ReaderView::go_to_chapter(AppState& state, double number, const std::string& chapter_id) {
+    resume_next_ = false;
+    state.open_reader(state.reader_target.plugin, state.reader_target.id, number, chapter_id,
+                      state.reader_target.title);
+}
+
+void ReaderView::render(AppState& state) {
+    const ReaderTarget target = state.reader_target;
+    if (target.plugin.empty() || target.id.empty()) {
+        if (ImGui::Button("< Back to Library")) {
+            state.active_view = View::Library;
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("No chapter selected.");
+        return;
+    }
+
+    const std::string key = target.plugin + '|' + target.id + '|' + chapter_path_number(target.chapter_num) + '|' +
+                            target.chapter_id;
+    std::uint64_t gen = 0;
+    bool trigger = false;
+    bool is_loading = false;
+    std::string error;
+    std::vector<std::string> pages;
+    std::string ch_id;
+    std::string prev_ch_id;
+    std::string next_ch_id;
+    double prev_ch = 0.0;
+    double next_ch = 0.0;
+    int page = 1;
+    int saved_page = 0;
+    int pending_page = 0;
+    {
+        std::lock_guard lock(mutex_);
+        if (mark_library_dirty_) {
+            mark_library_dirty_ = false;
+            state.library_dirty = true;
+        }
+        if (key != loaded_key_) {
+            loaded_key_ = key;
+            ++gen_;
+            loading_ = true;
+            error_.clear();
+            pages_.clear();
+            ch_id_.clear();
+            prev_ch_id_.clear();
+            next_ch_id_.clear();
+            prev_ch_ = 0.0;
+            next_ch_ = 0.0;
+            page_ = 1;
+            saved_page_ = 0;
+            pending_page_ = 0;
+            zoom_ = 1.0f;
+            pan_ = ImVec2(0.0f, 0.0f);
+            trigger = true;
+        }
+        gen = gen_;
+        is_loading = loading_;
+        error = error_;
+        pages = pages_;
+        ch_id = ch_id_;
+        prev_ch_id = prev_ch_id_;
+        next_ch_id = next_ch_id_;
+        prev_ch = prev_ch_;
+        next_ch = next_ch_;
+        page = page_;
+        saved_page = saved_page_;
+        pending_page = pending_page_;
+    }
+
+    if (trigger) {
+        const bool resume = resume_next_;
+        resume_next_ = true;
+        load(state, target, resume, gen);
+    }
+
+    const int page_count = static_cast<int>(pages.size());
+    const std::string title = target.title.empty() ? target.id : target.title;
+    const std::string chapter_label = chapter_text(target.chapter_num);
+
+    // ---- toolbar ----
+    if (ImGui::Button("< Back")) {
+        state.active_view = View::Detail;
+    }
+    ImGui::SameLine();
+    ImGui::TextUnformatted(title.c_str());
+    ImGui::SameLine();
+    ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(prev_ch_id.empty());
+    if (ImGui::Button("Prev Ch")) {
+        go_to_chapter(state, prev_ch, prev_ch_id);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(next_ch_id.empty());
+    if (ImGui::Button("Next Ch")) {
+        go_to_chapter(state, next_ch, next_ch_id);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    if (ImGui::Button("Fit")) {
+        fit_ = fit_ == FitMode::Width ? FitMode::Height
+                                      : (fit_ == FitMode::Height ? FitMode::Original : FitMode::Width);
+        pan_ = ImVec2(0.0f, 0.0f);
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", fit_label(fit_));
+    ImGui::SameLine();
+    if (ImGui::Button("-")) {
+        zoom_ = std::max(0.1f, zoom_ / 1.15f);
+    }
+    ImGui::SameLine();
+    // The percentage doubles as the reset control (no separate button row).
+    if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_ * 100.0f)) + "%").c_str())) {
+        zoom_ = 1.0f;
+        pan_ = ImVec2(0.0f, 0.0f);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("+")) {
+        zoom_ = std::min(10.0f, zoom_ * 1.15f);
+    }
+
+    ImGui::Separator();
+
+    // ---- canvas ----
+    // Reserve the page bar's row so the bar is not pushed off the bottom edge.
+    const float bar_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    ImGui::BeginChild("ReaderCanvas", ImVec2(0.0f, -bar_h), true,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
+    Texture tex;
+    if (page_count > 0) {
+        // Window around the visible page: TextureCache de-duplicates in flight work.
+        for (int i = std::max(1, page - 2); i <= std::min(page_count, page + 3); ++i) {
+            const Texture candidate = state.textures.get(pages[static_cast<std::size_t>(i - 1)]);
+            if (i == page) {
+                tex = candidate;
+            }
+        }
+    }
+
+    auto draw_centered_text = [&](const char* text) {
+        const ImVec2 size = ImGui::CalcTextSize(text);
+        draw->AddText(ImVec2(origin.x + (avail.x - size.x) * 0.5f, origin.y + (avail.y - size.y) * 0.5f),
+                      IM_COL32(150, 150, 165, 255), text);
+    };
+
+    bool page_changed = false;
+    if (is_loading) {
+        draw_centered_text("Loading chapter...");
+    } else if (!error.empty()) {
+        draw_centered_text(error.c_str());
+    } else if (page_count == 0) {
+        draw_centered_text("No pages.");
+    } else if (!tex.valid()) {
+        const bool failed = state.textures.is_failed(pages[static_cast<std::size_t>(page - 1)]);
+        draw_centered_text(failed ? "Page image failed to load" : "Loading page...");
+    } else {
+        const float tex_w = static_cast<float>(tex.width);
+        const float tex_h = static_cast<float>(tex.height);
+        const float base = fit_scale(fit_, tex_w, tex_h, avail.x, avail.y);
+        float scale = base * zoom_;
+        ImVec2 draw_size(tex_w * scale, tex_h * scale);
+
+        if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
+            const ImVec2 center(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const float old_scale = scale;
+            zoom_ = std::clamp(zoom_ * std::pow(1.15f, ImGui::GetIO().MouseWheel), 0.1f, 10.0f);
+            scale = base * zoom_;
+            pan_ = zoom_anchored_pan(pan_, ImVec2(mouse.x - center.x, mouse.y - center.y), old_scale, scale);
+            draw_size = ImVec2(tex_w * scale, tex_h * scale);
+        }
+        if (ImGui::IsWindowHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            const ImVec2 delta = ImGui::GetIO().MouseDelta;
+            pan_.x += delta.x;
+            pan_.y += delta.y;
+        }
+        pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
+
+        const ImVec2 center(origin.x + avail.x * 0.5f, origin.y + avail.y * 0.5f);
+        const ImVec2 img_min(center.x + pan_.x - draw_size.x * 0.5f, center.y + pan_.y - draw_size.y * 0.5f);
+        const ImVec2 img_max(img_min.x + draw_size.x, img_min.y + draw_size.y);
+        draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
+        ImGui::Dummy(avail);
+    }
+
+    // Keyboard page turn: arrows step pages, wrapping into the neighbouring chapter.
+    if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
+            if (page < page_count) {
+                page += 1;
+                page_changed = true;
+            } else if (!next_ch_id.empty()) {
+                go_to_chapter(state, next_ch, next_ch_id);
+            }
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
+            if (page > 1) {
+                page -= 1;
+                page_changed = true;
+            } else if (!prev_ch_id.empty()) {
+                go_to_chapter(state, prev_ch, prev_ch_id);
+            }
+        }
+    }
+    ImGui::EndChild();
+
+    // ---- page bar ----
+    ImGui::BeginDisabled(page_count == 0);
+    if (ImGui::Button("Prev Page") && page > 1) {
+        page -= 1;
+        page_changed = true;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(page_count <= 1);
+    int page_ui = page;
+    ImGui::SetNextItemWidth(-220.0f);
+    if (ImGui::SliderInt("##page", &page_ui, 1, std::max(1, page_count), "Page %d")) {
+        page = page_ui;
+        page_changed = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::Text("Page %d / %d", page, page_count);
+    ImGui::SameLine();
+    if (ImGui::Button("Next Page") && page < page_count) {
+        page += 1;
+        page_changed = true;
+    }
+    ImGui::EndDisabled();
+    if (saved_page != 0 && saved_page != page) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(saved p %d)", saved_page);
+    }
+
+    if (page_changed) {
+        std::lock_guard lock(mutex_);
+        page_ = page;
+        pending_page_ = page;
+    }
+    // Save as soon as nothing is in flight: no timer, so a fully cached chapter (no
+    // image events to wake the loop) still persists the position. A burst of page
+    // turns collapses into the last one because `pending_page_` is overwritten and
+    // the in-flight save holds `saving_`.
+    if (pending_page != 0 && !is_loading && error.empty() && !ch_id.empty() && pending_page != saved_page) {
+        std::lock_guard lock(mutex_);
+        if (!saving_) {
+            const int save_page = pending_page;
+            pending_page_ = 0;
+            saving_ = true;
+            save_position(state.client, target, ch_id, save_page, gen);
+        }
+    }
+}
+
+} // namespace dgui

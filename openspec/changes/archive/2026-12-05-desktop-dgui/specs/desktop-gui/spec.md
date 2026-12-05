@@ -29,10 +29,10 @@ The manga reader view MUST render pages as OpenGL3 textures with zoom, pan, fit 
 
 ### Requirement: REQ-DGUI-04
 
-The desktop GUI MUST provide full view parity with the Web UI: Library, Search, Manga Detail (chapters, flags, enrichment, migrate, CBZ export), Plugins, Settings, and Logs/About.
+The desktop GUI MUST provide view parity with the Web UI for Library, Search, Manga Detail (metadata, chapters, read/skip flags, CBZ export, remove), Plugins, Settings, and Logs. The enrichment wizard and migrate flows are out of scope here and tracked in `desktop-dgui-admin-extras`.
 
 #### Scenario: Web UI parity
 
 - **WHEN** The user switches between views in the desktop navigation bar
-- **THEN** Every Web UI page has a corresponding functional ImGui view
+- **THEN** Every view listed above is functional; enrichment and migrate are delivered by the follow-up change
 

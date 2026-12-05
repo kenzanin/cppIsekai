@@ -3,6 +3,7 @@
 #include "view_admin.hpp"
 #include "view_detail.hpp"
 #include "view_library.hpp"
+#include "view_reader.hpp"
 #include "view_search.hpp"
 
 #include <imgui.h>
@@ -94,8 +95,8 @@ void render_sidebar(dgui::AppState& state) {
 }
 
 void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui::SearchView& search_view,
-                    dgui::DetailView& detail_view, dgui::PluginsView& plugins_view, dgui::SettingsView& settings_view,
-                    dgui::LogsView& logs_view) {
+                    dgui::DetailView& detail_view, dgui::ReaderView& reader_view, dgui::PluginsView& plugins_view,
+                    dgui::SettingsView& settings_view, dgui::LogsView& logs_view) {
     ImGui::BeginChild("Content", ImVec2(0, 0), false);
 
     ImGui::Text("%s", view_label(state.active_view));
@@ -112,14 +113,7 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
         detail_view.render(state);
         break;
     case dgui::View::Reader:
-        if (ImGui::Button("< Back to Detail")) {
-            state.active_view = dgui::View::Detail;
-        }
-        ImGui::Separator();
-        ImGui::Text("Reader placeholder: %s (Ch. %.2f)", state.reader_target.title.c_str(),
-                    state.reader_target.chapter_num);
-        ImGui::TextDisabled("Plugin: %s | ID: %s | Chapter ID: %s", state.reader_target.plugin.c_str(),
-                            state.reader_target.id.c_str(), state.reader_target.chapter_id.c_str());
+        reader_view.render(state);
         break;
     case dgui::View::Plugins:
         plugins_view.render(state);
@@ -169,6 +163,7 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::LibraryView library_view;
         dgui::SearchView search_view;
         dgui::DetailView detail_view;
+        dgui::ReaderView reader_view;
         dgui::PluginsView plugins_view;
         dgui::SettingsView settings_view;
         dgui::LogsView logs_view;
@@ -190,9 +185,11 @@ int main(int /*argc*/, char** /*argv*/) {
                                                 ImGuiWindowFlags_NoBringToFrontOnFocus;
 
             ImGui::Begin("cppIsekaiRoot", nullptr, root_flags);
+            const dgui::View view_before = state.active_view;
             render_sidebar(state);
             ImGui::SameLine();
-            render_content(state, library_view, search_view, detail_view, plugins_view, settings_view, logs_view);
+            render_content(state, library_view, search_view, detail_view, reader_view, plugins_view, settings_view,
+                           logs_view);
             ImGui::End();
 
             ImGui::Render();
@@ -205,6 +202,13 @@ int main(int /*argc*/, char** /*argv*/) {
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
             glfwSwapBuffers(window);
+
+            // A view switch mid-frame leaves the rest of that frame drawing the old view;
+            // glfwWaitEvents would then sit idle on a half-painted window until the next
+            // mouse move, so ask for one more frame immediately.
+            if (state.active_view != view_before) {
+                glfwPostEmptyEvent();
+            }
         }
 
         state.textures.destroy_gl_resources();

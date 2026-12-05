@@ -1,0 +1,160 @@
+#pragma once
+
+#include "app_state.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace dgui {
+
+/**
+ * \brief How the reader canvas scales a page into the available area.
+ */
+enum class FitMode {
+    Width,
+    Height,
+    Original,
+};
+
+/**
+ * \brief Base scale that fits a page into the canvas under the given fit mode.
+ */
+[[nodiscard]] inline float fit_scale(FitMode mode, float tex_w, float tex_h, float avail_w, float avail_h) {
+    if (tex_w <= 0.0f || tex_h <= 0.0f || avail_w <= 0.0f || avail_h <= 0.0f) {
+        return 1.0f;
+    }
+    switch (mode) {
+    case FitMode::Width:
+        return avail_w / tex_w;
+    case FitMode::Height:
+        return avail_h / tex_h;
+    case FitMode::Original:
+        break;
+    }
+    return 1.0f;
+}
+
+/**
+ * \brief Largest pan offset that still keeps the page touching the canvas.
+ */
+[[nodiscard]] inline ImVec2 clamp_pan(ImVec2 pan, float draw_w, float draw_h, float avail_w, float avail_h) {
+    const float max_x = std::max(0.0f, (draw_w - avail_w) * 0.5f);
+    const float max_y = std::max(0.0f, (draw_h - avail_h) * 0.5f);
+    return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, -max_y, max_y));
+}
+
+/**
+ * \brief Pan offset that keeps the point under the cursor fixed across a zoom step.
+ */
+[[nodiscard]] inline ImVec2 zoom_anchored_pan(ImVec2 pan, ImVec2 cursor_from_center, float old_scale,
+                                             float new_scale) {
+    if (old_scale <= 0.0f) {
+        return pan;
+    }
+    const float ratio = new_scale / old_scale;
+    return ImVec2(cursor_from_center.x - (cursor_from_center.x - pan.x) * ratio,
+                  cursor_from_center.y - (cursor_from_center.y - pan.y) * ratio);
+}
+
+/**
+ * \brief One chapter payload from GET /api/pages: ordered page paths plus chapter navigation.
+ */
+struct ReaderViewPages {
+    std::vector<std::string> pages;
+    std::string ch_id;
+    std::string prev_ch_id;
+    std::string next_ch_id;
+    double prev_ch = 0.0;
+    double next_ch = 0.0;
+};
+
+/**
+ * \brief Parse a GET /api/pages body into ordered page paths and chapter navigation.
+ */
+[[nodiscard]] inline bool parse_reader_pages(const std::string& body, ReaderViewPages& out, std::string& err) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        err = "Invalid JSON response from /api/pages";
+        return false;
+    }
+    const auto& root = parsed.get_object();
+    const auto it = root.find("pages");
+    if (it == root.end() || !it->second.is_array() || it->second.get_array().empty()) {
+        err = json_str(root, "error", "No pages for this chapter");
+        return false;
+    }
+    for (const auto& el : it->second.get_array()) {
+        if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr) {
+            out.pages.emplace_back(*s);
+        }
+    }
+    out.ch_id = json_str(root, "ch_id");
+    out.prev_ch = json_double(root, "prev_ch", 0.0);
+    out.prev_ch_id = json_str(root, "prev_ch_id");
+    out.next_ch = json_double(root, "next_ch", 0.0);
+    out.next_ch_id = json_str(root, "next_ch_id");
+    return !out.pages.empty();
+}
+
+/**
+ * \brief Resume page from a GET /api/position body, or 0 when it points at another chapter.
+ */
+[[nodiscard]] inline int reader_resume_page(const std::string& body, double chapter_num) {
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        return 0;
+    }
+    const auto& root = parsed.get_object();
+    if (std::fabs(json_double(root, "ch", -1.0) - chapter_num) > 1e-6) {
+        return 0;
+    }
+    return std::max(0, json_int(root, "page", 0));
+}
+
+/**
+ * \brief Manga reader view backed by GET /api/pages, GET /api/position, and POST /reader/position.
+ *
+ * Pages arrive as host-rendered /cache/img paths and are fetched through TextureCache; the
+ * page list already carries the prev/next chapter ids, so chapter switching needs no extra call.
+ */
+class ReaderView {
+public:
+    /**
+     * \brief Render the reader toolbar, page canvas, and page bar; load/save position as needed.
+     */
+    void render(AppState& state);
+
+private:
+    void load(AppState& state, ReaderTarget target, bool resume, std::uint64_t gen);
+    void save_position(const HttpClient& client, const ReaderTarget& target, const std::string& ch_id, int page,
+                       std::uint64_t gen);
+    void go_to_chapter(AppState& state, double number, const std::string& chapter_id);
+
+    mutable std::mutex mutex_;
+    std::uint64_t gen_ = 0;
+    std::string loaded_key_;
+    bool resume_next_ = true;
+    bool loading_ = false;
+    bool saving_ = false;
+    bool mark_library_dirty_ = false;
+    std::string error_;
+    std::vector<std::string> pages_;
+    std::string ch_id_;
+    std::string prev_ch_id_;
+    std::string next_ch_id_;
+    double prev_ch_ = 0.0;
+    double next_ch_ = 0.0;
+    int page_ = 1;
+    int saved_page_ = 0;
+    int pending_page_ = 0;
+    FitMode fit_ = FitMode::Width;
+    float zoom_ = 1.0f;
+    ImVec2 pan_{};
+    BackgroundWorker worker_;
+};
+
+} // namespace dgui
