@@ -8,6 +8,7 @@
 #include "app_state.hpp"
 #include "http_client.hpp"
 #include "image_loader.hpp"
+#include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_reader.hpp"
 
@@ -294,6 +295,27 @@ TEST_CASE("json_bool: crow 0/1 flags read as booleans") {
                            pinned);
     CHECK(in_library);
     CHECK_FALSE(pinned);
+}
+
+TEST_CASE("chapter_dir_slug: cache dir names for whole and fractional chapters") {
+    CHECK(dgui::chapter_dir_slug(1.0) == "ch001");
+    CHECK(dgui::chapter_dir_slug(33.0) == "ch033");
+    CHECK(dgui::chapter_dir_slug(7.5) == "ch007.5");
+    CHECK(dgui::chapter_dir_slug(0.0) == "ch000"); // comico prologue is chapter 0, not invalid
+    CHECK(dgui::chapter_dir_slug(-1.0) == "chx");
+    CHECK(dgui::chapter_dir_slug(10000.0) == "chx");
+}
+
+TEST_CASE("chapter_cbz_ready: only a fully cached chapter exports") {
+    dgui::ChapterItem ch;
+    ch.total_pages = 20;
+    ch.cached_pages = 20;
+    CHECK(dgui::chapter_cbz_ready(ch));
+    ch.cached_pages = 19;
+    CHECK_FALSE(dgui::chapter_cbz_ready(ch));
+    ch.total_pages = 0; // pages unknown: never claim a complete export
+    ch.cached_pages = 5;
+    CHECK_FALSE(dgui::chapter_cbz_ready(ch));
 }
 
 TEST_CASE("smooth scroll/zoom: exponential easing converges without overshoot") {

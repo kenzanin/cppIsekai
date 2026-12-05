@@ -554,19 +554,24 @@ void DetailView::refresh_manga(const HttpClient& client, const std::string& plug
 }
 
 void DetailView::export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
-                            std::uint64_t gen) {
+                            const std::string& chapter_slug, std::uint64_t gen) {
+    const bool single_chapter = !chapter_slug.empty();
     {
         std::lock_guard lock(mutex_);
         if (exporting_) {
             return;
         }
         exporting_ = true;
+        exporting_chapter_ = chapter_slug;
         error_.clear();
-        status_msg_ = "Exporting CBZ...";
+        status_msg_ = single_chapter ? "Exporting chapter CBZ..." : "Exporting CBZ...";
     }
 
-    worker_.post([this, client, plugin, id, gen]() {
-        const std::string path = "/export/cbz?plugin=" + url_encode(plugin) + "&slug=" + url_encode(id);
+    worker_.post([this, client, plugin, id, chapter_slug, single_chapter, gen]() {
+        // Chapter export reuses /export/cbz: the slug carries the cache sub-dir
+        // ("<manga>/chNNN"), exactly like the Web detail button.
+        const std::string export_slug = single_chapter ? id + "/" + chapter_slug : id;
+        const std::string path = "/export/cbz?plugin=" + url_encode(plugin) + "&slug=" + url_encode(export_slug);
         const HttpResponse resp = client.get(path);
 
         std::string err;
@@ -575,7 +580,8 @@ void DetailView::export_cbz(const HttpClient& client, const std::string& plugin,
             err = resp.status == 0 ? "Cannot reach daemon for CBZ export"
                                    : "HTTP " + std::to_string(resp.status) + " from /export/cbz";
         } else {
-            const std::filesystem::path out_path = choose_export_path(id);
+            const std::string stem = single_chapter ? id + "-" + chapter_slug : id;
+            const std::filesystem::path out_path = choose_export_path(stem);
             std::ofstream ofs(out_path, std::ios::binary | std::ios::trunc);
             if (!ofs.is_open()) {
                 err = "Failed to open output file: " + out_path.string();
@@ -595,6 +601,7 @@ void DetailView::export_cbz(const HttpClient& client, const std::string& plugin,
             return;
         }
         exporting_ = false;
+        exporting_chapter_.clear();
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (err.empty()) {
@@ -891,6 +898,7 @@ void DetailView::render(AppState& state) {
     bool is_loading = false;
     bool is_refreshing = false;
     bool is_exporting = false;
+    std::string exporting_chapter;
     bool is_removing = false;
     bool is_bulk_pending = false;
     bool in_library = false;
@@ -947,6 +955,7 @@ void DetailView::render(AppState& state) {
         is_loading = loading_;
         is_refreshing = refreshing_;
         is_exporting = exporting_;
+        exporting_chapter = exporting_chapter_;
         is_removing = removing_;
         is_bulk_pending = bulk_flag_pending_;
         in_library = in_library_;
@@ -995,7 +1004,7 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
     ImGui::BeginDisabled(is_exporting || is_removing);
     if (ImGui::Button(is_exporting ? "Exporting..." : "Export CBZ")) {
-        export_cbz(state.client, plugin, manga_id, active_gen);
+        export_cbz(state.client, plugin, manga_id, {}, active_gen);
     }
     ImGui::EndDisabled();
 
@@ -1066,12 +1075,25 @@ void DetailView::render(AppState& state) {
     }
     ImGui::EndChild();
 
-    // Primary read & bulk chapter actions
-    ImGui::BeginDisabled(latest_ch == nullptr || detail_snap.is_novel);
-    const std::string read_latest_label =
-        latest_ch != nullptr ? ("Read Latest (Ch. " + latest_ch->number_text + ")") : "Read Latest";
-    if (ImGui::Button(read_latest_label.c_str())) {
-        state.open_reader(plugin, manga_id, latest_ch->number, latest_ch->id, display_title);
+    // Primary read action: resume the stored position when it maps to a loaded
+    // chapter, otherwise start at the newest chapter.
+    const ChapterItem* resume_ch = nullptr;
+    if (detail_snap.has_position) {
+        for (const auto& ch : chapters_snap) {
+            if (std::fabs(ch.number - detail_snap.pos_ch) < 1e-4) {
+                resume_ch = &ch;
+                break;
+            }
+        }
+    }
+    const ChapterItem* primary_ch = resume_ch != nullptr ? resume_ch : latest_ch;
+    std::string primary_label = resume_ch != nullptr ? "Continue Read" : "Start Read";
+    if (primary_ch != nullptr) {
+        primary_label += " (Ch. " + primary_ch->number_text + ")";
+    }
+    ImGui::BeginDisabled(primary_ch == nullptr || detail_snap.is_novel);
+    if (ImGui::Button(primary_label.c_str())) {
+        state.open_reader(plugin, manga_id, primary_ch->number, primary_ch->id, display_title);
         ImGui::EndDisabled();
         ImGui::EndChild();
         ImGui::EndChild();
@@ -1091,26 +1113,6 @@ void DetailView::render(AppState& state) {
     if (!in_library) {
         ImGui::SameLine();
         ImGui::TextDisabled("not in library");
-    }
-
-    if (detail_snap.has_position && !detail_snap.is_novel) {
-        const ChapterItem* pos_ch = nullptr;
-        for (const auto& ch : chapters_snap) {
-            if (std::fabs(ch.number - detail_snap.pos_ch) < 1e-4) {
-                pos_ch = &ch;
-                break;
-            }
-        }
-        if (pos_ch != nullptr) {
-            ImGui::SameLine();
-            const std::string cont_label = "Continue Ch. " + pos_ch->number_text;
-            if (ImGui::Button(cont_label.c_str())) {
-                state.open_reader(plugin, manga_id, pos_ch->number, pos_ch->id, display_title);
-                ImGui::EndChild();
-                ImGui::EndChild();
-                return;
-            }
-        }
     }
 
     ImGui::SameLine();
@@ -1166,39 +1168,52 @@ void DetailView::render(AppState& state) {
         return;
     }
 
-    // Chapter table
+    // Chapter table: number + title are the read shortcuts; read/skip are
+    // toggle icons; CBZ exports the single chapter once fully cached.
+    const ChapterItem* open_chapter = nullptr;
     constexpr ImGuiTableFlags kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                             ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("ChaptersTable", 5, kTableFlags, ImVec2(0.0f, 0.0f))) {
+    if (ImGui::BeginTable("ChaptersTable", 9, kTableFlags, ImVec2(0.0f, 0.0f))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 72.0f);
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 60.0f);
         ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, 105.0f);
-        ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 120.0f);
-        ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 230.0f);
+        ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, 95.0f);
+        ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+        ImGui::TableSetupColumn("Pages", ImGuiTableColumnFlags_WidthFixed, 95.0f);
+        ImGui::TableSetupColumn("Cached", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+        ImGui::TableSetupColumn("Read", ImGuiTableColumnFlags_WidthFixed, 52.0f);
+        ImGui::TableSetupColumn("Skip", ImGuiTableColumnFlags_WidthFixed, 52.0f);
+        ImGui::TableSetupColumn("CBZ", ImGuiTableColumnFlags_WidthFixed, 60.0f);
         ImGui::TableHeadersRow();
 
         for (std::size_t idx = 0; idx < visible.size(); ++idx) {
             const ChapterItem& ch = *visible[idx];
             ImGui::TableNextRow();
             ImGui::PushID(ch.id.c_str());
+            const bool row_busy = ch.action_pending || is_bulk_pending;
 
             ImGui::TableSetColumnIndex(0);
-            ImGui::TextUnformatted(ch.number_text.c_str());
+            if (ImGui::Selectable(ch.number_text.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
+                                  ImVec2(0.0f, 0.0f)) &&
+                !detail_snap.is_novel) {
+                open_chapter = &ch;
+            }
+            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
+                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
+            }
 
             ImGui::TableSetColumnIndex(1);
-            if (ch.is_skipped) {
-                ImGui::TextDisabled("%s", ch.title.c_str());
-            } else {
-                ImGui::TextUnformatted(ch.title.c_str());
+            if (ImGui::Selectable(ch.title.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
+                                  ImVec2(0.0f, 0.0f)) &&
+                !detail_snap.is_novel) {
+                open_chapter = &ch;
+            }
+            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
+                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
             }
 
             ImGui::TableSetColumnIndex(2);
-            if (!ch.date_text.empty()) {
-                ImGui::TextDisabled("%s", ch.date_text.c_str());
-            } else {
-                ImGui::TextDisabled("-");
-            }
+            ImGui::TextDisabled("%s", ch.date_text.empty() ? "-" : ch.date_text.c_str());
 
             ImGui::TableSetColumnIndex(3);
             if (ch.is_skipped) {
@@ -1208,40 +1223,69 @@ void DetailView::render(AppState& state) {
             } else {
                 ImGui::TextUnformatted("Unread");
             }
-            if (ch.total_pages > 0 || ch.read_pages > 0) {
-                ImGui::SameLine();
-                if (ch.total_pages > 0) {
-                    ImGui::TextDisabled("(%d/%d)", ch.read_pages, ch.total_pages);
-                } else {
-                    ImGui::TextDisabled("(p.%d)", ch.read_pages);
-                }
-            }
 
             ImGui::TableSetColumnIndex(4);
-            ImGui::BeginDisabled(detail_snap.is_novel);
-            if (ImGui::SmallButton("Read")) {
-                state.open_reader(plugin, manga_id, ch.number, ch.id, display_title);
-                ImGui::EndDisabled();
-                ImGui::PopID();
-                break;
+            if (ch.total_pages > 0) {
+                ImGui::Text("%d/%d", ch.read_pages, ch.total_pages);
+            } else if (ch.read_pages > 0) {
+                ImGui::Text("p.%d", ch.read_pages);
+            } else {
+                ImGui::TextDisabled("-");
+            }
+
+            ImGui::TableSetColumnIndex(5);
+            if (ch.cached_pages > 0) {
+                ImGui::Text("%d", ch.cached_pages);
+            } else {
+                ImGui::TextDisabled("-");
+            }
+
+            // Toggle icons: checkbox is the whole control (no label text).
+            ImGui::BeginDisabled(row_busy || detail_snap.is_novel);
+            ImGui::TableSetColumnIndex(6);
+            bool read_checked = ch.is_read;
+            if (ImGui::Checkbox("##done", &read_checked)) {
+                toggle_read(state.client, plugin, manga_id, ch.id, read_checked, active_gen);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip(ch.is_read ? "Mark unread" : "Mark read");
+            }
+
+            ImGui::TableSetColumnIndex(7);
+            bool skip_checked = ch.is_skipped;
+            if (ImGui::Checkbox("##skip", &skip_checked)) {
+                toggle_skip(state.client, plugin, manga_id, ch.id, skip_checked, active_gen);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip(ch.is_skipped ? "Unskip chapter" : "Skip chapter");
             }
             ImGui::EndDisabled();
 
-            ImGui::SameLine();
-            ImGui::BeginDisabled(ch.action_pending || is_bulk_pending);
-            if (ImGui::SmallButton(ch.is_read ? "Unread" : "Mark Read")) {
-                toggle_read(state.client, plugin, manga_id, ch.id, !ch.is_read, active_gen);
-            }
-            ImGui::SameLine();
-            if (ImGui::SmallButton(ch.is_skipped ? "Unskip" : "Skip")) {
-                toggle_skip(state.client, plugin, manga_id, ch.id, !ch.is_skipped, active_gen);
+            ImGui::TableSetColumnIndex(8);
+            const std::string ch_slug = chapter_dir_slug(ch.number);
+            const bool ready = chapter_cbz_ready(ch);
+            ImGui::BeginDisabled(!ready || is_exporting);
+            const bool this_exporting = is_exporting && exporting_chapter == ch_slug;
+            if (ImGui::SmallButton(this_exporting ? "..." : "cbz")) {
+                export_cbz(state.client, plugin, manga_id, ch_slug, active_gen);
             }
             ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                if (!ready) {
+                    ImGui::SetTooltip("Chapter not fully cached yet");
+                } else {
+                    ImGui::SetTooltip("Export cached chapter as %s.cbz", ch_slug.c_str());
+                }
+            }
 
             ImGui::PopID();
         }
 
         ImGui::EndTable();
+    }
+
+    if (open_chapter != nullptr) {
+        state.open_reader(plugin, manga_id, open_chapter->number, open_chapter->id, display_title);
     }
 }
 
