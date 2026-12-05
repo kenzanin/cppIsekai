@@ -519,6 +519,9 @@ void ReaderView::render(AppState& state) {
 
     // ---- page bar ----
     if (chrome_) {
+        // Manga title (web page bar shows it on the bottom bar).
+        ImGui::TextUnformatted(title.c_str());
+        ImGui::SameLine();
         ImGui::BeginDisabled(page_count == 0);
         if (ImGui::Button("Prev Page") && page > 1) {
             page -= 1;
@@ -526,11 +529,42 @@ void ReaderView::render(AppState& state) {
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(page_count <= 1);
-        int page_ui = page;
-        ImGui::SetNextItemWidth(-220.0f);
-        if (ImGui::SliderInt("##page", &page_ui, 1, std::max(1, page_count), "Page %d")) {
-            page = page_ui;
-            page_changed = true;
+        if (page_count > 0 && page_count <= 24) {
+            // Small chapter: every page is a button; current page is highlighted.
+            for (int p = 1; p <= page_count; ++p) {
+                if (p > 1) {
+                    ImGui::SameLine();
+                }
+                const bool cur = (p == page);
+                if (cur) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.45f, 0.78f, 1.0f));
+                }
+                if (ImGui::Button(std::to_string(p).c_str())) {
+                    if (p != page) {
+                        page = p;
+                        page_changed = true;
+                    }
+                }
+                if (cur) {
+                    ImGui::PopStyleColor();
+                }
+            }
+        } else {
+            // Large chapter: page dropdown listing `p n / m`.
+            const std::string preview = "p " + std::to_string(page) + " / " + std::to_string(page_count);
+            ImGui::SetNextItemWidth(120.0f);
+            if (ImGui::BeginCombo("##page", preview.c_str())) {
+                for (int p = 1; p <= page_count; ++p) {
+                    const std::string label = "p " + std::to_string(p) + " / " + std::to_string(page_count);
+                    if (ImGui::Selectable(label.c_str(), p == page)) {
+                        if (p != page) {
+                            page = p;
+                            page_changed = true;
+                        }
+                    }
+                }
+                ImGui::EndCombo();
+            }
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
