@@ -27,3 +27,6 @@ anam-adapter.log
 .kit.yml.bak-*
 src/fetch/tlsclient/libtlsc.so
 src/fetch/tlsclient/libtlsc.h
+
+# Dear ImGui writes window layout into cwd on exit
+imgui.ini

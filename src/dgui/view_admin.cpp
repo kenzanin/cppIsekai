@@ -12,7 +12,7 @@ void PluginsView::fetch_plugins(AppState& state) {
         return;
     }
     loading_ = true;
-    state.worker.run([this, &state] {
+    state.worker.post([this, &state] {
         auto res = state.client.get("/api/plugins");
         if (!res.ok()) {
             status_msg_ = "Failed to fetch plugins (HTTP " + std::to_string(res.status) + ")";
@@ -26,14 +26,22 @@ void PluginsView::fetch_plugins(AppState& state) {
             return;
         }
         std::vector<PluginEntry> parsed;
-        if (root.is_array()) {
-            for (const auto& item : root.get_array()) {
-                PluginEntry e;
-                e.id = static_cast<int>(json_double(item, "id", 0));
-                e.name = json_str(item, "name");
-                e.runtime = json_str(item, "runtime");
-                e.enabled = json_bool(item, "enabled", false);
-                parsed.push_back(std::move(e));
+        if (root.is_object()) {
+            const auto& lists = root.get_object();
+            const auto it = lists.find("plugins");
+            if (it != lists.end() && it->second.is_array()) {
+                for (const auto& item : it->second.get_array()) {
+                    if (!item.is_object()) {
+                        continue;
+                    }
+                    const auto& obj = item.get_object();
+                    PluginEntry e;
+                    e.id = json_int(obj, "id", 0);
+                    e.name = json_str(obj, "name", json_str(obj, "key"));
+                    e.runtime = json_str(obj, "runtime");
+                    e.enabled = json_bool(obj, "enabled", false);
+                    parsed.push_back(std::move(e));
+                }
             }
         }
         plugins_ = std::move(parsed);
@@ -51,7 +59,7 @@ void PluginsView::render(AppState& state) {
     ImGui::Text("Plugins");
     ImGui::SameLine();
     if (ImGui::Button("Reload All")) {
-        state.worker.run([this, &state] {
+        state.worker.post([this, &state] {
             auto res = state.client.post_json("/plugins/reload", "{}");
             status_msg_ = res.ok() ? "Plugins reloaded" : "Reload failed";
             loading_ = false;
@@ -60,7 +68,7 @@ void PluginsView::render(AppState& state) {
     }
     ImGui::SameLine();
     if (ImGui::Button("Clear Cache")) {
-        state.worker.run([this, &state] {
+        state.worker.post([this, &state] {
             auto res = state.client.post_json("/plugins/cache-clear", "{}");
             status_msg_ = res.ok() ? "Plugin cache cleared" : "Clear cache failed";
         });
@@ -95,9 +103,12 @@ void PluginsView::render(AppState& state) {
             if (ImGui::Button(p.enabled ? "Disable" : "Enable")) {
                 int pid = p.id;
                 bool next = !p.enabled;
-                state.worker.run([this, &state, pid, next] {
-                    std::string body = std::string("{\"enabled\":") + (next ? "true" : "false") + "}";
-                    state.client.post_json("/plugin/" + std::to_string(pid) + "/enabled", body);
+                state.worker.post([this, &state, pid, next] {
+                    const std::string body = std::string("{\"enabled\":") + (next ? "true" : "false") + "}";
+                    const auto res = state.client.post_json("/plugin/" + std::to_string(pid) + "/enabled", body);
+                    if (!res.ok()) {
+                        status_msg_ = "Toggle failed (HTTP " + std::to_string(res.status) + ")";
+                    }
                     loaded_ = false;
                 });
             }
@@ -114,7 +125,7 @@ void SettingsView::render(AppState& state) {
     }
     if (!loaded_) {
         loaded_ = true;
-        state.worker.run([this, &state] {
+        state.worker.post([this, &state] {
             auto res = state.client.get("/config");
             if (res.ok()) {
                 config_json_ = res.body;
@@ -132,7 +143,7 @@ void SettingsView::render(AppState& state) {
     }
 
     if (ImGui::Button("Restart Daemon")) {
-        state.worker.run([this, &state] {
+        state.worker.post([this, &state] {
             auto res = state.client.post_json("/admin/restart", "{}");
             status_msg_ = res.ok() ? "Daemon restarting..." : "Restart failed";
         });
@@ -156,13 +167,33 @@ void LogsView::fetch_logs(AppState& state) {
         return;
     }
     loading_ = true;
-    state.worker.run([this, &state] {
+    state.worker.post([this, &state] {
         auto res = state.client.get("/api/logs");
-        if (res.ok()) {
-            logs_text_ = res.body;
-        } else {
+        if (!res.ok()) {
             logs_text_ = "Failed to fetch /api/logs (HTTP " + std::to_string(res.status) + ")";
+            loaded_ = true;
+            loading_ = false;
+            return;
         }
+        glz::generic root;
+        if (glz::read_json(root, res.body) || !root.is_object()) {
+            logs_text_ = "Invalid JSON from /api/logs";
+            loaded_ = true;
+            loading_ = false;
+            return;
+        }
+        const auto& obj = root.get_object();
+        const auto it = obj.find("lines");
+        std::string text;
+        if (it != obj.end() && it->second.is_array()) {
+            for (const auto& line : it->second.get_array()) {
+                if (const auto* s = std::get_if<std::string>(&line.data); s != nullptr) {
+                    text += *s;
+                    text.push_back('\n');
+                }
+            }
+        }
+        logs_text_ = std::move(text);
         loaded_ = true;
         loading_ = false;
     });

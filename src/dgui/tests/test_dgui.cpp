@@ -130,6 +130,13 @@ TEST_CASE("HttpClient: base url normalisation and response ok()") {
     CHECK(dgui::HttpClient("http://127.0.0.1:8090").base_url() == "http://127.0.0.1:8090");
     CHECK(dgui::HttpClient("/").base_url() == "/"); // single slash kept, never empty
 
+    // Copies share one endpoint: retargeting is visible to the cache workers that
+    // hold their own copy, which is why the AppState client can be re-pointed.
+    dgui::HttpClient original("http://a:1");
+    dgui::HttpClient copy = original;
+    copy.set_base_url("http://b:2/");
+    CHECK(original.base_url() == "http://b:2");
+
     CHECK(dgui::HttpResponse{200, {}}.ok());
     CHECK(dgui::HttpResponse{299, {}}.ok());
     CHECK_FALSE(dgui::HttpResponse{0, {}}.ok()); // connection failure shape

@@ -1,5 +1,6 @@
 #include "app_state.hpp"
 #include "ui_style.hpp"
+#include "view_admin.hpp"
 #include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_search.hpp"
@@ -93,7 +94,8 @@ void render_sidebar(dgui::AppState& state) {
 }
 
 void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui::SearchView& search_view,
-                    dgui::DetailView& detail_view) {
+                    dgui::DetailView& detail_view, dgui::PluginsView& plugins_view, dgui::SettingsView& settings_view,
+                    dgui::LogsView& logs_view) {
     ImGui::BeginChild("Content", ImVec2(0, 0), false);
 
     ImGui::Text("%s", view_label(state.active_view));
@@ -120,13 +122,13 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
                             state.reader_target.id.c_str(), state.reader_target.chapter_id.c_str());
         break;
     case dgui::View::Plugins:
-        ImGui::TextDisabled("Plugins view placeholder (Loaded plugins and diagnostics)");
+        plugins_view.render(state);
         break;
     case dgui::View::Settings:
-        ImGui::TextDisabled("Settings view placeholder (Daemon config and preferences)");
+        settings_view.render(state);
         break;
     case dgui::View::Logs:
-        ImGui::TextDisabled("Logs view placeholder (Daemon & runtime logs)");
+        logs_view.render(state);
         break;
     }
 
@@ -167,6 +169,9 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::LibraryView library_view;
         dgui::SearchView search_view;
         dgui::DetailView detail_view;
+        dgui::PluginsView plugins_view;
+        dgui::SettingsView settings_view;
+        dgui::LogsView logs_view;
 
         while (!glfwWindowShouldClose(window)) {
             glfwWaitEvents();
@@ -187,7 +192,7 @@ int main(int /*argc*/, char** /*argv*/) {
             ImGui::Begin("cppIsekaiRoot", nullptr, root_flags);
             render_sidebar(state);
             ImGui::SameLine();
-            render_content(state, library_view, search_view, detail_view);
+            render_content(state, library_view, search_view, detail_view, plugins_view, settings_view, logs_view);
             ImGui::End();
 
             ImGui::Render();

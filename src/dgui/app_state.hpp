@@ -134,6 +134,7 @@ private:
 struct AppState {
     HttpClient client;
     TextureCache textures;
+    BackgroundWorker worker; // shared by the admin views (plugins/settings/logs)
     View active_view = View::Library;
     bool dim_blur = true;
     bool hide_done = false;
