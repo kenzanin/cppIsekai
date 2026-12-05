@@ -254,6 +254,32 @@ TEST_CASE("reader_resume_page: only the stored chapter resumes, page 1 otherwise
     CHECK(dgui::reader_resume_page(R"({"ch":2,"page":1})", 2.0) == 1);
 }
 
+TEST_CASE("zoom_token: DGUI fit+zoom -> web token (fit-w/fit-h/1/custom:NN)") {
+    CHECK(std::string(dgui::zoom_token(dgui::FitMode::Width, 1.0f)) == "fit-w");
+    CHECK(std::string(dgui::zoom_token(dgui::FitMode::Height, 1.0f)) == "fit-h");
+    CHECK(std::string(dgui::zoom_token(dgui::FitMode::Original, 1.0f)) == "1");
+    CHECK(std::string(dgui::zoom_token(dgui::FitMode::Original, 1.5f)) == "custom:150");
+}
+
+TEST_CASE("reader_resume_prefs: remembered direction+zoom restored, defaults otherwise") {
+    const std::string pos =
+        R"({"ch":7,"page":3,"direction":"rtl","mode":"paged","zoom":"custom:150"})";
+    const auto p = dgui::reader_resume_prefs(pos, 7.0);
+    CHECK(p.direction == dgui::Direction::Rtl);
+    CHECK(p.fit == dgui::FitMode::Original);
+    CHECK(p.zoom == doctest::Approx(1.5f));
+    CHECK(std::string(dgui::direction_string(p.direction)) == "rtl");
+    // wrong chapter / absent fields -> defaults, no throw
+    const auto d = dgui::reader_resume_prefs(pos, 9.0);
+    CHECK(d.direction == dgui::Direction::Ltr);
+    CHECK(d.fit == dgui::FitMode::Width);
+    CHECK(d.zoom == doctest::Approx(1.0f));
+    const auto z = dgui::reader_resume_prefs(R"({"ch":7,"zoom":"fit-h"})", 7.0);
+    CHECK(z.fit == dgui::FitMode::Height);
+    const auto bad = dgui::reader_resume_prefs(R"({"ch":7,"zoom":"custom:xyz"})", 7.0);
+    CHECK(bad.zoom == doctest::Approx(1.0f)); // malformed token -> 100%, no crash
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));

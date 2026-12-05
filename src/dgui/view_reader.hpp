@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -177,6 +178,58 @@ struct ReaderViewPages {
     return std::max(0, json_int(root, "page", 0));
 }
 
+/** \brief Reading direction; rtl mirrors arrows and tap zones. */
+enum class Direction { Ltr, Rtl };
+
+[[nodiscard]] inline const char* direction_string(Direction d) { return d == Direction::Rtl ? "rtl" : "ltr"; }
+
+/** \brief Encode DGUI fit + zoom factor as the web zoom token (fit-w/fit-h/1/custom:NN). */
+[[nodiscard]] inline std::string zoom_token(FitMode fit, float zoom) {
+    if (fit == FitMode::Width) { return "fit-w"; }
+    if (fit == FitMode::Height) { return "fit-h"; }
+    if (zoom == 1.0f) { return "1"; }
+    return "custom:" + std::to_string(static_cast<int>(zoom * 100.0f + 0.5f));
+}
+
+/**
+ * \brief Reader-remembered prefs parsed from a GET /api/position body; defaults when absent.
+ */
+struct ReaderPrefs {
+    Direction direction = Direction::Ltr;
+    FitMode fit = FitMode::Width;
+    float zoom = 1.0f;
+};
+
+[[nodiscard]] inline ReaderPrefs reader_resume_prefs(const std::string& body, double chapter_num) {
+    ReaderPrefs prefs;
+    glz::generic parsed;
+    if (glz::read_json(parsed, body) != glz::error_code::none || !parsed.is_object()) {
+        return prefs;
+    }
+    const auto& root = parsed.get_object();
+    if (std::fabs(json_double(root, "ch", -1.0) - chapter_num) > 1e-6) {
+        return prefs;
+    }
+    if (json_str(root, "direction") == "rtl") {
+        prefs.direction = Direction::Rtl;
+    }
+    const std::string z = json_str(root, "zoom");
+    if (z == "fit-h") {
+        prefs.fit = FitMode::Height;
+    } else if (z.rfind("custom:", 0) == 0) {
+        prefs.fit = FitMode::Original;
+        try {
+            prefs.zoom = std::max(0.25f, std::min(4.0f, std::stof(z.substr(7)) / 100.0f));
+        } catch (const std::exception&) {
+            prefs.zoom = 1.0f;
+        }
+    } else if (z == "1" || z == "original") {
+        prefs.fit = FitMode::Original;
+        prefs.zoom = 1.0f;
+    }
+    return prefs;
+}
+
 /**
  * \brief Manga reader view backed by GET /api/pages, GET /api/position, and POST /reader/position.
  *
@@ -225,6 +278,7 @@ private:
     int saved_page_ = 0;
     int pending_page_ = 0;
     FitMode fit_ = FitMode::Width;
+    Direction direction_ = Direction::Ltr;
     float zoom_ = 1.0f;
     ImVec2 pan_{};
     // Animated values chase these targets: input moves the target so a wheel notch, a zoom step, and

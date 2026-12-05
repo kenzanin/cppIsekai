@@ -15,6 +15,8 @@ struct PositionRequest {
     std::string chapter;
     int page = 1;
     double chapter_number = 0.0;
+    std::string direction = "ltr";
+    std::string zoom = "fit-w";
 };
 
 } // namespace reader_ui
@@ -64,11 +66,13 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
     const HttpClient client = state.client;
     worker_.post([this, client, target, resume, gen] {
         int resume_page = 0;
+        ReaderPrefs prefs;
         if (resume) {
             const HttpResponse pos =
                 client.get("/api/position/" + url_encode(target.plugin) + "/" + url_encode(target.id));
             if (pos.ok()) {
                 resume_page = reader_resume_page(pos.body, target.chapter_num);
+                prefs = reader_resume_prefs(pos.body, target.chapter_num);
             }
         }
         std::string path = "/api/pages/" + url_encode(target.plugin) + "/" + url_encode(target.id) + "/" +
@@ -104,6 +108,11 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
         next_ch_id_ = parsed.next_ch_id;
         const int last = static_cast<int>(pages_.size());
         page_ = std::clamp(resume_page > 0 ? resume_page : 1, 1, last);
+        // Restore remembered prefs (no save triggered; they match what is stored).
+        direction_ = prefs.direction;
+        fit_ = prefs.fit;
+        zoom_ = prefs.zoom;
+        zoom_target_ = prefs.zoom;
         // Opening a chapter IS a read position (page 1 included): without this, reading
         // ch2 p1 and leaving never writes, and Continue keeps pointing at the previous
         // chapter the user had paged through. Idempotent when it equals the stored row.
@@ -116,13 +125,18 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
 
 void ReaderView::save_position(const HttpClient& client, const ReaderTarget& target, const std::string& ch_id, int page,
                                std::uint64_t gen) {
-    worker_.post([this, client, target, ch_id, page, gen] {
+    // render-thread fields; read on the render thread before posting (no extra lock).
+    const std::string dir = direction_string(direction_);
+    const std::string zoom = zoom_token(fit_, zoom_);
+    worker_.post([this, client, target, ch_id, page, gen, dir, zoom] {
         reader_ui::PositionRequest req;
         req.plugin = target.plugin;
         req.manga = target.id;
         req.chapter = ch_id;
         req.page = page;
         req.chapter_number = target.chapter_num;
+        req.direction = dir;
+        req.zoom = zoom;
         std::string body;
         if (glz::write_json(req, body) != glz::error_code::none) {
             return;
@@ -465,18 +479,20 @@ void ReaderView::render(AppState& state) {
                 chrome_ = !chrome_;
                 glfwPostEmptyEvent(); // the toolbar was already drawn this frame
             } else if (page_count > 0) {
-                turn(zone);
+                turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
             }
         }
     }
 
     // Keyboard page turn mirrors the canvas tap zones (arrows and PageUp/PageDown step pages).
     if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+        // Reading-order keys honor direction; PageDown/PageUp keep physical order.
+        const int arrow_fwd = direction_ == Direction::Rtl ? -1 : 1;
         if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
-            turn(1);
+            turn(ImGui::IsKeyPressed(ImGuiKey_PageDown) ? 1 : arrow_fwd);
         }
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
-            turn(-1);
+            turn(ImGui::IsKeyPressed(ImGuiKey_PageUp) ? -1 : -arrow_fwd);
         }
         // Web keyboard map: Space forward / Shift+Space back, Home/End chapter bounds.
         if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
