@@ -218,7 +218,9 @@ void LibraryView::render(AppState& state) {
                           ImGuiWindowFlags_NoScrollbar);
 
         const ImVec2 cover_min = ImGui::GetCursorScreenPos();
-        render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h));
+        // kDim (bit6): same persisted flag the detail view and web UI read
+        render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h), "No Cover",
+                         (item.status_flags & 64) != 0);
         const ImVec2 cover_max(cover_min.x + grid.cover_w, cover_min.y + grid.cover_h);
         const bool cover_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
                                    ImGui::IsMouseHoveringRect(cover_min, cover_max);
