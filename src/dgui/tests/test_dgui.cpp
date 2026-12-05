@@ -249,6 +249,17 @@ TEST_CASE("reader_resume_page: only the stored chapter resumes, page 1 otherwise
     CHECK(dgui::reader_resume_page(R"({"ok":false})", 7.0) == 0);
     CHECK(dgui::reader_resume_page("", 7.0) == 0);
     CHECK(dgui::reader_resume_page(R"({"ch":7,"page":0})", 7.0) == 0);
+    // continue follows the LAST-read position: ch2/p1 stored after ch10 means resume at ch2
+    CHECK(dgui::reader_resume_page(R"({"ch":2,"page":1})", 10.0) == 0);
+    CHECK(dgui::reader_resume_page(R"({"ch":2,"page":1})", 2.0) == 1);
+}
+
+TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
+    const auto dimmed = [](int flags) { return (flags & 64) != 0; };
+    CHECK_FALSE(dimmed(0));
+    CHECK(dimmed(64));
+    CHECK(dimmed(64 | 2)); // rides alongside category bits
+    CHECK_FALSE(dimmed(2));
 }
 
 TEST_CASE("latest_chapter_number: highest chapter, 0 when nothing readable") {

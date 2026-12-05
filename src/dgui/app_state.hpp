@@ -136,7 +136,6 @@ struct AppState {
     TextureCache textures;
     BackgroundWorker worker; // shared by the admin views (plugins/settings/logs)
     View active_view = View::Library;
-    bool dim_blur = true;
     bool hide_done = false;
     bool daemon_online = false;
     bool library_dirty = false;
@@ -320,9 +319,10 @@ inline void find_library_row(const std::string& library_json, const std::string&
 /**
  * \brief Render a uniform aspect-preserving cover box backed by TextureCache.
  * \param placeholder text drawn when there is no image ("No Cover" by default).
+ * \param dim overlay a translucent black block + fake blur (matches the Web `cover-dim` look).
  */
 inline void render_cover_box(TextureCache& textures, const std::string& cache_path, ImVec2 box_size,
-                             const char* placeholder = "No Cover") {
+                             const char* placeholder = "No Cover", bool dim = false) {
     const ImVec2 top_left = ImGui::GetCursorScreenPos();
     const ImVec2 bottom_right(top_left.x + box_size.x, top_left.y + box_size.y);
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -342,6 +342,19 @@ inline void render_cover_box(TextureCache& textures, const std::string& cache_pa
             const ImVec2 img_min(top_left.x + pad_x, top_left.y + pad_y);
             const ImVec2 img_max(img_min.x + draw_w, img_min.y + draw_h);
             draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
+            if (dim) {
+                // ponytail: 9-tap offset redraw fakes a gaussian blur -- ImGui has no
+                // backdrop blur; a shader pass over the frame buffer is the upgrade path.
+                const ImTextureID id = static_cast<ImTextureID>(tex.id);
+                for (int oy = -1; oy <= 1; ++oy) {
+                    for (int ox = -1; ox <= 1; ++ox) {
+                        draw->AddImage(id, ImVec2(img_min.x + 2.0f * ox, img_min.y + 2.0f * oy),
+                                       ImVec2(img_max.x + 2.0f * ox, img_max.y + 2.0f * oy),
+                                       ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 26));
+                    }
+                }
+                draw->AddRectFilled(img_min, img_max, IM_COL32(0, 0, 0, 115));
+            }
             ImGui::Dummy(box_size);
             return;
         }

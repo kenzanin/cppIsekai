@@ -74,7 +74,6 @@ void render_sidebar(dgui::AppState& state) {
 
     ImGui::Separator();
     ImGui::TextDisabled("Display");
-    ImGui::Checkbox("Dim/Blur", &state.dim_blur);
     ImGui::Checkbox("Hide Done", &state.hide_done);
 
     const float footer_height = ImGui::GetFrameHeightWithSpacing() * 2.2f;

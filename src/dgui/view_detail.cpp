@@ -27,6 +27,12 @@ struct PinRequest {
     bool pinned = false;
 };
 
+struct DimRequest {
+    std::string plugin;
+    std::string slug;
+    bool on = false;
+};
+
 struct ChapterStateRequest {
     std::string plugin;
     std::string slug;
@@ -473,6 +479,46 @@ void DetailView::set_pinned(const HttpClient& client, const std::string& plugin,
             error_.clear();
         } else if (!err.empty()) {
             error_ = std::move(err);
+        }
+    });
+}
+
+void DetailView::set_dim(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_dim,
+                         std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (dim_pending_) {
+            return;
+        }
+        dim_pending_ = true;
+    }
+
+    worker_.post([this, client, plugin, id, next_dim, gen]() {
+        std::string payload;
+        if (glz::write_json(detail::DimRequest{plugin, id, next_dim}, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                dim_pending_ = false;
+                error_ = "Failed to serialize dim request";
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/api/display/dim-blur", payload);
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        dim_pending_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (resp.ok()) {
+            dimmed_ = next_dim;
+            status_msg_ = next_dim ? "Cover dimmed" : "Cover restored";
+            error_.clear();
+        } else {
+            error_ = resp.status == 0 ? "Cannot reach daemon for dim update"
+                                      : "HTTP " + std::to_string(resp.status) + " from /api/display/dim-blur";
         }
     });
 }
@@ -1075,6 +1121,8 @@ void DetailView::render(AppState& state) {
     bool in_library = false;
     bool pinned = false;
     bool is_pin_pending = false;
+    bool dimmed = false;
+    bool is_dim_pending = false;
     std::string error;
     std::string status_msg;
     DetailMetadata detail_snap;
@@ -1143,6 +1191,8 @@ void DetailView::render(AppState& state) {
         in_library = in_library_;
         pinned = pinned_;
         is_pin_pending = pin_pending_;
+        dimmed = (detail_.status_flags & 64) != 0; // kDim: persisted dim+blur cover toggle
+        is_dim_pending = dim_pending_;
         error = error_;
         status_msg = status_msg_;
         detail_snap = detail_;
@@ -1229,7 +1279,7 @@ void DetailView::render(AppState& state) {
     ImGui::BeginChild("DetailHeader", ImVec2(0.0f, kCoverH + 16.0f), false);
 
     render_cover_box(state.textures, cover_hidden ? std::string{} : detail_snap.cover_path, ImVec2(kCoverW, kCoverH),
-                     cover_hidden ? "Cover hidden" : "No Cover");
+                     cover_hidden ? "Cover hidden" : "No Cover", dimmed && !cover_hidden);
     ImGui::SameLine();
 
     ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
@@ -1318,6 +1368,18 @@ void DetailView::render(AppState& state) {
     if (ImGui::Button(cover_hidden ? "Show Cover" : "Hide Cover")) {
         cover_hidden_ = !cover_hidden_;
         state.request_redraw = true;
+    }
+
+    // Dim cover: persisted per-title (saved row kDim bit) -- same flag the web UI reads.
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!in_library || is_dim_pending);
+    if (ImGui::Button(dimmed ? "Remove Dim" : "Dim Cover")) {
+        set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
+    }
+    ImGui::EndDisabled();
+    if (!in_library) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("not in library");
     }
 
     // Alt detail / alt cover: candidates come from the enrichment plugins

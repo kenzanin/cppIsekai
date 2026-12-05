@@ -104,8 +104,11 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
         next_ch_id_ = parsed.next_ch_id;
         const int last = static_cast<int>(pages_.size());
         page_ = std::clamp(resume_page > 0 ? resume_page : 1, 1, last);
+        // Opening a chapter IS a read position (page 1 included): without this, reading
+        // ch2 p1 and leaving never writes, and Continue keeps pointing at the previous
+        // chapter the user had paged through. Idempotent when it equals the stored row.
+        pending_page_ = page_;
         saved_page_ = 0;
-        pending_page_ = 0;
         zoom_ = 1.0f;
         pan_ = ImVec2(0.0f, 0.0f);
     });

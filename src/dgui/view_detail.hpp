@@ -310,6 +310,8 @@ private:
                       std::uint64_t gen);
     void set_pinned(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_pinned,
                     std::uint64_t gen);
+    void set_dim(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_dim,
+                 std::uint64_t gen);
     // kind: 1 = alt detail candidates, 2 = alt cover candidates.
     void open_enrich(const HttpClient& client, const std::string& plugin, const std::string& id, int kind,
                      std::uint64_t gen);
@@ -333,6 +335,8 @@ private:
     bool navigate_to_library_ = false;
     bool in_library_ = false;
     bool pinned_ = false;
+    bool dimmed_ = false;   // saved row's status_flags bit6 (kDim), persisted via /api/display/dim-blur
+    bool dim_pending_ = false;
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
