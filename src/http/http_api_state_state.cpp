@@ -106,11 +106,11 @@ void register_state_state(Ctx& c) {
                 if (const auto r = read_max.find(id); r != read_max.end() && r->second > 0) {
                     out[id]["read"] = r->second;
                 }
-                if (const int t = plugin.empty() ? 0 : store.chapter_pages_count(plugin, slug, id); t > 0) {
+                const int t = plugin.empty() ? 0 : store.chapter_pages_count(plugin, slug, id);
+                if (t > 0) {
                     out[id]["total"] = t;
-                }
-                if (const auto c2 = cached_for(id); c2 && *c2 > 0) {
-                    out[id]["cached"] = *c2;
+                    // a cleared chapter reads 0 cached, not an absent field ('-')
+                    out[id]["cached"] = cached_for(id).value_or(0);
                 }
             }
             return 0;

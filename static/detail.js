@@ -324,6 +324,20 @@ function detailPage() {
       } catch (e) { this.err = String(e); window.toast('error', this.err); }
       this.refreshing = false;
     },
+    async clearImageCache() {
+      if (this.refreshing || !this.plugin || !this.slug) { return; }
+      this.refreshing = true;
+      try {
+        const res = await fetch('/api/cache/clear-images', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plugin: this.plugin, slug: this.slug })
+        });
+        const r = await res.json().catch(() => ({}));
+        if (res.ok && r.ok) { window.toast('success', `Image cache cleared (${r.removed ?? 0} file(s))`); await this.load(); }
+        else { window.toast('error', r.error || 'Image cache clear failed'); }
+      } catch (e) { window.toast('error', String(e)); }
+      finally { this.refreshing = false; }
+    },
     chNum(n) { const [i, f] = String(n).split('.'); return i.padStart(3, '0') + (f ? '.' + f : ''); },
     chLabel(ch) { const n = Number(ch.number); return Number.isFinite(n) ? 'ch ' + this.chNum(n) : (ch.title || 'ch'); },
     chSlug(ch) { const n = Number(ch.number); return Number.isFinite(n) ? 'ch' + this.chNum(n) : 'chx'; },
