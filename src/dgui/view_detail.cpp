@@ -513,7 +513,9 @@ void DetailView::set_dim(const HttpClient& client, const std::string& plugin, co
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (resp.ok()) {
-            dimmed_ = next_dim;
+            // render reads dimmed from detail_.status_flags, so flip the real bit
+            // (a side field here would never be seen by the next frame)
+            detail_.status_flags = next_dim ? (detail_.status_flags | 64) : (detail_.status_flags & ~std::uint64_t{64});
             status_msg_ = next_dim ? "Cover dimmed" : "Cover restored";
             error_.clear();
         } else {
@@ -1127,7 +1129,6 @@ void DetailView::render(AppState& state) {
     std::string status_msg;
     DetailMetadata detail_snap;
     std::vector<ChapterItem> chapters_snap;
-    bool cover_hidden = false;
     int enrich_kind = 0;
     bool enrich_busy = false;
     std::string enrich_error;
@@ -1165,7 +1166,6 @@ void DetailView::render(AppState& state) {
             exporting_ = false;
             removing_ = false;
             bulk_flag_pending_ = false;
-            cover_hidden_ = false;
             enrich_kind_ = 0;
             enrich_busy_ = false;
             enrich_error_.clear();
@@ -1197,7 +1197,6 @@ void DetailView::render(AppState& state) {
         status_msg = status_msg_;
         detail_snap = detail_;
         chapters_snap = chapters_;
-        cover_hidden = cover_hidden_;
         enrich_kind = enrich_kind_;
         enrich_busy = enrich_busy_;
         enrich_error = enrich_error_;
@@ -1278,8 +1277,7 @@ void DetailView::render(AppState& state) {
     constexpr float kCoverH = 284.0f;
     ImGui::BeginChild("DetailHeader", ImVec2(0.0f, kCoverH + 16.0f), false);
 
-    render_cover_box(state.textures, cover_hidden ? std::string{} : detail_snap.cover_path, ImVec2(kCoverW, kCoverH),
-                     cover_hidden ? "Cover hidden" : "No Cover", dimmed && !cover_hidden);
+    render_cover_box(state.textures, detail_snap.cover_path, ImVec2(kCoverW, kCoverH), "No Cover", dimmed);
     ImGui::SameLine();
 
     ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
@@ -1365,16 +1363,13 @@ void DetailView::render(AppState& state) {
     ImGui::EndDisabled();
 
     ImGui::SameLine();
-    if (ImGui::Button(cover_hidden ? "Show Cover" : "Hide Cover")) {
-        cover_hidden_ = !cover_hidden_;
-        state.request_redraw = true;
-    }
-
-    // Dim cover: persisted per-title (saved row kDim bit) -- same flag the web UI reads.
-    ImGui::SameLine();
     ImGui::BeginDisabled(!in_library || is_dim_pending);
+    // Dim Cover is the merged hide+dim toggle: hides the cover image and paints
+    // the translucent black + blur overlay. Persisted per-title (saved row kDim
+    // bit, status_flags bit6) -- the same flag the web UI reads.
     if (ImGui::Button(dimmed ? "Remove Dim" : "Dim Cover")) {
         set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
+        state.request_redraw = true; // off-screen POST lands later, but flip the label now
     }
     ImGui::EndDisabled();
     if (!in_library) {

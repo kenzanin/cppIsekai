@@ -335,12 +335,10 @@ private:
     bool navigate_to_library_ = false;
     bool in_library_ = false;
     bool pinned_ = false;
-    bool dimmed_ = false;   // saved row's status_flags bit6 (kDim), persisted via /api/display/dim-blur
     bool dim_pending_ = false;
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
-    bool cover_hidden_ = false;
     int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
     bool enrich_busy_ = false;
     std::string enrich_error_;
