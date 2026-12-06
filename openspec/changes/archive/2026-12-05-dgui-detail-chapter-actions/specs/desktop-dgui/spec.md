@@ -20,12 +20,12 @@ In the chapter table the number cell and the title cell MUST both open the reade
 
 #### Scenario: click the number cell
 
-- **WHEN** the user clicks the chapter number of row `9`
+- **WHEN** the user clicks the chapter number of row 9
 - **THEN** the reader opens that chapter at page 1
 
 #### Scenario: click the title cell
 
-- **WHEN** the user clicks the chapter title of row `20`
+- **WHEN** the user clicks the chapter title of row 20
 - **THEN** the reader opens that chapter
 
 ### Requirement: REQ-DGUI-14
@@ -35,21 +35,26 @@ Read and Skip MUST be rendered as label-less toggle controls (clickable icons) w
 #### Scenario: toggle read
 
 - **WHEN** the user clicks the Read toggle of an unread chapter
-- **THEN** the flags payload marks the chapter done and the Status cell reads `Read`
+- **THEN** the flags payload marks the chapter done and the Read toggle renders checked
 
 #### Scenario: toggle skip
 
 - **WHEN** the user clicks the Skip toggle
-- **THEN** the skip request sets skip=true and the Status cell reads `Skipped`
+- **THEN** the skip request sets skip=true and the Skip toggle renders checked
 
 ### Requirement: REQ-DGUI-15
 
-The chapter table MUST keep status text separate from page counters: a `Status` column (Read / Unread / Skipped) and distinct numeric columns for pages read against total (`read/total`) and for pages already cached. Status MUST NOT embed the counters.
+The chapter table MUST have exactly the columns `#`, `Title`, `Date`, `Pages`, `Cached`, `Read`, `Skip`, `CBZ`. There MUST NOT be a Status column: read state is carried only by the Read toggle, and pages read against total (`read/total`) and pages cached stay distinct numeric columns that never embed the status text.
 
 #### Scenario: partially read chapter
 
 - **WHEN** a chapter has read=8, total=56, cached=18
-- **THEN** Status shows `Read` or `Unread` while Pages shows `8/56` and Cached shows `18`
+- **THEN** Pages shows 8/56, Cached shows 18, and the Read toggle is the only read-state signal
+
+#### Scenario: column order
+
+- **WHEN** the user opens the Detail chapter table
+- **THEN** the headers read #, Title, Date, Pages, Cached, Read, Skip, CBZ
 
 ### Requirement: REQ-DGUI-16
 
