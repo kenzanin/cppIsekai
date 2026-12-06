@@ -150,8 +150,9 @@ void SettingsView::render(AppState& state) {
         reload(state);
     }
 
-    // Connection row: same three actions the Web settings page exposes (retarget,
-    // save, restart), with the resolved knob values below them.
+    // Connection row: retarget left, daemon maintenance right (save/restart/clear).
+    // Keeping the two cache clears up here with Restart groups all daemon-level
+    // maintenance in one place instead of a separate CACHE section at the bottom.
     ImGui::TextColored(dgui::colors::kTextDim, "DAEMON");
     ImGui::SetNextItemWidth(320.0f);
     ImGui::InputText("##daemon_url", url_buf_, sizeof(url_buf_));
@@ -166,9 +167,63 @@ void SettingsView::render(AppState& state) {
         loaded_ = false;
         reload(state);
     }
+
+    // Maintenance on its own line: the connection row plus five buttons does not fit
+    // at 1568px and the overlap reads as a broken row, so it wraps left-aligned instead
+    // of being right-aligned into the leftover width.
+    const std::size_t dirty = config_dirty_count(page_, edits_);
+    ImGui::BeginDisabled(dirty == 0 || saving_);
+    if (ImGui::Button("Save changes")) {
+        const std::string body = config_save_body(page_, edits_);
+        saving_ = true;
+        state.worker.post([this, &state, body] {
+            const auto res = state.client.post_json("/config", body);
+            if (!res.ok()) {
+                error_msg_ = "Save failed (HTTP " + std::to_string(res.status) + ")";
+            } else {
+                status_msg_ = "Settings saved";
+                error_msg_.clear();
+                edits_.clear();
+                loaded_ = false; // re-read: the server reports the new provenance
+            }
+            saving_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(colors::kDanger.x, colors::kDanger.y, colors::kDanger.z, 0.30f));
-    ImGui::PushStyleColor(ImGuiCol_Text, colors::kDanger);
+    if (ImGui::Button("Discard edits")) {
+        edits_.clear();
+        status_msg_ = "Edits discarded";
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(clearing_);
+    if (ImGui::Button("Clear API cache")) {
+        clearing_ = true;
+        state.worker.post([this, &state] {
+            const auto res = state.client.post_json("/plugins/cache-clear", "{}");
+            status_msg_ = res.ok() ? "API cache cleared" : "API cache clear failed";
+            clearing_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear image cache (all)")) {
+        clearing_ = true;
+        state.worker.post([this, &state] {
+            const auto res = state.client.post_json("/api/cache/clear-images", "{}");
+            status_msg_ = res.ok() ? "Image cache cleared" : "Image cache clear failed";
+            clearing_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kDanger);
     if (ImGui::Button("Restart daemon")) {
         state.worker.post([this, &state] {
             const auto res = state.client.post_json("/admin/restart", "{}");
@@ -176,12 +231,11 @@ void SettingsView::render(AppState& state) {
             state.request_redraw = true;
         });
     }
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor();
 
     if (!error_msg_.empty()) {
         ImGui::TextColored(dgui::colors::kDanger, "%s", error_msg_.c_str());
-    }
-    if (!status_msg_.empty()) {
+    } else if (!status_msg_.empty()) {
         ImGui::TextColored(dgui::colors::kAccent, "%s", status_msg_.c_str());
     }
     if (loading_) {
@@ -193,7 +247,6 @@ void SettingsView::render(AppState& state) {
     // Knob form: grouped per ini section like the Web page, one row per knob with the
     // layer that owns the value. Read-only / env / flag rows show why they cannot be edited
     // here instead of a dead input.
-    const std::size_t dirty = config_dirty_count(page_, edits_);
     if (!page_.knobs.empty()) {
         ImGui::BeginChild("ConfigForm", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 2.2f), false);
         std::string section;
@@ -257,63 +310,6 @@ void SettingsView::render(AppState& state) {
         }
         ImGui::EndChild();
     }
-
-    // Save row: mirrors the Web buttons (save disabled until something differs,
-    // discard clears the edit map). The count makes the dirty state visible.
-    ImGui::BeginDisabled(dirty == 0 || saving_);
-    if (ImGui::Button("Save changes")) {
-        const std::string body = config_save_body(page_, edits_);
-        saving_ = true;
-        state.worker.post([this, &state, body] {
-            const auto res = state.client.post_json("/config", body);
-            if (!res.ok()) {
-                error_msg_ = "Save failed (HTTP " + std::to_string(res.status) + ")";
-            } else {
-                status_msg_ = "Settings saved";
-                error_msg_.clear();
-                edits_.clear();
-                loaded_ = false; // re-read: the server reports the new provenance
-            }
-            saving_ = false;
-            state.request_redraw = true;
-        });
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Discard edits")) {
-        edits_.clear();
-        status_msg_ = "Edits discarded";
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("%zu pending", dirty);
-
-    // Cache section: the Web settings page owns the clear-all actions, so the desktop
-    // mirrors them here instead of leaving them only on the Plugins page.
-    ImGui::Separator();
-    ImGui::TextColored(colors::kTextDim, "CACHE");
-    ImGui::BeginDisabled(clearing_);
-    if (ImGui::Button("Clear API cache")) {
-        clearing_ = true;
-        state.worker.post([this, &state] {
-            const auto res = state.client.post_json("/plugins/cache-clear", "{}");
-            status_msg_ = res.ok() ? "API cache cleared" : "API cache clear failed";
-            clearing_ = false;
-            state.request_redraw = true;
-        });
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Clear image cache (all)")) {
-        clearing_ = true;
-        state.worker.post([this, &state] {
-            const auto res = state.client.post_json("/api/cache/clear-images", "{}");
-            status_msg_ = res.ok() ? "Image cache cleared" : "Image cache clear failed";
-            clearing_ = false;
-            state.request_redraw = true;
-        });
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::TextDisabled("per-title image clear lives on the manga detail page");
 }
 
 
