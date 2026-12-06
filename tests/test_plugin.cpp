@@ -772,3 +772,33 @@ TEST_CASE("lua fetch_body pair: err on transport / 4xx, body on 200") {
     std::error_code ec;
     std::filesystem::remove("test_fbpair.db", ec);
 }
+
+TEST_CASE("pages: number field is authoritative page order (atsumaru pattern)") {
+    LogSetup ls;
+    Store store("test_pagesort.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Scrambled payload like atsumaru's readChapter.pages: numbers 2,0,1 out of order.
+    const std::string res = host.call(
+        "pagesort", "pages",
+        R"({"pages":[{"number":2,"image":"u2"},{"number":0,"image":"u0"},{"number":1,"image":"u1"}]})");
+    CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+    const auto p0 = res.find("u0");
+    const auto p1 = res.find("u1");
+    const auto p2 = res.find("u2");
+    CHECK(p0 != std::string::npos);
+    CHECK(p0 < p1);
+    CHECK(p1 < p2);
+
+    // Missing number falls back to array index, mixed with numbered rows.
+    const std::string fb = host.call(
+        "pagesort", "pages", R"({"pages":[{"image":"a"},{"number":0,"image":"b"}]})");
+    CHECK_MESSAGE(fb.find("\"ok\":true") != std::string::npos, fb);
+    CHECK(fb.find(R"("b")") != std::string::npos);
+    CHECK(fb.find(R"("a")") != std::string::npos);
+    CHECK(fb.find(R"("b")") < fb.find(R"("a")")); // number 0 sorts before index fallback 1
+
+    std::error_code ec;
+    std::filesystem::remove("test_pagesort.db", ec);
+}
