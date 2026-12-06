@@ -18,7 +18,9 @@ Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules
 - The SQLite store is the single source of truth; `knowledge/` and `openspec/` are regenerated projections. NEVER hand-edit files under either tree.
 - NEVER scan `knowledge/` via `list_dir`, `grep_search`, `find`, or raw file readers; read via `anam okf get -id ID` and `anam okf search`.
 - NEVER answer "I don't remember", "that wasn't in the context", or "not found" from the live window alone: the window is compacted, the archive is not. Search first (`okf_search` / `memory_search` for knowledge, `ctx_search` where the harness exposes it) and quote what came back.
+- Lookup order: `okf_search` / `memory_search` first, then `archive_search` (exact-word FTS over the full history; sort=oldest, since, until answer when/first questions). A result ending `anam-hint: search-miss` means: try `archive_search`, then record durable findings with `okf_write`.
 - NEVER forge human verification: `verified:` entries are recorded only by a human via `anam okf verify -id ID -by <actor>`; agents declare `generated:` (automatic) and relay an attribution only when the human states it.
+- LANGUAGE: every work product (code, comments, commit messages, docs, spec text, knowledge bodies) is written in English. Mixing Indonesian with English is allowed ONLY in direct chat with the human, never in a committed artifact.
 
 ## 2. Guard Clauses & Scope Governance
 - ON edit(@path/):
@@ -33,16 +35,29 @@ Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules
 - ON canonical_fact (invariant | convention | current project state | hard-won gotcha):
     anam okf write -id <slug> ... -pinned => the fact is injected into every session instead of depending on search rank
     pinned facts are injected whole, so pin the few that always matter and let the rest come from search
+    governance authoring: `anam okf write -id <slug> ... -governance hold|constraint|context -governs <path-or-dir/>,...`; optional `-occurred YYYY-MM-DD` dates the event, not the write
 - ON project_without_git():
     IF about_to_do_work => EXPLAIN(to_human: the spec/okf trail, archive history and diffs only survive as commits, so without a repo the record is unverifiable and un-revertable) THEN ASK(explicit permission to `git init`) => WAIT for the answer
     NEVER run `git init` unprompted, and never call the work traceable while the project has no repo
 
 ## 3. Completion Pipeline (Sequential Assertion Gates)
 1. IF decisions_made => MUST `anam okf write -id <slug> -type Decision -category decisions -status stable|draft -title ... -description ...` (revision trail is automatic)
+   - `anam spec archive` already writes `decisions-<change>` automatically; write okf facts only for findings outside specs
 2. IF requirements_discovered => MUST `anam okf write -id <existing-id> ...` (update = new revision)
 3. IF concepts_mutated => projection is derived, not authored: `anam okf export -dir <backup-dir>` is an optional review/backup snapshot; spec trees regenerate via `anam spec project`
 4. ASSERT(`anam okf validate` == gate_passed:true, errors:0 [, warnings:0]); drift audit => `anam okf verify`
 5. spec work => `anam spec draft` / `anam spec task` / `anam spec archive` (DB-canonical, strict-lint gated, openspec/ re-projected); never author spec files by hand
+   - test first: `anam spec task <name> <n> -done` refuses when source files changed with no test change, so write or update a test (or `-force` for a deliberate exception); `anam spec archive` refuses while any task is not done (or `-force`) so a change cannot be skipped past its gate
+6. spec lifecycle is reversible but CLI-only: `anam spec rm|retire|unarchive` require `-confirm`, and `-dry-run` previews impact without mutating; `anam spec draft --schema` prints the draft contract (`scenario.name`, never `title`) and `anam spec validate -from draft.json` rejects unknown keys before storage
+7. okf identity => `anam okf list` / `okf get` print id, scope, kind, path - pass that id back unchanged, never guess a type prefix; agents cannot delete facts (`okf rm` does not exist) - soft-delete is the human/CLI `anam memory retire -id ID`, reversible
+8. dreamer dedupe retires duplicate facts every pass (cap `ANAM_DREAMER_DEDUPE`, default 5); when a fact is gone, re-resolve its canonical survivor instead of recreating it
+9. `anam okf write` returns the written identity; a moved or renamed project dir must be resolved with an explicit `anam project adopt <key>` (or `ANAM_PROJECT_ID`) - never let a stale key orphan the memory store
+10. SPEC DISCIPLINE: a behaviour change touching more than one source file or any public interface (CLI flag, route, config key, schema, exported API) MUST have an open spec change covering it before the first edit; never draft a spec only after the code to document it; when a small tweak grows into such a change, stop, draft the spec (`anam spec new` / `anam spec draft`), then continue and mark tasks with `anam spec task <name> <n> -done` as they finish; exempt typo, comment, formatting, dependency bump, revert, and a single-file bug fix with a test.
+11. CLOSING RULE: finishing work with an open spec change that has unchecked tasks MUST either mark them (tests present) or record the reason with `anam okf write`; a compound task that can never be fully done is a lint smell - split it into one task per deliverable.
+
+## 4. Commit Gate (TDD)
+- ON commit(before): IF source, lua, or config changed => add or update a test FIRST (red then green), run the suite, and require it green; docs-only changes skip the test but still require a same-turn test result when the previous commit touched code.
+- A commit that changes behavior without a test change MUST be flagged with a `ponytail:` ceiling comment and recorded as a deliberate exception; never claim done from an untested tree.
 <!-- END KNOWLEDGE STORE (anam) -->
 
 ---
