@@ -1,4 +1,5 @@
 #include "view_search.hpp"
+#include "ui_style.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -360,13 +361,16 @@ void SearchView::render(AppState& state) {
     }
 
     if (!error.empty()) {
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", error.c_str());
+        ImGui::TextColored(dgui::colors::kDanger, "%s", error.c_str());
     }
 
     ImGui::Separator();
 
     if (plugins.empty() && !loading_plugins && error.empty()) {
         ImGui::TextDisabled("No enabled plugins available.");
+        if (ImGui::Button("Reload Plugins")) {
+            refresh_plugins(state.client);
+        }
         return;
     }
 
@@ -410,7 +414,8 @@ void SearchView::render(AppState& state) {
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(item.saving || item.saved);
-        const char* save_label = item.saved ? "Saved" : (item.saving ? "Saving..." : "Save");
+        // "In Library" when already saved: a Save click that silently no-ops reads as broken.
+        const char* save_label = item.saved ? "In Library" : (item.saving ? "Saving..." : "Save");
         if (ImGui::Button(save_label, ImVec2(half_w, 0.0f))) {
             save_manga(state.client, item_plugin, item);
         }

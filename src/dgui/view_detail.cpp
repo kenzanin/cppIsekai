@@ -1,5 +1,7 @@
 #include "view_detail.hpp"
 
+#include "ui_style.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1261,25 +1263,28 @@ void DetailView::render(AppState& state) {
         !detail_snap.name.empty() ? detail_snap.name
                                   : (!state.selected_manga.title.empty() ? state.selected_manga.title : manga_id);
 
-    // Top bar
-    if (ImGui::Button("< Back to Library")) {
+    // Top bar: identity left, primary actions next, destructive actions on the far
+    // right behind a separator -- Remove next to Refresh was one slip away from
+    // deleting a title.
+    if (ImGui::Button("< Library")) {
         state.active_view = View::Library;
         return;
     }
     ImGui::SameLine();
-    ImGui::Text("%s", display_title.c_str());
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+    ImGui::TextColored(dgui::colors::kText, "%s", display_title.c_str());
+    ImGui::PopFont();
 
-    ImGui::SameLine();
+    // Right-aligned action cluster, computed from label widths so it stays on the
+    // right edge regardless of the title length. The "|" separator before Remove
+    // costs its own text width plus one item spacing -- miss that and Remove clips.
+    const float actions_w = button_run_width({"Refresh", "Export CBZ", "Clear img cache", "Remove"}) +
+                            ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x;
+    right_align(actions_w);
+
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
     if (ImGui::Button(is_refreshing ? "Refreshing..." : "Refresh")) {
         refresh_manga(state.client, plugin, manga_id, active_gen);
-    }
-    ImGui::EndDisabled();
-
-    ImGui::SameLine();
-    ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
-    if (ImGui::Button("Clear img cache")) {
-        clear_image_cache(state.client, plugin, manga_id, active_gen);
     }
     ImGui::EndDisabled();
 
@@ -1291,11 +1296,22 @@ void DetailView::render(AppState& state) {
     ImGui::EndDisabled();
 
     ImGui::SameLine();
+    ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
+    if (ImGui::Button("Clear img cache")) {
+        clear_image_cache(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kDanger);
     ImGui::BeginDisabled(is_removing);
     if (ImGui::Button(is_removing ? "Removing..." : "Remove")) {
         remove_manga(state.client, plugin, manga_id, active_gen);
     }
     ImGui::EndDisabled();
+    ImGui::PopStyleColor();
 
     if (is_loading) {
         ImGui::SameLine();
@@ -1303,7 +1319,7 @@ void DetailView::render(AppState& state) {
     }
 
     if (!error.empty()) {
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", error.c_str());
+        ImGui::TextColored(dgui::colors::kDanger, "%s", error.c_str());
     } else if (!status_msg.empty()) {
         ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.55f, 1.0f), "%s", status_msg.c_str());
     }
@@ -1327,23 +1343,41 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
 
     ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
-    ImGui::TextWrapped("%s", display_title.c_str());
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
+    ImGui::TextColored(dgui::colors::kText, "%s", display_title.c_str());
+    ImGui::PopFont();
 
-    ImGui::TextDisabled("Plugin: %s  |  Status: %s%s", plugin.c_str(),
-                        detail_snap.status.empty() ? "unknown" : detail_snap.status.c_str(),
-                        detail_snap.cached ? "  |  [cached]" : "");
+    // Meta as chips: plugin / status / cached -- the Web detail shows these as
+    // separate tinted pills, not one "Plugin: x | Status: y" sentence.
+    const auto meta_chip = [](const char* label, ImVec4 tint) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(tint.x, tint.y, tint.z, 0.18f));
+        ImGui::PushStyleColor(ImGuiCol_Text, tint);
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(tint.x, tint.y, tint.z, 0.45f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 999.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 2.0f));
+        ImGui::TextUnformatted(label);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(3);
+    };
+    meta_chip(plugin.c_str(), dgui::colors::kTextDim);
+    ImGui::SameLine();
+    meta_chip(detail_snap.status.empty() ? "unknown" : detail_snap.status.c_str(), dgui::colors::kAccent);
+    if (detail_snap.cached) {
+        ImGui::SameLine();
+        meta_chip("cached", dgui::colors::kTextFaint);
+    }
 
     if (!detail_snap.authors.empty()) {
-        ImGui::Text("Author: %s", detail_snap.authors.c_str());
+        ImGui::TextDisabled("Author: %s", detail_snap.authors.c_str());
     }
     if (!detail_snap.artists.empty() && detail_snap.artists != detail_snap.authors) {
-        ImGui::Text("Artist: %s", detail_snap.artists.c_str());
+        ImGui::TextDisabled("Artist: %s", detail_snap.artists.c_str());
     }
     if (!detail_snap.release_at.empty()) {
         ImGui::TextDisabled("Updated: %s", detail_snap.release_at.c_str());
     }
     if (!detail_snap.tags.empty()) {
-        ImGui::TextWrapped("Tags: %s", detail_snap.tags.c_str());
+        ImGui::TextDisabled("Tags: %s", detail_snap.tags.c_str());
     }
 
     ImGui::Separator();
@@ -1373,6 +1407,9 @@ void DetailView::render(AppState& state) {
     if (primary_ch != nullptr) {
         primary_label += " (Ch. " + primary_ch->number_text + ")";
     }
+    // Primary action row: read first, then library state, then bulk/bulk-ish tools.
+    // A separator keeps "Pin / Mark All Read / Clear Read" visually apart from the
+    // read action so the destructive Clear Read is not adjacent to Start Read.
     ImGui::BeginDisabled(primary_ch == nullptr || detail_snap.is_novel);
     if (ImGui::Button(primary_label.c_str())) {
         state.open_reader(plugin, manga_id, primary_ch->number, primary_ch->id, display_title);
@@ -1380,6 +1417,20 @@ void DetailView::render(AppState& state) {
         ImGui::EndChild();
         ImGui::EndChild();
         return;
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(chapters_snap.empty() || is_bulk_pending);
+    if (ImGui::Button("Mark All Read")) {
+        set_all_read(state.client, plugin, manga_id, true, active_gen);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear Read")) {
+        set_all_read(state.client, plugin, manga_id, false, active_gen);
     }
     ImGui::EndDisabled();
 
@@ -1396,17 +1447,6 @@ void DetailView::render(AppState& state) {
         ImGui::SameLine();
         ImGui::TextDisabled("not in library");
     }
-
-    ImGui::SameLine();
-    ImGui::BeginDisabled(chapters_snap.empty() || is_bulk_pending);
-    if (ImGui::Button("Mark All Read")) {
-        set_all_read(state.client, plugin, manga_id, true, active_gen);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Clear Read")) {
-        set_all_read(state.client, plugin, manga_id, false, active_gen);
-    }
-    ImGui::EndDisabled();
 
     ImGui::SameLine();
     ImGui::BeginDisabled(!in_library || is_dim_pending);
@@ -1464,7 +1504,7 @@ void DetailView::render(AppState& state) {
                 ImGui::TextDisabled("Fetching candidates from the enrichment sources...");
             }
             if (!enrich_error.empty()) {
-                ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", enrich_error.c_str());
+                ImGui::TextColored(dgui::colors::kDanger, "%s", enrich_error.c_str());
             }
             const auto run_patch = [&](ChosenPatch patch, const char* what) {
                 if (patch.fields.empty() && patch.lists.empty()) {
@@ -1478,7 +1518,7 @@ void DetailView::render(AppState& state) {
                 ImGui::Separator();
                 ImGui::Text("%s%s", cand.name.c_str(), cand.cached ? "  (cached)" : "");
                 if (!cand.ok) {
-                    ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", cand.error.c_str());
+                    ImGui::TextColored(dgui::colors::kDanger, "%s", cand.error.c_str());
                     ImGui::PopID();
                     continue;
                 }
@@ -1660,12 +1700,11 @@ void DetailView::render(AppState& state) {
     const ChapterItem* open_chapter = nullptr;
     constexpr ImGuiTableFlags kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                             ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("ChaptersTable", 9, kTableFlags, ImVec2(0.0f, 0.0f))) {
+    if (ImGui::BeginTable("ChaptersTable", 8, kTableFlags, ImVec2(0.0f, 0.0f))) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 60.0f);
         ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, 95.0f);
-        ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 80.0f);
         ImGui::TableSetupColumn("Pages", ImGuiTableColumnFlags_WidthFixed, 95.0f);
         ImGui::TableSetupColumn("Cached", ImGuiTableColumnFlags_WidthFixed, 75.0f);
         ImGui::TableSetupColumn("Read", ImGuiTableColumnFlags_WidthFixed, 52.0f);
@@ -1703,15 +1742,6 @@ void DetailView::render(AppState& state) {
             ImGui::TextDisabled("%s", ch.date_text.empty() ? "-" : ch.date_text.c_str());
 
             ImGui::TableSetColumnIndex(3);
-            if (ch.is_skipped) {
-                ImGui::TextColored(ImVec4(0.65f, 0.65f, 0.70f, 1.0f), "Skipped");
-            } else if (ch.is_read) {
-                ImGui::TextColored(ImVec4(0.42f, 0.85f, 0.55f, 1.0f), "Read");
-            } else {
-                ImGui::TextUnformatted("Unread");
-            }
-
-            ImGui::TableSetColumnIndex(4);
             if (ch.total_pages > 0) {
                 ImGui::Text("%d/%d", ch.read_pages, ch.total_pages);
             } else if (ch.read_pages > 0) {
@@ -1720,7 +1750,7 @@ void DetailView::render(AppState& state) {
                 ImGui::TextDisabled("-");
             }
 
-            ImGui::TableSetColumnIndex(5);
+            ImGui::TableSetColumnIndex(4);
             if (ch.cached_pages > 0) {
                 ImGui::Text("%d", ch.cached_pages);
             } else {
@@ -1729,7 +1759,7 @@ void DetailView::render(AppState& state) {
 
             // Toggle icons: checkbox is the whole control (no label text).
             ImGui::BeginDisabled(row_busy || detail_snap.is_novel);
-            ImGui::TableSetColumnIndex(6);
+            ImGui::TableSetColumnIndex(5);
             bool read_checked = ch.is_read;
             if (ImGui::Checkbox("##done", &read_checked)) {
                 toggle_read(state.client, plugin, manga_id, ch.id, read_checked, active_gen);
@@ -1738,7 +1768,7 @@ void DetailView::render(AppState& state) {
                 ImGui::SetTooltip(ch.is_read ? "Mark unread" : "Mark read");
             }
 
-            ImGui::TableSetColumnIndex(7);
+            ImGui::TableSetColumnIndex(6);
             bool skip_checked = ch.is_skipped;
             if (ImGui::Checkbox("##skip", &skip_checked)) {
                 toggle_skip(state.client, plugin, manga_id, ch.id, skip_checked, active_gen);
@@ -1748,7 +1778,7 @@ void DetailView::render(AppState& state) {
             }
             ImGui::EndDisabled();
 
-            ImGui::TableSetColumnIndex(8);
+            ImGui::TableSetColumnIndex(7);
             const std::string ch_slug = chapter_dir_slug(ch.number);
             const bool ready = chapter_cbz_ready(ch);
             ImGui::BeginDisabled(!ready || is_exporting);
