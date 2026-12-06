@@ -147,6 +147,31 @@ inline void init_style_and_fonts(float scale = 1.0f) {
         ImFontConfig cfg;
         cfg.SizePixels = font_size;
         io.Fonts->AddFontDefault(&cfg);
+        return;
+    }
+
+    // The Nerd Font face is Latin + Font Awesome only, so a title with Japanese/Korean
+    // or CJK punctuation (【】〜★) would draw fallback boxes. Merge a CJK face into the
+    // same ImFont so one PushFont still covers text and icons; ImGui 1.92 rasterizes
+    // glyphs lazily (RendererHasTextures), so the 44k-glyph face costs nothing until a
+    // glyph is actually drawn. Face 0 of NotoSansCJK is the JP face, whose cmap already
+    // covers JP/KR/SC/TC/HK.
+    static constexpr const char* kFallbackCandidates[] = {
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/win10/ARIALUNI.TTF",
+    };
+    for (const char* path : kFallbackCandidates) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            continue;
+        }
+        ImFontConfig merge;
+        merge.MergeMode = true; // keep the Latin/icons face for ASCII, fill only its gaps
+        merge.FontNo = 0;
+        if (io.Fonts->AddFontFromFileTTF(path, font_size, &merge) != nullptr) {
+            break;
+        }
     }
 }
 

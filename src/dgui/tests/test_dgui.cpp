@@ -636,3 +636,25 @@ TEST_CASE("library grid: pagination math") {
     CHECK(dgui::library_page_count(61, 30) == 3);
     CHECK(dgui::library_page_count(10, 0) == 1); // guard against a zero page size
 }
+
+TEST_CASE("fonts: Latin/icons face is merged with a CJK face so odd titles do not draw boxes") {
+    ImGui::CreateContext();
+    dgui::init_style_and_fonts();
+
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    REQUIRE(!atlas->Fonts.empty());
+    atlas->Build(); // no backend here, so glyphs are rasterized eagerly
+    ImFont* font = atlas->Fonts[0];
+
+    // One ImFont must cover plain ASCII, the Font Awesome icon range, and the CJK
+    // codepoints a manga title can carry; a missing glyph renders as a box on screen.
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(U'A')));
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0xF021))); // fa-refresh
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x65E5))); // 日
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0xAC00))); // 가
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x3042))); // あ
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x3010))); // 【
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x2605))); // ★
+
+    ImGui::DestroyContext();
+}
