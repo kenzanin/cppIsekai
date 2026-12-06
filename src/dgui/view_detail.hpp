@@ -53,6 +53,17 @@ struct ChapterItem {
 };
 
 /**
+ * \brief Detail reload trigger. A changed selection always loads; otherwise a
+ * pending reader position save needs exactly one reload, so the header
+ * (Continue Read + per-chapter read/cached counters) matches what the reader
+ * just wrote. Regression lock: the flag used to have no consumer, which left
+ * Continue Read pointing at the chapter the user had already left.
+ */
+[[nodiscard]] inline bool detail_needs_reload(bool selection_changed, bool position_dirty, bool has_selection) {
+    return has_selection && (selection_changed || position_dirty);
+}
+
+/**
  * \brief Cache/export directory stem for a chapter number (ch003, ch01.5).
  *        Mirrors the cache layout, so a chapter dir is the export sub-slug.
  */

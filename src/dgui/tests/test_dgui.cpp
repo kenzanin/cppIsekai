@@ -284,6 +284,15 @@ TEST_CASE("reader_resume_prefs: remembered direction+zoom restored, defaults oth
     CHECK(bad.zoom == doctest::Approx(1.0f)); // malformed token -> 100%, no crash
 }
 
+TEST_CASE("detail reload: a pending reader save reloads the header once, a cleared selection never loads") {
+    using dgui::detail_needs_reload;
+    CHECK(detail_needs_reload(true, false, true));  // picked a title
+    CHECK(detail_needs_reload(false, true, true)); // reader saved: Continue + counters refresh
+    CHECK_FALSE(detail_needs_reload(false, false, true));
+    CHECK_FALSE(detail_needs_reload(false, true, false)); // nothing selected: no load, no leak
+    CHECK_FALSE(detail_needs_reload(true, false, false));
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));

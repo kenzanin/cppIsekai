@@ -1193,7 +1193,9 @@ void DetailView::render(AppState& state) {
             return;
         }
 
-        if (state.selected_manga.plugin != loaded_plugin_ || state.selected_manga.id != loaded_id_) {
+        const bool selection_changed =
+            state.selected_manga.plugin != loaded_plugin_ || state.selected_manga.id != loaded_id_;
+        if (selection_changed) {
             loaded_plugin_ = state.selected_manga.plugin;
             loaded_id_ = state.selected_manga.id;
             ++request_gen_;
@@ -1212,14 +1214,23 @@ void DetailView::render(AppState& state) {
             enrich_error_.clear();
             enrich_cands_.clear();
             chosen_json_ = "{}";
+        }
 
-            if (!loaded_plugin_.empty() && !loaded_id_.empty()) {
-                loading_ = true;
-                trigger_load = true;
-                target = state.selected_manga;
-            } else {
-                loading_ = false;
+        const bool has_selection = !state.selected_manga.id.empty();
+        if (detail_needs_reload(selection_changed, state.position_dirty, has_selection)) {
+            // The reader moved the position and the per-chapter read/cache counters
+            // with it. Nothing else consumes this flag, so without the reload the
+            // header keeps the position it loaded *before* reading: "Continue Read"
+            // would then reopen -- and re-save -- the chapter the user already left.
+            state.position_dirty = false;
+            if (!selection_changed) {
+                ++request_gen_; // a same-title reload must invalidate the load already in flight
             }
+            loading_ = true;
+            trigger_load = true;
+            target = state.selected_manga;
+        } else if (!has_selection) {
+            loading_ = false; // selection cleared: nothing is in flight
         }
 
         active_gen = request_gen_;
@@ -1351,7 +1362,10 @@ void DetailView::render(AppState& state) {
 
     ImGui::BeginChild("DetailMeta", ImVec2(0.0f, kCoverH), false);
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-    ImGui::TextColored(dgui::colors::kText, "%s", display_title.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kText);
+    // Wrap: a 108-char title used to run off the card's right edge mid-word.
+    ImGui::TextWrapped("%s", display_title.c_str());
+    ImGui::PopStyleColor();
     ImGui::PopFont();
 
     // Meta as chips: plugin / status / cached -- the Web detail shows these as
