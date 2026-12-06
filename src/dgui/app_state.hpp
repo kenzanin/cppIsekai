@@ -138,7 +138,6 @@ struct AppState {
     TextureCache textures;
     BackgroundWorker worker; // shared by the admin views (plugins/settings/logs)
     View active_view = View::Library;
-    bool hide_done = false;
     bool daemon_online = false;
     bool library_dirty = false;
     bool position_dirty = false;

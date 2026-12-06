@@ -36,6 +36,7 @@ void register_library_read(Ctx& c) {
             row["read_ch"] = r.read_ch;
             row["status_flags"] = r.status_flags; // bit0 carries the New state (was has_update)
             row["pinned"] = r.pinned; // library-pin: grid Pinned section membership
+            row["dup_group"] = r.dup_group; // library-dedup: grid Dup filter/sort marker
             // library-ownership 3.2: derived upstream state drives the orphan
             // badge/filter; never stored, recomputed per request.
             const auto up = store.plugin_upstream(r.plugin);

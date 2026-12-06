@@ -81,10 +81,6 @@ void render_sidebar(dgui::AppState& state) {
         }
     }
 
-    ImGui::Separator();
-    ImGui::TextDisabled("Display");
-    ImGui::Checkbox("Hide Done", &state.hide_done);
-
     const float footer_height = ImGui::GetFrameHeightWithSpacing() * 2.2f;
     const float avail_y = ImGui::GetContentRegionAvail().y;
     if (avail_y > footer_height) {

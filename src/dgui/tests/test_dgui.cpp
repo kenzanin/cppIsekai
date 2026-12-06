@@ -16,6 +16,7 @@
 #include <imgui.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -524,4 +525,99 @@ TEST_CASE("reader controls: keyboard map, grid threshold, mode parse") {
     CHECK(prefs.mode == dgui::ReadMode::Spread);
     CHECK(prefs.direction == Direction::Rtl);
     CHECK(prefs.fit == dgui::FitMode::Height);
+}
+
+TEST_CASE("library grid: web-parity filters (plugin, text, 3-state badges)") {
+    dgui::LibraryItem a;
+    a.plugin = "atsumaru";
+    a.name = "Tower Dungeon";
+    a.total_ch = 10;
+    a.read_ch = 10; // done by progress
+    a.status_flags = 1; // is_new
+    a.dup_group = 3;
+    dgui::LibraryItem b;
+    b.plugin = "mangagoku";
+    b.name = "Blue Box";
+    b.total_ch = 10;
+    b.read_ch = 2;
+    b.status_flags = 4; // ongoing
+
+    dgui::LibraryFilter f;
+    CHECK(dgui::library_matches(a, f));
+    f.plugin = "atsumaru";
+    CHECK(dgui::library_matches(a, f));
+    CHECK_FALSE(dgui::library_matches(b, f));
+    f.plugin.clear();
+    std::snprintf(f.query, sizeof(f.query), "dungeon");
+    CHECK(dgui::library_matches(a, f));
+    CHECK_FALSE(dgui::library_matches(b, f));
+    f.query[0] = '\0';
+
+    f.done = dgui::TriFilter::Show;
+    CHECK(dgui::library_matches(a, f)); // read_ch >= total_ch derives done
+    CHECK_FALSE(dgui::library_matches(b, f));
+    f.done = dgui::TriFilter::Hide;
+    CHECK_FALSE(dgui::library_matches(a, f));
+    CHECK(dgui::library_matches(b, f));
+    f.done = dgui::TriFilter::Off;
+
+    f.is_new = dgui::TriFilter::Show;
+    CHECK(dgui::library_matches(a, f));
+    CHECK_FALSE(dgui::library_matches(b, f));
+    f.is_new = dgui::TriFilter::Off;
+    f.ongoing = dgui::TriFilter::Show;
+    CHECK_FALSE(dgui::library_matches(a, f));
+    CHECK(dgui::library_matches(b, f));
+    f.ongoing = dgui::TriFilter::Off;
+    f.dup = dgui::TriFilter::Show;
+    CHECK(dgui::library_matches(a, f));
+    CHECK_FALSE(dgui::library_matches(b, f));
+}
+
+TEST_CASE("library grid: sort direction, unknown progress, and tie-break") {
+    dgui::LibraryItem a;
+    a.name = "Alpha";
+    a.added_at = 100;
+    a.last_read_at = 50;
+    a.total_ch = 10;
+    a.read_ch = 5;
+    a.dup_group = 0;
+    dgui::LibraryItem b;
+    b.name = "Beta";
+    b.added_at = 200;
+    b.last_read_at = 10;
+    b.total_ch = 0; // unknown total -> progress -1, Web parity
+    b.read_ch = 3;
+    b.dup_group = 7;
+
+    CHECK(dgui::library_progress(a) == doctest::Approx(0.5));
+    CHECK(dgui::library_progress(b) == doctest::Approx(-1.0));
+
+    // recent read, desc (Web default): 50 > 10 -> a first
+    CHECK(dgui::library_less(a, b, dgui::LibrarySort::Read, true));
+    CHECK_FALSE(dgui::library_less(b, a, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_less(b, a, dgui::LibrarySort::Read, false));
+
+    // title asc/desc
+    CHECK(dgui::library_less(a, b, dgui::LibrarySort::Title, false));
+    CHECK(dgui::library_less(b, a, dgui::LibrarySort::Title, true));
+
+    // dup desc: uniques last (value -1)
+    CHECK(dgui::library_less(b, a, dgui::LibrarySort::Dup, true));
+    CHECK_FALSE(dgui::library_less(a, b, dgui::LibrarySort::Dup, true));
+
+    // equal sort value -> newest added first
+    dgui::LibraryItem c = a;
+    c.added_at = 300;
+    CHECK(dgui::library_less(c, a, dgui::LibrarySort::Read, true));
+    CHECK_FALSE(dgui::library_less(a, c, dgui::LibrarySort::Read, true));
+}
+
+TEST_CASE("library grid: pagination math") {
+    CHECK(dgui::library_page_count(0, 30) == 1);
+    CHECK(dgui::library_page_count(1, 30) == 1);
+    CHECK(dgui::library_page_count(30, 30) == 1);
+    CHECK(dgui::library_page_count(31, 30) == 2);
+    CHECK(dgui::library_page_count(61, 30) == 3);
+    CHECK(dgui::library_page_count(10, 0) == 1); // guard against a zero page size
 }
