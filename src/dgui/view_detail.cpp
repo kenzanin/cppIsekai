@@ -1263,42 +1263,49 @@ void DetailView::render(AppState& state) {
         !detail_snap.name.empty() ? detail_snap.name
                                   : (!state.selected_manga.title.empty() ? state.selected_manga.title : manga_id);
 
-    // Top bar: identity left, primary actions next, destructive actions on the far
-    // right behind a separator -- Remove next to Refresh was one slip away from
-    // deleting a title.
+    bool migrate_open = migrate_open_;
+
+    // Top bar: back navigation left, icon-only actions right. The title is NOT repeated
+    // here -- it already heads the metadata card below, and a long title pushed the
+    // right-aligned action cluster into the buttons.
     if (ImGui::Button("< Library")) {
         state.active_view = View::Library;
         return;
     }
-    ImGui::SameLine();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
-    ImGui::TextColored(dgui::colors::kText, "%s", display_title.c_str());
-    ImGui::PopFont();
 
     // Right-aligned action cluster, computed from label widths so it stays on the
     // right edge regardless of the title length. The "|" separator before Remove
     // costs its own text width plus one item spacing -- miss that and Remove clips.
-    const float actions_w = button_run_width({"Refresh", "Export CBZ", "Clear img cache", "Remove"}) +
+    const float actions_w = button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser,
+                                              icons::kExchange, icons::kTrash}) +
                             ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x;
     right_align(actions_w);
 
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
-    if (ImGui::Button(is_refreshing ? "Refreshing..." : "Refresh")) {
+    if (icon_button(icons::kRefresh, is_refreshing ? "Refreshing..." : "Refresh from the source")) {
         refresh_manga(state.client, plugin, manga_id, active_gen);
     }
     ImGui::EndDisabled();
 
     ImGui::SameLine();
     ImGui::BeginDisabled(is_exporting || is_removing);
-    if (ImGui::Button(is_exporting ? "Exporting..." : "Export CBZ")) {
+    if (icon_button(icons::kDownload, is_exporting ? "Exporting..." : "Export the cached pages as CBZ")) {
         export_cbz(state.client, plugin, manga_id, {}, active_gen);
     }
     ImGui::EndDisabled();
 
     ImGui::SameLine();
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
-    if (ImGui::Button("Clear img cache")) {
+    if (icon_button(icons::kEraser, "Clear this title's image cache")) {
         clear_image_cache(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!in_library || is_removing);
+    if (icon_button(icons::kExchange, in_library ? "Migrate this title to another plugin"
+                                                : "save to library to migrate")) {
+        migrate_open = true;
     }
     ImGui::EndDisabled();
 
@@ -1307,7 +1314,7 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kDanger);
     ImGui::BeginDisabled(is_removing);
-    if (ImGui::Button(is_removing ? "Removing..." : "Remove")) {
+    if (icon_button(icons::kTrash, is_removing ? "Removing..." : "Remove this title from the library")) {
         remove_manga(state.client, plugin, manga_id, active_gen);
     }
     ImGui::EndDisabled();
@@ -1407,11 +1414,11 @@ void DetailView::render(AppState& state) {
     if (primary_ch != nullptr) {
         primary_label += " (Ch. " + primary_ch->number_text + ")";
     }
-    // Primary action row: read first, then library state, then bulk/bulk-ish tools.
-    // A separator keeps "Pin / Mark All Read / Clear Read" visually apart from the
-    // read action so the destructive Clear Read is not adjacent to Start Read.
+    // Primary action row: icon-only like the Web detail, full text in the tooltip.
+    // A separator keeps "Mark All Read / Clear Read" visually apart from the read
+    // action so the destructive Clear Read is not adjacent to Start Read.
     ImGui::BeginDisabled(primary_ch == nullptr || detail_snap.is_novel);
-    if (ImGui::Button(primary_label.c_str())) {
+    if (icon_button(icons::kPlay, primary_label.c_str())) {
         state.open_reader(plugin, manga_id, primary_ch->number, primary_ch->id, display_title);
         ImGui::EndDisabled();
         ImGui::EndChild();
@@ -1425,11 +1432,11 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
 
     ImGui::BeginDisabled(chapters_snap.empty() || is_bulk_pending);
-    if (ImGui::Button("Mark All Read")) {
+    if (icon_button(icons::kCheckSquare, "Mark all chapters read")) {
         set_all_read(state.client, plugin, manga_id, true, active_gen);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Clear Read")) {
+    if (icon_button(icons::kMinusSquare, "Clear read flags on every chapter")) {
         set_all_read(state.client, plugin, manga_id, false, active_gen);
     }
     ImGui::EndDisabled();
@@ -1439,46 +1446,35 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
     const bool pin_busy = is_pin_pending;
     ImGui::BeginDisabled(!in_library || pin_busy);
-    if (ImGui::Button(pinned ? "Unpin" : "Pin")) {
+    if (icon_button(icons::kPin, !in_library ? "save to library to pin" : (pinned ? "Unpin this title" : "Pin this title"))) {
         set_pinned(state.client, plugin, manga_id, !pinned, active_gen);
     }
     ImGui::EndDisabled();
-    if (!in_library) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("not in library");
-    }
 
     ImGui::SameLine();
     ImGui::BeginDisabled(!in_library || is_dim_pending);
     // Dim Cover is the merged hide+dim toggle: hides the cover image and paints
     // the translucent black + blur overlay. Persisted per-title (saved row kDim
     // bit, status_flags bit6) -- the same flag the web UI reads.
-    if (ImGui::Button(dimmed ? "Remove Dim" : "Dim Cover")) {
+    if (icon_button(icons::kEyeSlash, !in_library ? "save to library to dim" : (dimmed ? "Remove the dim cover overlay" : "Dim the cover"))) {
         set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
         state.request_redraw = true; // off-screen POST lands later, but flip the label now
     }
     ImGui::EndDisabled();
-    if (!in_library) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("not in library");
-    }
 
     // Alt detail / alt cover: candidates come from the enrichment plugins
     // (same endpoints the Web detail wizards call); only saved titles enrich.
     ImGui::SameLine();
     ImGui::BeginDisabled(!in_library || enrich_busy);
-    if (ImGui::Button("Alt Detail")) {
+    if (icon_button(icons::kPencil, !in_library ? "save to library to enrich"
+                                               : "Alt detail: enrich title, synopsis, authors, artists, tags")) {
         open_enrich(state.client, plugin, manga_id, 1, active_gen);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Alt Cover")) {
+    if (icon_button(icons::kPicture, !in_library ? "save to library to enrich" : "Alt cover: candidate covers")) {
         open_enrich(state.client, plugin, manga_id, 2, active_gen);
     }
     ImGui::EndDisabled();
-    if (!in_library) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("save to library to enrich");
-    }
 
     ImGui::EndChild();
     ImGui::EndChild();
@@ -1655,6 +1651,16 @@ void DetailView::render(AppState& state) {
             enrich_kind_ = 0;
         }
     }
+
+    // Migrate modal: the sidebar entry is gone, migration is per-title from here.
+    if (migrate_open) {
+        ImGui::SetNextWindowSize(ImVec2(420.0f, 220.0f), ImGuiCond_Appearing);
+        if (ImGui::Begin("Migrate title", &migrate_open, ImGuiWindowFlags_NoCollapse)) {
+            migrate_view_.render(state);
+        }
+        ImGui::End();
+    }
+    migrate_open_ = migrate_open; // Begin() clears the flag when the window is closed
 
     ImGui::Separator();
 

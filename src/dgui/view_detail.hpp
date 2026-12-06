@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app_state.hpp"
+#include "view_tools.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -340,6 +341,8 @@ private:
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
+    bool migrate_open_ = false; // Detail-hosted migrate modal (no sidebar view)
+    MigrateView migrate_view_;
     int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
     bool enrich_busy_ = false;
     std::string enrich_error_;

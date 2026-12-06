@@ -8,6 +8,7 @@
 #include "app_state.hpp"
 #include "http_client.hpp"
 #include "image_loader.hpp"
+#include "ui_style.hpp"
 #include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_reader.hpp"
@@ -515,6 +516,30 @@ TEST_CASE("reader controls: keyboard map, grid threshold, mode parse") {
     CHECK(prefs.mode == dgui::ReadMode::Spread);
     CHECK(prefs.direction == Direction::Rtl);
     CHECK(prefs.fit == dgui::FitMode::Height);
+}
+
+TEST_CASE("detail icons: every glyph is a 3-byte UTF-8 Font Awesome codepoint") {
+    // A mistyped escape renders as "?" on screen and nobody notices in a diff, so
+    // decode each glyph back to its codepoint and require the private-use range the
+    // patched Nerd Font fills with Font Awesome.
+    const char* glyphs[] = {
+        dgui::icons::kRefresh,   dgui::icons::kDownload,    dgui::icons::kEraser,
+        dgui::icons::kTrash,     dgui::icons::kPin,         dgui::icons::kEyeSlash,
+        dgui::icons::kPencil,    dgui::icons::kPicture,     dgui::icons::kExchange,
+        dgui::icons::kArrowLeft, dgui::icons::kCheckSquare, dgui::icons::kMinusSquare,
+        dgui::icons::kPlay,
+    };
+    for (const char* g : glyphs) {
+        const auto bytes = std::string(g);
+        REQUIRE(bytes.size() == 3);
+        const auto b0 = static_cast<unsigned char>(bytes[0]);
+        const auto b1 = static_cast<unsigned char>(bytes[1]);
+        const auto b2 = static_cast<unsigned char>(bytes[2]);
+        CHECK(b0 == 0xEF); // U+F000..U+F3FF all encode as EF xx xx
+        const std::uint32_t cp = ((b0 & 0x0Fu) << 12) | ((b1 & 0x3Fu) << 6) | (b2 & 0x3Fu);
+        CHECK(cp >= 0xF000u);
+        CHECK(cp <= 0xF3FFu);
+    }
 }
 
 TEST_CASE("library grid: web-parity filters (plugin, text, 3-state badges)") {

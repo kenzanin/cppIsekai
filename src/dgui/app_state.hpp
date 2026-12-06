@@ -33,7 +33,6 @@ enum class View {
     Plugins,
     Settings,
     Logs,
-    Migrate,
 };
 
 /**
