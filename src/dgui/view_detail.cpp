@@ -1373,6 +1373,19 @@ void DetailView::render(AppState& state) {
         ImGui::SameLine();
         meta_chip("cached", dgui::colors::kTextFaint);
     }
+    // ImGui renders text as vertices, so nothing on this page is selectable; the
+    // title gets an explicit button instead of a read-only field that would draw
+    // an input frame over a heading.
+    // ponytail: whole title only. Add drag-selection (ImGui's selectable-text
+    // demo) when a view actually needs to copy part of a string.
+    // +one ItemSpacing: button_run_width drops the trailing gap that right_align
+    // re-adds via SameLine, which pushed the frame past the child's right edge.
+    right_align(button_run_width({"Copy title"}) + ImGui::GetStyle().ItemSpacing.x);
+    if (ImGui::Button("Copy title")) {
+        ImGui::SetClipboardText(display_title.c_str());
+        status_msg_ = "Title copied to clipboard";
+        state.request_redraw = true; // the message paints above the header, already drawn this frame
+    }
 
     if (!detail_snap.authors.empty()) {
         ImGui::TextDisabled("Author: %s", detail_snap.authors.c_str());
