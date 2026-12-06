@@ -41,6 +41,17 @@ inline const char* image_mime(std::string_view name) {
     return "application/octet-stream";
 }
 
+/** \brief True when a fetch answer carries image bytes: a 2xx whose
+ *  content-type is an image type (absent counts as unknown, not a refusal).
+ *  Some edges answer a bot/hotlink interstitial with 200 text/html, which the
+ *  image fetch retries instead of storing. */
+inline bool img_looks_image(long status, std::string_view content_type) {
+    if (status < 200 || status >= 300) {
+        return false;
+    }
+    return content_type.empty() || content_type.starts_with("image/");
+}
+
 // Status / body / mime of the /cache/img answer.
 struct ImgReply {
     int code{};

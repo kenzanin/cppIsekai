@@ -1,6 +1,8 @@
 #include "http.hpp"
 #include "http_routes.hpp"
 
+#include "http/img.hpp" // img_looks_image
+
 #include "fetch/fetch.hpp"
 #include "plugin/http_client.hpp" // cookie_jar_path: one owner for the plugin jar path
 #include "reader/cover_worker.hpp"
@@ -52,8 +54,29 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             rq.headers.emplace_back("Range", "bytes=" + range);
         }
         const fetch::Result r = fetch::sync(rq, proxy);
-        if (r.error.empty() && r.status >= 200 && r.status < 300) {
+        const auto content_type = [](const fetch::Result& res) {
+            const auto it = res.headers.find("content-type");
+            return it == res.headers.end() ? std::string{} : it->second;
+        };
+        if (r.error.empty() && img_looks_image(r.status, content_type(r))) {
             return r.body;
+        }
+        // Browser-fingerprinted requests get a bot/hotlink interstitial from some
+        // edges (uploads.mangadex.org answers 200 text/html to a Chrome profile),
+        // so one retry drops the emulation, the referer and the spoofed UA.
+        // ponytail: unconditional single retry; make it a manifest knob when a
+        // second host needs a different recovery.
+        fetch::Request honest = rq;
+        honest.plain = true;
+        honest.profile.clear();
+        honest.ua_header = "cppIsekai/1.0";
+        honest.headers.clear();
+        if (!range.empty()) {
+            honest.headers.emplace_back("Range", "bytes=" + range);
+        }
+        const fetch::Result r2 = fetch::sync(honest, proxy);
+        if (r2.error.empty() && img_looks_image(r2.status, content_type(r2))) {
+            return r2.body;
         }
         return std::nullopt;
     };

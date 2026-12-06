@@ -165,3 +165,12 @@ TEST_CASE("img: plugin identity rides the fetch (referer plumbing)") {
     CHECK(state->calls == calls);
     CHECK(state->last_plugin == "mangadex"); // unchanged: no fetch happened
 }
+
+TEST_CASE("img_looks_image rejects a 2xx interstitial, accepts real bytes") {
+    CHECK(img_looks_image(200, "image/jpeg"));
+    CHECK(img_looks_image(200, "image/webp; qs=0.9"));
+    CHECK(img_looks_image(200, "")); // unknown type is not a refusal
+    CHECK_FALSE(img_looks_image(404, "image/jpeg"));
+    // uploads.mangadex.org: 200 text/html bot/hotlink challenge
+    CHECK_FALSE(img_looks_image(200, "text/html"));
+}
