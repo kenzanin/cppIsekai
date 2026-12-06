@@ -29,7 +29,6 @@ constexpr NavItem kNavItems[] = {
     {dgui::View::Plugins, "Plugins"},
     {dgui::View::Settings, "Settings"},
     {dgui::View::Logs, "Logs"},
-    {dgui::View::Enrichment, "Enrichment"},
     {dgui::View::Migrate, "Migrate"},
 };
 
@@ -44,9 +43,6 @@ const char* view_label(dgui::View v) {
     if (v == dgui::View::Reader) {
         return "Reader";
     }
-    if (v == dgui::View::Enrichment) {
-        return "Enrichment";
-    }
     if (v == dgui::View::Migrate) {
         return "Migrate";
     }
@@ -59,29 +55,42 @@ const char* view_label(dgui::View v) {
 }
 
 void render_sidebar(dgui::AppState& state) {
-    ImGui::BeginChild("Sidebar", ImVec2(200, 0), true);
+    ImGui::BeginChild("Sidebar", ImVec2(220, 0), ImGuiChildFlags_Borders);
 
-    ImGui::TextUnformatted("cppIsekai");
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
+    ImGui::TextColored(dgui::colors::kText, "cppIsekai");
     ImGui::SameLine();
     ImGui::TextDisabled("v0.2.0");
-    ImGui::Separator();
+    ImGui::Spacing();
+    ImGui::TextDisabled("NAVIGATION");
+    ImGui::Spacing();
 
-    ImGui::TextDisabled("Navigation");
-    const ImVec4 active_btn_col = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+    // Nav rows are flat text with an emerald left bar on the active one -- the Web header
+    // uses a tinted background instead of a bordered button, and buttons here read as
+    // clickable cards competing with the grid.
     for (const auto& item : kNavItems) {
         const bool is_active = (state.active_view == item.view);
+        const ImVec2 row_min = ImGui::GetCursorScreenPos();
         if (is_active) {
-            ImGui::PushStyleColor(ImGuiCol_Button, active_btn_col);
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                row_min, ImVec2(row_min.x + 3.0f, row_min.y + 32.0f), ImGui::ColorConvertFloat4ToU32(dgui::colors::kAccent),
+                2.0f);
         }
-        if (ImGui::Button(item.label, ImVec2(-1.0f, 36.0f))) {
+        ImGui::PushStyleColor(ImGuiCol_Button, is_active ? dgui::colors::kFrame : ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, dgui::colors::kHover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, dgui::colors::kBorder);
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_Text, is_active ? dgui::colors::kText : dgui::colors::kTextDim);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        if (ImGui::Button(item.label, ImVec2(-1.0f, 32.0f))) {
             state.active_view = item.view;
         }
-        if (is_active) {
-            ImGui::PopStyleColor();
-        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(5);
     }
+    ImGui::PopStyleVar();
 
-    const float footer_height = ImGui::GetFrameHeightWithSpacing() * 2.2f;
+    const float footer_height = ImGui::GetTextLineHeightWithSpacing() * 2.6f;
     const float avail_y = ImGui::GetContentRegionAvail().y;
     if (avail_y > footer_height) {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + avail_y - footer_height);
@@ -89,9 +98,9 @@ void render_sidebar(dgui::AppState& state) {
 
     ImGui::Separator();
     if (state.daemon_online) {
-        ImGui::TextColored(ImVec4(0.40f, 0.85f, 0.50f, 1.0f), "Daemon: Online");
+        ImGui::TextColored(dgui::colors::kAccent, "Daemon: Online");
     } else {
-        ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.25f, 1.0f), "Daemon: Offline");
+        ImGui::TextColored(dgui::colors::kWarn, "Daemon: Offline");
     }
     ImGui::TextDisabled("%s", state.client.base_url().c_str());
 
@@ -101,11 +110,17 @@ void render_sidebar(dgui::AppState& state) {
 void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui::SearchView& search_view,
                     dgui::DetailView& detail_view, dgui::ReaderView& reader_view, dgui::PluginsView& plugins_view,
                     dgui::SettingsView& settings_view, dgui::LogsView& logs_view,
-                    dgui::EnrichmentView& enrich_view, dgui::MigrateView& migrate_view) {
+                    dgui::MigrateView& migrate_view) {
     ImGui::BeginChild("Content", ImVec2(0, 0), false);
 
-    ImGui::Text("%s", view_label(state.active_view));
-    ImGui::Separator();
+    // View title: larger, no separator under it -- each view draws its own action row
+    // directly below, so a separator there would read as two stacked dividers.
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 6.0f));
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+    ImGui::TextColored(dgui::colors::kText, "%s", view_label(state.active_view));
+    ImGui::PopFont();
+    ImGui::PopStyleVar();
+    ImGui::Spacing();
 
     switch (state.active_view) {
     case dgui::View::Library:
@@ -128,9 +143,6 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
         break;
     case dgui::View::Logs:
         logs_view.render(state);
-        break;
-    case dgui::View::Enrichment:
-        enrich_view.render(state);
         break;
     case dgui::View::Migrate:
         migrate_view.render(state);
@@ -182,7 +194,6 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::PluginsView plugins_view;
         dgui::SettingsView settings_view;
         dgui::LogsView logs_view;
-        dgui::EnrichmentView enrich_view;
         dgui::MigrateView migrate_view;
 
         while (!glfwWindowShouldClose(window)) {
@@ -212,7 +223,7 @@ int main(int /*argc*/, char** /*argv*/) {
             render_sidebar(state);
             ImGui::SameLine();
             render_content(state, library_view, search_view, detail_view, reader_view, plugins_view, settings_view,
-                           logs_view, enrich_view, migrate_view);
+                           logs_view, migrate_view);
             ImGui::End();
 
             ImGui::Render();

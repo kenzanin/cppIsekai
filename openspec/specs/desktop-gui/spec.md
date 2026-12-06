@@ -41,18 +41,22 @@ The desktop GUI MUST provide view parity with the Web UI for Library, Search, Ma
 
 ### Requirement: REQ-DGUI-05
 
-The desktop GUI MUST expose the enrichment wizard and the migrate flow, matching the Web UI's capabilities via the existing daemon JSON endpoints.
-
-#### Scenario: Enrichment in the desktop GUI
-
-- **WHEN** The user opens enrichment for a title
-- **THEN** The view lists candidates from the daemon, applies a chosen cover/metadata, and resets the choice
+The desktop GUI MUST expose the migrate flow as a sidebar view via the existing daemon JSON endpoints. Enrichment MUST NOT be a top-level sidebar view: per-title enrichment stays reachable from the Detail view (Alt Detail / Alt Cover candidates, apply, reset).
 
 #### Scenario: Migrate in the desktop GUI
 
 - **WHEN** The user migrates a title to another plugin
 - **THEN** The view posts the migration, refreshes the library, and reports the outcome
 
+#### Scenario: Enrichment is per-title only
+
+- **WHEN** The user opens the desktop sidebar
+- **THEN** No Enrichment entry is listed; enrichment is reached from the Detail view of a title
+
+#### Scenario: Enrichment endpoints unchanged
+
+- **WHEN** The Detail view requests enrichment candidates or resets a choice
+- **THEN** The same /api/enrichment endpoints answer as before
 ### Requirement: REQ-DGUI-06
 
 The desktop reader top bar MUST expose the same control groups as the Web reader, in the same order: reading mode, zoom (out button, preset select with fit W / fit H / 1:1 / custom percentage, in button), direction (ltr/rtl), then the `n / m` page label, the chapter dropdown listing every chapter, and an exit-to-detail button. The mode select MUST only offer modes the renderer can draw.

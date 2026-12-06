@@ -33,7 +33,6 @@ enum class View {
     Plugins,
     Settings,
     Logs,
-    Enrichment,
     Migrate,
 };
 
@@ -393,7 +392,7 @@ struct GridMetrics {
  * \brief Compute responsive grid column count and uniform card/cover sizes.
  */
 [[nodiscard]] inline GridMetrics compute_grid_metrics(float avail_w, float min_card_w = 176.0f,
-                                                      float footer_h = 108.0f) {
+                                                      float footer_h = 140.0f) {
     GridMetrics m;
     m.spacing_x = ImGui::GetStyle().ItemSpacing.x;
     m.cols = std::max(1, static_cast<int>((avail_w + m.spacing_x) / (min_card_w + m.spacing_x)));

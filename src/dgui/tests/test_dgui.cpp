@@ -87,7 +87,7 @@ TEST_CASE("compute_grid_metrics: column math, clamps, and cover aspect") {
     CHECK(wide.card_w == doctest::Approx(193.6f));       // (1000-8*4)/5
     CHECK(wide.cover_w == doctest::Approx(177.6f));      // card_w - 2*8
     CHECK(wide.cover_h == doctest::Approx(252.192f));    // cover_w * 1.42
-    CHECK(wide.card_h == doctest::Approx(360.192f));     // cover_h + footer 108
+    CHECK(wide.card_h == doctest::Approx(392.192f));     // cover_h + footer 140 (title 2 lines + meta + chip row)
 
     const dgui::GridMetrics narrow = dgui::compute_grid_metrics(100.0f);
     CHECK(narrow.cols == 1);
@@ -475,18 +475,9 @@ TEST_CASE("join_names: display join and empty list") {
     CHECK(dgui::join_names({"A", "B"}) == "A, B");
 }
 
-TEST_CASE("admin extras: enrichment source list and plugin picker parsing") {
-    std::vector<dgui::EnrichSource> sources;
-    std::string err;
-    REQUIRE(dgui::parse_enrich_sources(
-        R"({"ok":true,"sources":[{"id":"md","name":"MangaDex","website":"https://md"},{"id":"mu","name":"MangaUpdates"}]})",
-        sources, err));
-    REQUIRE(sources.size() == 2);
-    CHECK(sources[0].id == "md");
-    CHECK(sources[0].website == "https://md");
-    CHECK(sources[1].name == "MangaUpdates");
-
+TEST_CASE("admin extras: migrate plugin picker parsing") {
     std::vector<dgui::MigratePlugin> plugins;
+    std::string err;
     REQUIRE(dgui::parse_migrate_plugins(
         R"({"plugins":[{"id":1,"key":"a","name":"A","enabled":true},{"id":2,"key":"b","enabled":false}]})",
         plugins, err));
@@ -496,13 +487,12 @@ TEST_CASE("admin extras: enrichment source list and plugin picker parsing") {
     CHECK_FALSE(dgui::parse_migrate_plugins("junk", plugins, err));
 }
 
-TEST_CASE("admin extras: migrate and reset request bodies escape strings") {
+TEST_CASE("admin extras: migrate request body escapes strings") {
     const auto body = dgui::migrate_request_body("p\"q", "a/b", "to", "s l");
     CHECK(body.find(R"("from_plugin":"p\"q")") != std::string::npos);
     CHECK(body.find(R"("from_slug":"a/b")") != std::string::npos);
     CHECK(body.find(R"("to_plugin":"to")") != std::string::npos);
     CHECK(body.find(R"("to_slug":"s l")") != std::string::npos);
-    CHECK(dgui::enrich_reset_body("p", "s", "cover").find(R"("mode":"cover")") != std::string::npos);
 }
 
 TEST_CASE("reader controls: keyboard map, grid threshold, mode parse") {

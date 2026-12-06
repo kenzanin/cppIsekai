@@ -1,0 +1,1 @@
+Remove the top-level Enrichment view from the desktop sidebar. Enrichment is a per-title action already reachable from the Detail view (Alt Detail / Alt Cover, reset); a global sidebar page duplicated it and required a selected title before doing anything. Migrate stays a sidebar entry.
