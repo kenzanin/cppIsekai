@@ -292,6 +292,9 @@ void ReaderView::render(AppState& state) {
         ImGui::SameLine();
         const char* presets[] = {"Fit W", "Fit H", "1:1", "Custom %"};
         int preset = fit_ == FitMode::Width ? 0 : (fit_ == FitMode::Height ? 1 : 2);
+        // Without an explicit width ImGui sizes a combo at 65% of the window and pushes
+        // everything after it (chapter dropdown, Back to Detail) off the right edge.
+        ImGui::SetNextItemWidth(110.0f);
         if (ImGui::Combo("##preset", &preset, presets, 4)) {
             fit_ = preset == 0 ? FitMode::Width : (preset == 1 ? FitMode::Height : FitMode::Original);
             pending_page = page;
