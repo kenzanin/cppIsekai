@@ -233,6 +233,19 @@
             class="px-4 py-1.5 text-sm rounded bg-red-900/70 hover:bg-red-800 text-red-100 disabled:opacity-40"
             x-text="restarting ? 'Restarting…' : 'Restart server'"></button>
   </div>
+
+  <section class="mt-8 border border-zinc-800 rounded p-4">
+    <h2 class="text-sm uppercase tracking-wide text-zinc-200 mb-2">Cache</h2>
+    <p class="text-sm text-zinc-200 mb-3">Clear cached API responses and downloaded images. Per-title image clear is on the manga detail page.</p>
+    <div class="flex gap-2 items-center">
+      <button @click="clearApiCache()" :disabled="clearingApi"
+              class="px-3 py-1.5 text-sm rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
+              x-text="clearingApi ? 'Clearing…' : 'Clear API cache'"></button>
+      <button @click="clearImageCache()" :disabled="clearingImg"
+              class="px-3 py-1.5 text-sm rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
+              x-text="clearingImg ? 'Clearing…' : 'Clear image cache (all)'"></button>
+    </div>
+  </section>
 </div>
 <script>
 function settingsPage() {
@@ -246,6 +259,7 @@ function settingsPage() {
                   'log.level': ['trace', 'debug', 'info', 'warning', 'error'] };
   return {
     knobs: [], fetchProfiles: [], dirty: {}, reveal: {}, loading: true, saving: false, err: '', note: '', restarting: false,
+    clearingApi: false, clearingImg: false,
     async boot() {
       try {
         const j = await (await fetch('/config')).json();
@@ -279,6 +293,24 @@ function settingsPage() {
       this.restarting = true;
       if (window.__srvRestart) { await window.__srvRestart(); window.toast('success', 'Restarting'); }
       else window.toast('error', 'Restart hook unavailable');
+    },
+    async clearApiCache() {
+      this.clearingApi = true;
+      try {
+        const r = await fetch('/plugins/cache-clear', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) window.toast('success', 'API cache cleared'); else window.toast('error', 'API cache clear failed');
+      } catch (e) { window.toast('error', 'API cache clear failed'); }
+      this.clearingApi = false;
+    },
+    async clearImageCache() {
+      this.clearingImg = true;
+      try {
+        const r = await fetch('/api/cache/clear-images', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) window.toast('success', 'Image cache cleared'); else window.toast('error', 'Image cache clear failed');
+      } catch (e) { window.toast('error', 'Image cache clear failed'); }
+      this.clearingImg = false;
     },
     async save() {
       this.saving = true; this.err = ''; this.note = '';

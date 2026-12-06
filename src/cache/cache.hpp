@@ -123,6 +123,10 @@ public:
     std::size_t purge_pair(const std::string& plugin, const std::string& slug,
                            const std::vector<std::string>& cover_urls);
 
+    /** \brief Drop every cached image (img/ pool). Clears the in-memory index
+     *  entries under img/ and removes the files. Returns removed entry count. */
+    std::size_t purge_all_images();
+
     /** \brief Extension-free cover lookup (D1): scan the boot index for
      *  img/<plugin>/covers/<sha1(url)-16>.<ext>; old formats keep serving.
      *  nullopt when absent. */

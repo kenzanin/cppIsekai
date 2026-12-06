@@ -301,6 +301,30 @@ TEST_CASE("cache: purge_pair drops the pair's pages+cover, leaves neighbours (li
     CHECK(fs::path(*again).parent_path().parent_path().filename() == cache::slug_dir("solo-leveling"));
 }
 
+TEST_CASE("cache: purge_all_images drops every image, leaves non-img entries (settings clear-all)") {
+    TempRoot root;
+    auto state = std::make_shared<FakeState>();
+    cache::Cache cache(cache::Config{root.path.string(), 1 << 20},
+                       [state](const std::string& k, const std::string&) { return state->get(k); });
+
+    const cache::Cache::PageCtx pg{.plugin = "mangadex", .slug = "one", .chapter = 1, .page = 1};
+    const auto p = cache.img_store("http://x/p1.png", "B", {}, pg);
+    const cache::Cache::CoverCtx cv{.url = "http://x/c.png", .plugin = "mangadex", .w = 800, .h = 1200,
+                                     .ratio = 0.6667, .cover = true};
+    const auto c = cache.img_store("http://x/c.png", "F", cv, {});
+    REQUIRE(ok(p));
+    REQUIRE(ok(c));
+    // Non-image entry (api envelope) must survive.
+    const auto api = cache.store("api:mangadex:search:a", "api", "{}", "api/mangadex/search/a.json");
+    REQUIRE(ok(api));
+
+    const auto removed = cache.purge_all_images();
+    CHECK(removed >= 2);
+    CHECK_FALSE(fs::exists(*p));
+    CHECK_FALSE(fs::exists(*c));
+    CHECK(fs::exists(*api));
+}
+
 // V3 (cache-layout-v3): context-aware landing paths, sidecar, extension-free lookup.
 TEST_CASE("cache v3: page landing paths + duplicate chapter disambiguation") {
     TempRoot root;

@@ -298,6 +298,7 @@ public:
 private:
     void load_manga(const HttpClient& client, const SelectedManga& target, std::uint64_t gen);
     void refresh_manga(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
+    void clear_image_cache(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
     // `chapter_slug` empty exports the whole manga; "chNNN" exports one chapter.
     void export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
                     const std::string& chapter_slug, std::uint64_t gen);

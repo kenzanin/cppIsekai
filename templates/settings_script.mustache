@@ -10,6 +10,7 @@ function settingsPage() {
                   'log.level': ['trace', 'debug', 'info', 'warning', 'error'] };
   return {
     knobs: [], fetchProfiles: [], dirty: {}, reveal: {}, loading: true, saving: false, err: '', note: '', restarting: false,
+    clearingApi: false, clearingImg: false,
     async boot() {
       try {
         const j = await (await fetch('/config')).json();
@@ -43,6 +44,24 @@ function settingsPage() {
       this.restarting = true;
       if (window.__srvRestart) { await window.__srvRestart(); window.toast('success', 'Restarting'); }
       else window.toast('error', 'Restart hook unavailable');
+    },
+    async clearApiCache() {
+      this.clearingApi = true;
+      try {
+        const r = await fetch('/plugins/cache-clear', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) window.toast('success', 'API cache cleared'); else window.toast('error', 'API cache clear failed');
+      } catch (e) { window.toast('error', 'API cache clear failed'); }
+      this.clearingApi = false;
+    },
+    async clearImageCache() {
+      this.clearingImg = true;
+      try {
+        const r = await fetch('/api/cache/clear-images', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.ok) window.toast('success', 'Image cache cleared'); else window.toast('error', 'Image cache clear failed');
+      } catch (e) { window.toast('error', 'Image cache clear failed'); }
+      this.clearingImg = false;
     },
     async save() {
       this.saving = true; this.err = ''; this.note = '';

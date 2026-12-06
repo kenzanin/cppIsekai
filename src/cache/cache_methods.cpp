@@ -103,6 +103,28 @@ std::size_t Cache::purge_pair(const std::string& plugin, const std::string& slug
     return removed;
 }
 
+std::size_t Cache::purge_all_images() {
+    std::scoped_lock lock(mu_);
+    const std::string img_prefix = (fs::path(conf_.root) / "img").string();
+    std::size_t removed = 0;
+    std::int64_t freed = 0;
+    std::error_code ec;
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (it->first.rfind(img_prefix, 0) != 0) {
+            ++it;
+            continue;
+        }
+        fs::remove(it->first, ec);
+        freed += it->second.bytes;
+        it = entries_.erase(it);
+        ++removed;
+    }
+    bytes_ -= freed;
+    // sweep residual files/empty dirs (entries_ may be partial)
+    fs::remove_all(img_prefix, ec);
+    return removed;
+}
+
 std::optional<std::string> Cache::ensure(const std::string& key, const std::string& kind, const std::string& rel_path) {
     // ponytail: one lock across the (blocking) fetch serializes concurrent
     // misses; per-key inflight dedup when parallel workers actually starve.

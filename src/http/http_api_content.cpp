@@ -179,6 +179,33 @@ void register_content(Ctx& c) {
         return r;
     });
 
+    // Image cache clear. {plugin,slug} = one title (pages); empty = all images.
+    CROW_ROUTE(app, "/api/cache/clear-images").methods(crow::HTTPMethod::POST)([&](const crow::request& req) {
+        glz::generic body;
+        std::string plugin, slug;
+        if (!req.body.empty()) {
+            if (glz::read_json(body, req.body) != glz::error_code{} || !body.is_object()) {
+                crow::response r{400, R"({"ok":false,"error":"invalid json"})"};
+                r.set_header("Content-Type", "application/json");
+                return r;
+            }
+            const auto& o = body.get_object();
+            const auto* p = o.find("plugin");
+            const auto* s = o.find("slug");
+            plugin = (p != o.end() && p->second.is_string()) ? p->second.get_string() : "";
+            slug = (s != o.end() && s->second.is_string()) ? s->second.get_string() : "";
+        }
+        const std::size_t n = (!plugin.empty() && !slug.empty())
+                                  ? images.purge_pair(plugin, slug, {})
+                                  : images.purge_all_images();
+        crow::json::wvalue out;
+        out["ok"] = true;
+        out["removed"] = static_cast<std::int64_t>(n);
+        crow::response r{out};
+        r.set_header("Content-Type", "application/json");
+        return r;
+    });
+
     // Serve-through image cache: hit = disk, miss+online = fetch+store+serve,
     // miss+offline = 404. Mime from the stored file's extension.
     // V3 (cache-layout-v3 D6): optional context params (plugin, slug, ch,

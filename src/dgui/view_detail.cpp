@@ -775,6 +775,45 @@ void DetailView::refresh_manga(const HttpClient& client, const std::string& plug
     });
 }
 
+void DetailView::clear_image_cache(const HttpClient& client, const std::string& plugin, const std::string& id,
+                                   std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (refreshing_ || loading_) {
+            return;
+        }
+        refreshing_ = true;
+        error_.clear();
+        status_msg_ = "Clearing image cache...";
+    }
+
+    worker_.post([this, client, plugin, id, gen]() {
+        std::string payload;
+        if (glz::write_json(detail::RemoveLibraryRequest{plugin, id}, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) { refreshing_ = false; error_ = "Failed to serialize request"; status_msg_.clear(); }
+            return;
+        }
+        const HttpResponse resp = client.post_json("/api/cache/clear-images", payload);
+        const bool ok = resp.ok();
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        refreshing_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (!ok) {
+            error_ = resp.status == 0 ? "Cannot reach daemon" : "HTTP " + std::to_string(resp.status);
+            status_msg_.clear();
+            return;
+        }
+        status_msg_ = "Image cache cleared";
+        error_.clear();
+        load_manga(client, SelectedManga{plugin, id, detail_.name}, gen);
+    });
+}
+
 void DetailView::export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
                             const std::string& chapter_slug, std::uint64_t gen) {
     const bool single_chapter = !chapter_slug.empty();
@@ -1234,6 +1273,13 @@ void DetailView::render(AppState& state) {
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
     if (ImGui::Button(is_refreshing ? "Refreshing..." : "Refresh")) {
         refresh_manga(state.client, plugin, manga_id, active_gen);
+    }
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
+    if (ImGui::Button("Clear img cache")) {
+        clear_image_cache(state.client, plugin, manga_id, active_gen);
     }
     ImGui::EndDisabled();
 
