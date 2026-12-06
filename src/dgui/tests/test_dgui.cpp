@@ -11,6 +11,7 @@
 #include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_reader.hpp"
+#include "view_tools.hpp"
 
 #include <imgui.h>
 
@@ -481,4 +482,34 @@ TEST_CASE("join_names: display join and empty list") {
     CHECK(dgui::join_names({}) == "");
     CHECK(dgui::join_names({"A"}) == "A");
     CHECK(dgui::join_names({"A", "B"}) == "A, B");
+}
+
+TEST_CASE("admin extras: enrichment source list and plugin picker parsing") {
+    std::vector<dgui::EnrichSource> sources;
+    std::string err;
+    REQUIRE(dgui::parse_enrich_sources(
+        R"({"ok":true,"sources":[{"id":"md","name":"MangaDex","website":"https://md"},{"id":"mu","name":"MangaUpdates"}]})",
+        sources, err));
+    REQUIRE(sources.size() == 2);
+    CHECK(sources[0].id == "md");
+    CHECK(sources[0].website == "https://md");
+    CHECK(sources[1].name == "MangaUpdates");
+
+    std::vector<dgui::MigratePlugin> plugins;
+    REQUIRE(dgui::parse_migrate_plugins(
+        R"({"plugins":[{"id":1,"key":"a","name":"A","enabled":true},{"id":2,"key":"b","enabled":false}]})",
+        plugins, err));
+    REQUIRE(plugins.size() == 1);
+    CHECK(plugins[0].key == "a");
+    CHECK(plugins[0].name == "A");
+    CHECK_FALSE(dgui::parse_migrate_plugins("junk", plugins, err));
+}
+
+TEST_CASE("admin extras: migrate and reset request bodies escape strings") {
+    const auto body = dgui::migrate_request_body("p\"q", "a/b", "to", "s l");
+    CHECK(body.find(R"("from_plugin":"p\"q")") != std::string::npos);
+    CHECK(body.find(R"("from_slug":"a/b")") != std::string::npos);
+    CHECK(body.find(R"("to_plugin":"to")") != std::string::npos);
+    CHECK(body.find(R"("to_slug":"s l")") != std::string::npos);
+    CHECK(dgui::enrich_reset_body("p", "s", "cover").find(R"("mode":"cover")") != std::string::npos);
 }

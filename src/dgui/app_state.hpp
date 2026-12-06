@@ -33,6 +33,8 @@ enum class View {
     Plugins,
     Settings,
     Logs,
+    Enrichment,
+    Migrate,
 };
 
 /**
@@ -139,6 +141,7 @@ struct AppState {
     bool hide_done = false;
     bool daemon_online = false;
     bool library_dirty = false;
+    bool position_dirty = false;
     // Set by a view when it changed state the current frame already drew around
     // (the loop is event driven, so an unrequested frame would wait for input).
     bool request_redraw = false;

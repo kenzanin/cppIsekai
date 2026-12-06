@@ -5,6 +5,7 @@
 #include "view_library.hpp"
 #include "view_reader.hpp"
 #include "view_search.hpp"
+#include "view_tools.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -28,6 +29,8 @@ constexpr NavItem kNavItems[] = {
     {dgui::View::Plugins, "Plugins"},
     {dgui::View::Settings, "Settings"},
     {dgui::View::Logs, "Logs"},
+    {dgui::View::Enrichment, "Enrichment"},
+    {dgui::View::Migrate, "Migrate"},
 };
 
 void glfw_error_callback(int error, const char* description) {
@@ -40,6 +43,12 @@ const char* view_label(dgui::View v) {
     }
     if (v == dgui::View::Reader) {
         return "Reader";
+    }
+    if (v == dgui::View::Enrichment) {
+        return "Enrichment";
+    }
+    if (v == dgui::View::Migrate) {
+        return "Migrate";
     }
     for (const auto& item : kNavItems) {
         if (item.view == v) {
@@ -95,7 +104,8 @@ void render_sidebar(dgui::AppState& state) {
 
 void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui::SearchView& search_view,
                     dgui::DetailView& detail_view, dgui::ReaderView& reader_view, dgui::PluginsView& plugins_view,
-                    dgui::SettingsView& settings_view, dgui::LogsView& logs_view) {
+                    dgui::SettingsView& settings_view, dgui::LogsView& logs_view,
+                    dgui::EnrichmentView& enrich_view, dgui::MigrateView& migrate_view) {
     ImGui::BeginChild("Content", ImVec2(0, 0), false);
 
     ImGui::Text("%s", view_label(state.active_view));
@@ -122,6 +132,12 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
         break;
     case dgui::View::Logs:
         logs_view.render(state);
+        break;
+    case dgui::View::Enrichment:
+        enrich_view.render(state);
+        break;
+    case dgui::View::Migrate:
+        migrate_view.render(state);
         break;
     }
 
@@ -170,6 +186,8 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::PluginsView plugins_view;
         dgui::SettingsView settings_view;
         dgui::LogsView logs_view;
+        dgui::EnrichmentView enrich_view;
+        dgui::MigrateView migrate_view;
 
         while (!glfwWindowShouldClose(window)) {
             // Smooth scroll/zoom keeps asking for frames until the canvas settles; a timeout (not
@@ -198,7 +216,7 @@ int main(int /*argc*/, char** /*argv*/) {
             render_sidebar(state);
             ImGui::SameLine();
             render_content(state, library_view, search_view, detail_view, reader_view, plugins_view, settings_view,
-                           logs_view);
+                           logs_view, enrich_view, migrate_view);
             ImGui::End();
 
             ImGui::Render();
