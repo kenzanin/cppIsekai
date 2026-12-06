@@ -207,7 +207,8 @@ cxx_bin("cppIsekai-dgui", {
     -- "|" excludes are relative to the glob root (src/dgui): tests live next
     -- to the code but never link into the app binary (they have their own main).
     files = {"src/dgui/**.cpp|tests/**.cpp"},
-    incs = {"src/dgui"},
+    incs = {"src/dgui", "src"},
+    pkgs = {"vips"}, -- avif/jxl decode; the same lib the cache transcodes with
     reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
     default = false, -- `xmake -y` stays headless; build with `xmake build cppIsekai-dgui`
 })
@@ -380,7 +381,9 @@ cxx_bin("test_gridjs", {
 
 cxx_bin("test_dgui", {
     files = {"src/dgui/tests/test_dgui.cpp", "src/dgui/image_loader.cpp"},
-    incs = {"src/dgui"},
+    incs = {"src/dgui", "src"},
+    pkgs = {"vips"}, -- avif/jxl decode tests run against the real libvips
+
     reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
     test = true,
 })

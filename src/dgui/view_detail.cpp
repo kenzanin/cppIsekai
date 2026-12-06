@@ -1440,6 +1440,11 @@ void DetailView::render(AppState& state) {
     std::string primary_label = resume_ch != nullptr ? "Continue Read" : "Start Read";
     if (primary_ch != nullptr) {
         primary_label += " (Ch. " + primary_ch->number_text + ")";
+        // The page is the part the reader actually resumes at; without it the
+        // tooltip claims a chapter but not where inside it.
+        if (resume_ch != nullptr && detail_snap.pos_page > 0) {
+            primary_label += " p." + std::to_string(detail_snap.pos_page);
+        }
     }
     // Primary action row: icon-only like the Web detail, full text in the tooltip.
     // A separator keeps "Mark All Read / Clear Read" visually apart from the read

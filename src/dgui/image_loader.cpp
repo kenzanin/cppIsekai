@@ -3,6 +3,13 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 
+// AVIF and JPEG-XL decode through libvips (already linked for the cache
+// transcode): stb has no AVIF and no JPEG-XL, so a cache set to avif|jxl would
+// otherwise render as a broken cover.
+#include "cache/transcode.hpp"
+
+#include <vips/vips.h>
+
 #if defined(__has_include)
 #if __has_include(<webp/decode.h>)
 #define CPPISEKAI_DGUI_HAS_WEBP 1
@@ -22,6 +29,35 @@ namespace {
 bool is_webp_magic(std::span<const std::uint8_t> bytes) noexcept {
     return bytes.size() >= 12 && std::memcmp(bytes.data(), "RIFF", 4) == 0 &&
            std::memcmp(bytes.data() + 8, "WEBP", 4) == 0;
+}
+
+// ISO-BMFF: bytes 4..8 spell "ftyp", then the major brand and compatible
+// brands follow. libvips writes major brand "avif", but encoders may declare
+// "mif1" and list avif later, so scan the brand box instead of one slot.
+bool is_avif_magic(std::span<const std::uint8_t> bytes) noexcept {
+    if (bytes.size() < 16 || std::memcmp(bytes.data() + 4, "ftyp", 4) != 0) {
+        return false;
+    }
+    const std::size_t limit = std::min<std::size_t>(bytes.size(), 64);
+    for (std::size_t i = 8; i + 4 <= limit; ++i) {
+        if (std::memcmp(bytes.data() + i, "avif", 4) == 0 || std::memcmp(bytes.data() + i, "avis", 4) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// JPEG-XL: vips_jxlsave_buffer writes the ISO-BMFF container (signature box
+// "JXL " + 0D0A870A), while foreign files may be the bare codestream
+// (FF0AFF0A). Both must route here -- the container is what our own cache
+// produces, so matching only the codestream would miss every cached page.
+bool is_jxl_magic(std::span<const std::uint8_t> bytes) noexcept {
+    static constexpr std::uint8_t kContainer[12] = {0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58,
+                                                    0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A};
+    static constexpr std::uint8_t kCodestream[12] = {0xFF, 0x0A, 0xFF, 0x0A, 0x00, 0x00,
+                                                     0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    return bytes.size() >= 12 && (std::memcmp(bytes.data(), kContainer, 12) == 0 ||
+                                  std::memcmp(bytes.data(), kCodestream, 12) == 0);
 }
 
 DecodedImage decode_webp(std::span<const std::uint8_t> bytes) {
@@ -46,6 +82,42 @@ DecodedImage decode_webp(std::span<const std::uint8_t> bytes) {
     (void)bytes;
     return {};
 #endif
+}
+
+DecodedImage decode_vips(std::span<const std::uint8_t> bytes) {
+    if (!cache::vips_ready() || bytes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        return {};
+    }
+    VipsImage* img = vips_image_new_from_buffer(reinterpret_cast<const char*>(bytes.data()), bytes.size(), "", nullptr);
+    if (img == nullptr) {
+        return {};
+    }
+    VipsImage* rgba = nullptr;
+    if (vips_colourspace(img, &rgba, VIPS_INTERPRETATION_sRGB, nullptr) != 0) {
+        g_object_unref(img);
+        return {};
+    }
+    g_object_unref(img);
+    VipsImage* opaque = rgba;
+    if (vips_image_get_bands(rgba) == 3 && vips_addalpha(rgba, &opaque, nullptr) == 0) {
+        g_object_unref(rgba);
+    }
+    DecodedImage out;
+    if (vips_image_get_bands(opaque) == 4) {
+        void* buf = vips_image_write_to_memory(opaque, nullptr);
+        if (buf != nullptr) {
+            out.width = vips_image_get_width(opaque);
+            out.height = vips_image_get_height(opaque);
+            if (out.width > 0 && out.height > 0) {
+                const auto count = static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 4U;
+                const auto* bytes_out = static_cast<const std::uint8_t*>(buf);
+                out.rgba.assign(bytes_out, bytes_out + count);
+            }
+            g_free(buf);
+        }
+    }
+    g_object_unref(opaque);
+    return out;
 }
 
 DecodedImage decode_stb(std::span<const std::uint8_t> bytes) {
@@ -80,6 +152,9 @@ DecodedImage decode_image(std::span<const std::uint8_t> bytes) {
     }
     if (is_webp_magic(bytes)) {
         return decode_webp(bytes);
+    }
+    if (is_avif_magic(bytes) || is_jxl_magic(bytes)) {
+        return decode_vips(bytes);
     }
     return decode_stb(bytes);
 }
