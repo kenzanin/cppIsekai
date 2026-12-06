@@ -9,6 +9,7 @@
 #include "http_client.hpp"
 #include "image_loader.hpp"
 #include "ui_style.hpp"
+#include "view_admin.hpp"
 #include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_reader.hpp"
@@ -657,4 +658,74 @@ TEST_CASE("fonts: Latin/icons face is merged with a CJK face so odd titles do no
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x2605))); // ★
 
     ImGui::DestroyContext();
+}
+
+TEST_CASE("settings: /config projection keeps provenance and editable flags") {
+    // Trimmed real envelope: one ini-owned knob, one env-owned knob, one readonly knob.
+    const std::string body = R"({"ok":true,"fetch_profiles":["chrome116","edge101"],"knobs":[
+      {"section":"cache","key":"image_format","fullKey":"cache.image_format","doc":"Stored image format",
+       "type":"str","value":"webp","source":"ini","readonly":false},
+      {"section":"server","key":"port","fullKey":"server.port","doc":"TCP listen port",
+       "type":"int","value":"9000","source":"env","readonly":false},
+      {"section":"assets","key":"path","fullKey":"assets.path","doc":"Asset zip",
+       "type":"str","value":"data/assets.zip","source":"default","readonly":true}]})";
+    dgui::ConfigPage page;
+    std::string err;
+    REQUIRE(dgui::parse_config(body, page, err));
+    REQUIRE(page.knobs.size() == 3);
+    CHECK(page.fetch_profiles.size() == 2);
+
+    CHECK(page.knobs[0].numeric == false);
+    CHECK(dgui::config_editable(page.knobs[0]));
+    CHECK(dgui::config_enum(page, page.knobs[0]) == std::vector<std::string>{"webp", "avif", "jxl", "none"});
+
+    CHECK(page.knobs[1].numeric == true);
+    CHECK(!dgui::config_editable(page.knobs[1])); // env layer wins; the UI must not offer an edit
+    CHECK(!dgui::config_editable(page.knobs[2])); // readonly knob
+
+    CHECK(dgui::config_enum(page, page.knobs[1]).empty()); // free text, not a dropdown
+}
+
+TEST_CASE("settings: save body only carries real edits, integers stay numbers") {
+    const std::string body = R"({"ok":true,"knobs":[
+      {"section":"cache","key":"cache_max_mb","fullKey":"cache.cache_max_mb","type":"int64","value":"4096","source":"ini","readonly":false},
+      {"section":"server","key":"port","fullKey":"server.port","type":"int","value":"8090","source":"env","readonly":false},
+      {"section":"log","key":"level","fullKey":"log.level","type":"str","value":"debug","source":"ini","readonly":false}]})";
+    dgui::ConfigPage page;
+    std::string err;
+    REQUIRE(dgui::parse_config(body, page, err));
+
+    std::map<std::string, std::string> edits;
+    edits["cache.cache_max_mb"] = "2048"; // changed integer
+    edits["server.port"] = "9000";        // env-owned: must not leak into the body
+    edits["log.level"] = "debug";         // unchanged: not an edit
+
+    CHECK(dgui::config_dirty_count(page, edits) == 1);
+
+    glz::generic sent;
+    REQUIRE(!glz::read_json(sent, dgui::config_save_body(page, edits)));
+    const auto& obj = sent.get_object();
+    CHECK(obj.size() == 1);
+    const auto it = obj.find("cache.cache_max_mb");
+    REQUIRE(it != obj.end());
+    const auto* n = std::get_if<double>(&it->second.data);
+    REQUIRE(n != nullptr); // number, not the string "2048": server validates integers
+    CHECK(*n == 2048.0);
+}
+
+TEST_CASE("settings: a non-numeric edit is forwarded so the server rejects it") {
+    const std::string body = R"({"ok":true,"knobs":[
+      {"section":"cache","key":"cache_max_mb","fullKey":"cache.cache_max_mb","type":"int64","value":"4096","source":"ini","readonly":false}]})";
+    dgui::ConfigPage page;
+    std::string err;
+    REQUIRE(dgui::parse_config(body, page, err));
+    std::map<std::string, std::string> edits{{"cache.cache_max_mb", "lots"}};
+
+    glz::generic sent;
+    REQUIRE(!glz::read_json(sent, dgui::config_save_body(page, edits)));
+    const auto it = sent.get_object().find("cache.cache_max_mb");
+    REQUIRE(it != sent.get_object().end());
+    const auto* s = std::get_if<std::string>(&it->second.data);
+    REQUIRE(s != nullptr);
+    CHECK(*s == "lots");
 }

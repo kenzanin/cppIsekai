@@ -2,6 +2,7 @@
 
 #include "app_state.hpp"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,16 +27,168 @@ private:
     std::string status_msg_;
 };
 
+/**
+ * \brief One registry knob from GET /config, projected for the settings form.
+ */
+struct ConfigKnob {
+    std::string section;
+    std::string key;
+    std::string full_key;
+    std::string doc;
+    std::string type;
+    std::string value;
+    std::string source;
+    bool readonly = false;
+    bool numeric = false;
+};
+
+/**
+ * \brief GET /config projection: the knob list plus the fetch_profile dropdown feed.
+ */
+struct ConfigPage {
+    std::vector<ConfigKnob> knobs;
+    std::vector<std::string> fetch_profiles;
+};
+
+/**
+ * \brief Parse GET /config into knobs; false (with err) when the envelope is unusable.
+ */
+[[nodiscard]] inline bool parse_config(const std::string& body, ConfigPage& out, std::string& err) {
+    glz::generic root;
+    if (glz::read_json(root, body) != glz::error_code::none || !root.is_object()) {
+        err = "Invalid JSON from /config";
+        return false;
+    }
+    const auto& obj = root.get_object();
+    if (!json_bool(obj, "ok", false)) {
+        err = "/config returned ok=false";
+        return false;
+    }
+    const auto it = obj.find("knobs");
+    if (it == obj.end() || !it->second.is_array()) {
+        err = "No knobs in /config";
+        return false;
+    }
+    out.knobs.clear();
+    for (const auto& item : it->second.get_array()) {
+        if (!item.is_object()) {
+            continue;
+        }
+        const auto& row = item.get_object();
+        ConfigKnob k;
+        k.section = json_str(row, "section");
+        k.key = json_str(row, "key");
+        k.full_key = json_str(row, "fullKey");
+        k.doc = json_str(row, "doc");
+        k.type = json_str(row, "type", "str");
+        k.value = json_str(row, "value");
+        k.source = json_str(row, "source", "default");
+        k.readonly = json_bool(row, "readonly", false);
+        k.numeric = k.type != "str";
+        if (k.full_key.empty()) {
+            continue;
+        }
+        out.knobs.push_back(std::move(k));
+    }
+    out.fetch_profiles.clear();
+    const auto fp = obj.find("fetch_profiles");
+    if (fp != obj.end() && fp->second.is_array()) {
+        for (const auto& v : fp->second.get_array()) {
+            if (const auto* s = std::get_if<std::string>(&v.data); s != nullptr) {
+                out.fetch_profiles.push_back(*s);
+            }
+        }
+    }
+    err.clear();
+    return !out.knobs.empty();
+}
+
+/**
+ * \brief Enum choices for a knob that is edited as a dropdown (empty = free text).
+ */
+[[nodiscard]] inline std::vector<std::string> config_enum(const ConfigPage& page, const ConfigKnob& k) {
+    if (k.full_key == "plugin.fetch_profile") {
+        return page.fetch_profiles;
+    }
+    if (k.full_key == "cache.image_format") {
+        return {"webp", "avif", "jxl", "none"};
+    }
+    if (k.full_key == "log.level") {
+        return {"trace", "debug", "info", "warning", "error"};
+    }
+    return {};
+}
+
+/**
+ * \brief True when the knob may be edited here: env/flag layers and read-only knobs win elsewhere.
+ */
+[[nodiscard]] inline bool config_editable(const ConfigKnob& k) {
+    return !k.readonly && k.source != "env" && k.source != "flag";
+}
+
+/**
+ * \brief Build the POST /config body from edits that differ from the resolved values.
+ *
+ * Integers are sent as numbers so the server's integer validation sees a number;
+ * a non-numeric edit is sent as a string on purpose -- the server is the validator
+ * and answers with a readable 400 instead of the UI guessing.
+ */
+[[nodiscard]] inline std::string config_save_body(const ConfigPage& page,
+                                                  const std::map<std::string, std::string>& edits) {
+    glz::generic root;
+    auto& obj = root.data.emplace<glz::generic::object_t>();
+    for (const auto& k : page.knobs) {
+        const auto it = edits.find(k.full_key);
+        if (it == edits.end() || it->second == k.value || !config_editable(k)) {
+            continue;
+        }
+        if (k.numeric) {
+            try {
+                std::size_t used = 0;
+                const long long n = std::stoll(it->second, &used);
+                if (used == it->second.size()) {
+                    obj[k.full_key].data = static_cast<double>(n);
+                    continue;
+                }
+            } catch (...) { // fall through: send the raw text, server rejects it
+            }
+        }
+        obj[k.full_key].data = it->second;
+    }
+    return glz::write_json(root).value_or(std::string{});
+}
+
+/**
+ * \brief Count edits that differ from the resolved values (drives the Save button).
+ */
+[[nodiscard]] inline std::size_t config_dirty_count(const ConfigPage& page,
+                                                    const std::map<std::string, std::string>& edits) {
+    std::size_t n = 0;
+    for (const auto& k : page.knobs) {
+        const auto it = edits.find(k.full_key);
+        if (it != edits.end() && it->second != k.value && config_editable(k)) {
+            ++n;
+        }
+    }
+    return n;
+}
+
 class SettingsView {
 public:
     void render(AppState& state);
 
 private:
+    void reload(AppState& state);
     char url_buf_[256] = "http://127.0.0.1:8090";
     bool url_init_ = false;
-    std::string config_json_;
+    ConfigPage page_;
+    std::map<std::string, std::string> edits_;
     std::string status_msg_;
+    std::string error_msg_;
     bool loaded_ = false;
+    bool loading_ = false;
+    bool saving_ = false;
+    bool clearing_ = false;
 };
 
 class LogsView {

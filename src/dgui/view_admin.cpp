@@ -1,4 +1,5 @@
 #include "view_admin.hpp"
+#include "ui_style.hpp"
 
 #include <imgui.h>
 
@@ -56,8 +57,7 @@ void PluginsView::render(AppState& state) {
         fetch_plugins(state);
     }
 
-    ImGui::Text("Plugins");
-    ImGui::SameLine();
+    // Shell already prints the view title; a second one here read as a duplicate header.
     if (ImGui::Button("Reload All")) {
         state.worker.post([this, &state] {
             auto res = state.client.post_json("/plugins/reload", "{}");
@@ -79,7 +79,7 @@ void PluginsView::render(AppState& state) {
     }
 
     if (!status_msg_.empty()) {
-        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.3f, 1.0f), "%s", status_msg_.c_str());
+        ImGui::TextColored(dgui::colors::kWarn, "%s", status_msg_.c_str());
     }
     ImGui::Separator();
 
@@ -118,49 +118,204 @@ void PluginsView::render(AppState& state) {
     }
 }
 
+void SettingsView::reload(AppState& state) {
+    if (loading_) {
+        return;
+    }
+    loading_ = true;
+    error_msg_.clear();
+    state.worker.post([this, &state] {
+        const auto res = state.client.get("/config");
+        std::string err;
+        ConfigPage parsed;
+        if (!res.ok()) {
+            error_msg_ = "Failed to fetch /config (HTTP " + std::to_string(res.status) + ")";
+        } else if (!parse_config(res.body, parsed, err)) {
+            error_msg_ = err;
+        } else {
+            page_ = std::move(parsed);
+            loaded_ = true;
+        }
+        loading_ = false;
+        state.request_redraw = true;
+    });
+}
+
 void SettingsView::render(AppState& state) {
     if (!url_init_) {
         std::snprintf(url_buf_, sizeof(url_buf_), "%s", state.client.base_url().c_str());
         url_init_ = true;
     }
-    if (!loaded_) {
-        loaded_ = true;
-        state.worker.post([this, &state] {
-            auto res = state.client.get("/config");
-            if (res.ok()) {
-                config_json_ = res.body;
-            }
-        });
+    if (!loaded_ && !loading_) {
+        reload(state);
     }
 
-    ImGui::Text("Settings");
-    ImGui::Separator();
-    ImGui::InputText("Daemon URL", url_buf_, sizeof(url_buf_));
+    // Connection row: same three actions the Web settings page exposes (retarget,
+    // save, restart), with the resolved knob values below them.
+    ImGui::TextColored(dgui::colors::kTextDim, "DAEMON");
+    ImGui::SetNextItemWidth(320.0f);
+    ImGui::InputText("##daemon_url", url_buf_, sizeof(url_buf_));
     ImGui::SameLine();
     if (ImGui::Button("Apply URL")) {
         state.client.set_base_url(url_buf_);
         status_msg_ = "Updated daemon URL";
+        loaded_ = false; // the knob values belong to the old daemon
     }
-
-    if (ImGui::Button("Restart Daemon")) {
+    ImGui::SameLine();
+    if (ImGui::Button("Reload config")) {
+        loaded_ = false;
+        reload(state);
+    }
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(colors::kDanger.x, colors::kDanger.y, colors::kDanger.z, 0.30f));
+    ImGui::PushStyleColor(ImGuiCol_Text, colors::kDanger);
+    if (ImGui::Button("Restart daemon")) {
         state.worker.post([this, &state] {
-            auto res = state.client.post_json("/admin/restart", "{}");
+            const auto res = state.client.post_json("/admin/restart", "{}");
             status_msg_ = res.ok() ? "Daemon restarting..." : "Restart failed";
+            state.request_redraw = true;
         });
     }
+    ImGui::PopStyleColor(2);
 
+    if (!error_msg_.empty()) {
+        ImGui::TextColored(dgui::colors::kDanger, "%s", error_msg_.c_str());
+    }
     if (!status_msg_.empty()) {
-        ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.3f, 1.0f), "%s", status_msg_.c_str());
+        ImGui::TextColored(dgui::colors::kAccent, "%s", status_msg_.c_str());
+    }
+    if (loading_) {
+        ImGui::TextDisabled("Loading config...");
     }
 
-    if (!config_json_.empty()) {
-        ImGui::Separator();
-        ImGui::TextDisabled("Daemon /config:");
-        ImGui::BeginChild("ConfigPreview", ImVec2(0, 0), true);
-        ImGui::TextWrapped("%s", config_json_.c_str());
+    ImGui::Separator();
+
+    // Knob form: grouped per ini section like the Web page, one row per knob with the
+    // layer that owns the value. Read-only / env / flag rows show why they cannot be edited
+    // here instead of a dead input.
+    const std::size_t dirty = config_dirty_count(page_, edits_);
+    if (!page_.knobs.empty()) {
+        ImGui::BeginChild("ConfigForm", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 2.2f), false);
+        std::string section;
+        for (const auto& k : page_.knobs) {
+            if (k.section != section) {
+                section = k.section;
+                ImGui::Spacing();
+                ImGui::TextColored(dgui::colors::kTextDim, "%s", section.c_str());
+            }
+            ImGui::PushID(k.full_key.c_str());
+            if (ImGui::BeginTable("##knob", 3, ImGuiTableFlags_SizingFixedFit)) {
+                ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthFixed, 240.0f);
+                ImGui::TableSetupColumn("##src", ImGuiTableColumnFlags_WidthFixed, 72.0f);
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::TextUnformatted(k.full_key.c_str());
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", k.doc.c_str());
+                }
+
+                ImGui::TableSetColumnIndex(1);
+                const auto choices = config_enum(page_, k);
+                auto it = edits_.find(k.full_key);
+                const std::string current = (it != edits_.end()) ? it->second : k.value;
+                ImGui::SetNextItemWidth(-1.0f);
+                if (!config_editable(k)) {
+                    // Text, not a disabled InputText: the value cannot be typed into, and a
+                    // disabled frame reads like a bug instead of a deliberate lock.
+                    ImGui::TextDisabled("%s", current.c_str());
+                } else if (!choices.empty()) {
+                    int sel = 0;
+                    for (std::size_t i = 0; i < choices.size(); ++i) {
+                        if (choices[i] == current) {
+                            sel = static_cast<int>(i);
+                        }
+                    }
+                    std::vector<const char*> labels;
+                    labels.reserve(choices.size());
+                    for (const auto& c : choices) {
+                        labels.push_back(c.c_str());
+                    }
+                    if (ImGui::Combo("##enum", &sel, labels.data(), static_cast<int>(labels.size()))) {
+                        edits_[k.full_key] = choices[static_cast<std::size_t>(sel)];
+                    }
+                } else {
+                    char buf[512];
+                    std::snprintf(buf, sizeof(buf), "%s", current.c_str());
+                    if (ImGui::InputText("##edit", buf, sizeof(buf),
+                                         k.numeric ? ImGuiInputTextFlags_CharsDecimal : 0)) {
+                        edits_[k.full_key] = buf;
+                    }
+                }
+
+                ImGui::TableSetColumnIndex(2);
+                const bool owned = !config_editable(k);
+                ImGui::TextColored(owned ? colors::kWarn : colors::kTextFaint, "%s", k.source.c_str());
+                ImGui::EndTable();
+            }
+            ImGui::PopID();
+        }
         ImGui::EndChild();
     }
+
+    // Save row: mirrors the Web buttons (save disabled until something differs,
+    // discard clears the edit map). The count makes the dirty state visible.
+    ImGui::BeginDisabled(dirty == 0 || saving_);
+    if (ImGui::Button("Save changes")) {
+        const std::string body = config_save_body(page_, edits_);
+        saving_ = true;
+        state.worker.post([this, &state, body] {
+            const auto res = state.client.post_json("/config", body);
+            if (!res.ok()) {
+                error_msg_ = "Save failed (HTTP " + std::to_string(res.status) + ")";
+            } else {
+                status_msg_ = "Settings saved";
+                error_msg_.clear();
+                edits_.clear();
+                loaded_ = false; // re-read: the server reports the new provenance
+            }
+            saving_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Discard edits")) {
+        edits_.clear();
+        status_msg_ = "Edits discarded";
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%zu pending", dirty);
+
+    // Cache section: the Web settings page owns the clear-all actions, so the desktop
+    // mirrors them here instead of leaving them only on the Plugins page.
+    ImGui::Separator();
+    ImGui::TextColored(colors::kTextDim, "CACHE");
+    ImGui::BeginDisabled(clearing_);
+    if (ImGui::Button("Clear API cache")) {
+        clearing_ = true;
+        state.worker.post([this, &state] {
+            const auto res = state.client.post_json("/plugins/cache-clear", "{}");
+            status_msg_ = res.ok() ? "API cache cleared" : "API cache clear failed";
+            clearing_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear image cache (all)")) {
+        clearing_ = true;
+        state.worker.post([this, &state] {
+            const auto res = state.client.post_json("/api/cache/clear-images", "{}");
+            status_msg_ = res.ok() ? "Image cache cleared" : "Image cache clear failed";
+            clearing_ = false;
+            state.request_redraw = true;
+        });
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("per-title image clear lives on the manga detail page");
 }
+
 
 void LogsView::fetch_logs(AppState& state) {
     if (loading_) {
@@ -204,8 +359,6 @@ void LogsView::render(AppState& state) {
         fetch_logs(state);
     }
 
-    ImGui::Text("Logs");
-    ImGui::SameLine();
     if (ImGui::Button("Refresh")) {
         fetch_logs(state);
     }
