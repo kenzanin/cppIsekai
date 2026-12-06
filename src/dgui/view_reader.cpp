@@ -1,5 +1,7 @@
 #include "view_reader.hpp"
 
+#include "ui_style.hpp"
+
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -276,8 +278,27 @@ void ReaderView::render(AppState& state) {
     const std::string title = target.title.empty() ? target.id : target.title;
     const std::string chapter_label = chapter_text(target.chapter_num);
 
-    // ---- toolbar: mode, zoom, direction (left); label, chapter, back (right) ----
+    // ---- chrome row 1: identity (what am I reading) + the single exit ----
     if (chrome_) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.1f);
+        ImGui::TextColored(dgui::colors::kText, "%s", title.c_str());
+        ImGui::PopFont();
+        ImGui::SameLine();
+        ImGui::TextDisabled("·  Ch. %s", chapter_label.c_str());
+
+        const float exit_w = button_run_width({"< Detail"});
+        right_align(exit_w);
+        if (ImGui::Button("< Detail")) {
+            // Coming from the library grid skips Detail, so select this manga before switching:
+            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
+            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+                state.open_detail(target.plugin, target.id, target.title);
+            } else {
+                state.active_view = View::Detail;
+            }
+        }
+
+        // ---- chrome row 2: view settings (left) | progress (center) | chapter nav (right) ----
         const char* modes[] = {"Paged", "Spread"};
         int mode_index = mode_ == ReadMode::Spread ? 1 : 0;
         ImGui::SetNextItemWidth(90.0f);
@@ -293,7 +314,7 @@ void ReaderView::render(AppState& state) {
         const char* presets[] = {"Fit W", "Fit H", "1:1", "Custom %"};
         int preset = fit_ == FitMode::Width ? 0 : (fit_ == FitMode::Height ? 1 : 2);
         // Without an explicit width ImGui sizes a combo at 65% of the window and pushes
-        // everything after it (chapter dropdown, Back to Detail) off the right edge.
+        // everything after it (chapter dropdown, Detail button) off the right edge.
         ImGui::SetNextItemWidth(110.0f);
         if (ImGui::Combo("##preset", &preset, presets, 4)) {
             fit_ = preset == 0 ? FitMode::Width : (preset == 1 ? FitMode::Height : FitMode::Original);
@@ -314,12 +335,23 @@ void ReaderView::render(AppState& state) {
             direction_ = dir_index == 1 ? Direction::Rtl : Direction::Ltr;
             pending_page = page;
         }
-        ImGui::SameLine();
-        ImGui::TextDisabled("%d / %d", page, page_count);
 
-        // Chapter dropdown: jump straight to any chapter (mirrors the web chapter list).
+        // Progress is centered so the eye lands there first when turning pages.
+        char prog_buf[48];
+        std::snprintf(prog_buf, sizeof(prog_buf), "%d / %d", page, page_count);
+        const float prog_w = ImGui::CalcTextSize(prog_buf).x;
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                             std::max(24.0f, (ImGui::GetContentRegionAvail().x - prog_w) * 0.5f - 200.0f));
+        ImGui::TextColored(dgui::colors::kText, "%s", prog_buf);
+
+        // Chapter nav on the right: dropdown to jump, Prev/Next to step.
+        // +one ItemSpacing: the combo is a fixed 220px frame and its trailing spacing
+        // is not in button_run_width, which clipped "Next Ch" at the right edge.
+        const float nav_w =
+            button_run_width({"Prev Ch", "Next Ch"}) + 220.0f + ImGui::GetStyle().ItemSpacing.x;
+        right_align(nav_w);
         if (!chapters.empty()) {
-            ImGui::SameLine();
             const std::string cur = !ch_id.empty() ? ch_id : target.chapter_id;
             std::string current_label = "Ch. " + chapter_label;
             for (const ChapterOption& c : chapters) {
@@ -345,21 +377,6 @@ void ReaderView::render(AppState& state) {
                 ImGui::EndCombo();
             }
         }
-
-        ImGui::SameLine();
-        if (ImGui::Button("< Back to Detail")) {
-            // Coming from the library grid skips Detail, so select this manga before switching:
-            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
-            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
-                state.open_detail(target.plugin, target.id, target.title);
-            } else {
-                state.active_view = View::Detail;
-            }
-        }
-
-        ImGui::TextUnformatted(title.c_str());
-        ImGui::SameLine();
-        ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
         ImGui::SameLine();
         ImGui::BeginDisabled(prev_ch_id.empty());
         if (ImGui::Button("Prev Ch")) {
@@ -529,9 +546,8 @@ void ReaderView::render(AppState& state) {
 
     // ---- page bar ----
     if (chrome_) {
-        // Manga title (web page bar shows it on the bottom bar).
-        ImGui::TextUnformatted(title.c_str());
-        ImGui::SameLine();
+        // No title here: chrome row 1 already carries the identity, and repeating it
+        // pushed the page grid past the right edge (pages 13+ were clipped).
         ImGui::BeginDisabled(page_count == 0);
         if (ImGui::Button("Prev Page") && page > 1) {
             page -= 1;
@@ -547,7 +563,10 @@ void ReaderView::render(AppState& state) {
                 }
                 const bool cur = (p == page);
                 if (cur) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.45f, 0.78f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Button,
+                                          ImVec4(dgui::colors::kAccent.x, dgui::colors::kAccent.y,
+                                                 dgui::colors::kAccent.z, 0.22f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kAccent);
                 }
                 if (ImGui::Button(std::to_string(p).c_str())) {
                     if (p != page) {
@@ -556,7 +575,7 @@ void ReaderView::render(AppState& state) {
                     }
                 }
                 if (cur) {
-                    ImGui::PopStyleColor();
+                    ImGui::PopStyleColor(2);
                 }
             }
         } else {
@@ -578,7 +597,7 @@ void ReaderView::render(AppState& state) {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::Text("Page %d / %d", page, page_count);
+        ImGui::TextColored(dgui::colors::kText, "%d / %d", page, page_count);
         ImGui::SameLine();
         if (ImGui::Button("Next Page") && page < page_count) {
             page += 1;

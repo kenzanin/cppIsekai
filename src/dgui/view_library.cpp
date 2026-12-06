@@ -1,5 +1,7 @@
 #include "view_library.hpp"
 
+#include "ui_style.hpp"
+
 #include <cstdio>
 
 namespace dgui {
@@ -118,13 +120,13 @@ void LibraryView::render(AppState& state) {
         refresh(state.client);
     }
 
-    // --- toolbar (Web grid parity: search, plugin, 3-state badges, sort, reset)
-    ImGui::SetNextItemWidth(260.0f);
-    if (ImGui::InputTextWithHint("##lib_filter", "Search library", filter_.query, sizeof(filter_.query))) {
+    // --- toolbar row 1: controls (Web grid parity) -------------------------
+    ImGui::SetNextItemWidth(300.0f);
+    if (ImGui::InputTextWithHint("##lib_filter", "Search title or plugin", filter_.query, sizeof(filter_.query))) {
         page_ = 1;
     }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(150.0f);
+    ImGui::SetNextItemWidth(170.0f);
     const std::string plugin_preview = filter_.plugin.empty() ? "All plugins" : filter_.plugin;
     if (ImGui::BeginCombo("##lib_plugin", plugin_preview.c_str())) {
         if (ImGui::Selectable("All plugins", filter_.plugin.empty())) {
@@ -146,30 +148,10 @@ void LibraryView::render(AppState& state) {
         ImGui::EndCombo();
     }
 
-    const auto badge = [this](const char* label, TriFilter& tri) {
-        ImGui::SameLine();
-        const bool on = tri != TriFilter::Off;
-        if (on) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        }
-        if (ImGui::SmallButton(label)) {
-            tri = tri == TriFilter::Off ? TriFilter::Show : tri == TriFilter::Show ? TriFilter::Hide : TriFilter::Off;
-            page_ = 1;
-        }
-        if (on) {
-            ImGui::PopStyleColor();
-        }
-    };
-    badge("New##lib_new", filter_.is_new);
-    badge("Done##lib_done", filter_.done);
-    badge("Ongoing##lib_ongoing", filter_.ongoing);
-    badge("Hiatus##lib_hiatus", filter_.hiatus);
-    badge("Canceled##lib_canceled", filter_.canceled);
-    badge("Completed##lib_completed", filter_.completed);
-    badge("Dup##lib_dup", filter_.dup);
-
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(130.0f);
+    ImGui::TextDisabled("Sort");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(140.0f);
     const char* const kSortLabels[] = {"added", "title", "progress", "recent read", "recent update", "dup"};
     if (ImGui::BeginCombo("##lib_sort", kSortLabels[static_cast<int>(filter_.sort)])) {
         for (int i = 0; i < 6; ++i) {
@@ -181,18 +163,18 @@ void LibraryView::render(AppState& state) {
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton(filter_.desc ? "desc" : "asc")) {
+    if (ImGui::Button(filter_.desc ? "desc" : "asc")) {
         filter_.desc = !filter_.desc;
         page_ = 1;
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Reset")) {
+    if (ImGui::Button("Reset")) {
         filter_ = LibraryFilter{};
         page_ = 1;
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(is_loading);
-    if (ImGui::SmallButton("Refresh")) {
+    if (ImGui::Button("Refresh")) {
         refresh(state.client);
     }
     ImGui::EndDisabled();
@@ -212,16 +194,46 @@ void LibraryView::render(AppState& state) {
     std::stable_sort(pinned.begin(), pinned.end(), cmp);
     std::stable_sort(library.begin(), library.end(), cmp);
 
+    // Counts live on the right edge of row 2 so the toolbar does not reflow when
+    // the numbers change width.
+    char counts_buf[96];
     if (is_loading) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Loading...");
+        std::snprintf(counts_buf, sizeof(counts_buf), "Loading...");
     } else {
+        std::snprintf(counts_buf, sizeof(counts_buf), "%zu shown / %zu total", pinned.size() + library.size(),
+                      items_snapshot.size());
+    }
+    const float counts_w = ImGui::CalcTextSize(counts_buf).x;
+
+    // --- toolbar row 2: tri-state chips, counts right-aligned ---------------
+    const auto badge = [this](const char* label, TriFilter& tri) {
         ImGui::SameLine();
-        ImGui::TextDisabled("%zu / %zu shown", pinned.size() + library.size(), items_snapshot.size());
+        const bool on = tri != TriFilter::Off;
+        char text[64];
+        const char* suffix = tri == TriFilter::Show ? "+" : tri == TriFilter::Hide ? "-" : "";
+        std::snprintf(text, sizeof(text), "%s%s", label, suffix);
+        if (chip_button(text, on)) {
+            tri = tri == TriFilter::Off ? TriFilter::Show : tri == TriFilter::Show ? TriFilter::Hide : TriFilter::Off;
+            page_ = 1;
+        }
+    };
+    ImGui::TextDisabled("Filters");
+    badge("New", filter_.is_new);
+    badge("Done", filter_.done);
+    badge("Ongoing", filter_.ongoing);
+    badge("Hiatus", filter_.hiatus);
+    badge("Canceled", filter_.canceled);
+    badge("Completed", filter_.completed);
+    badge("Dup", filter_.dup);
+    right_align(counts_w);
+    ImGui::TextDisabled("%s", counts_buf);
+
+    if (is_loading) {
+        ImGui::TextDisabled("Loading...");
     }
 
     if (!error.empty()) {
-        ImGui::TextColored(ImVec4(0.95f, 0.42f, 0.42f, 1.0f), "%s", error.c_str());
+        ImGui::TextColored(dgui::colors::kDanger, "%s", error.c_str());
     }
 
     ImGui::Separator();
@@ -230,6 +242,12 @@ void LibraryView::render(AppState& state) {
         if (!is_loading && error.empty()) {
             ImGui::TextDisabled(items_snapshot.empty() ? "Your library is empty. Use Search to find and save manga."
                                                        : "No titles match the current filter.");
+            if (!items_snapshot.empty()) {
+                if (ImGui::Button("Reset filters")) {
+                    filter_ = LibraryFilter{};
+                    page_ = 1;
+                }
+            }
         }
         return;
     }
@@ -239,13 +257,14 @@ void LibraryView::render(AppState& state) {
     const GridMetrics grid = compute_grid_metrics(ImGui::GetContentRegionAvail().x);
 
     if (!pinned.empty()) {
-        ImGui::TextDisabled("Pinned (%zu)", pinned.size());
+        section_header("Pinned", pinned.size());
         for (std::size_t idx = 0; idx < pinned.size(); ++idx) {
             if (idx % static_cast<std::size_t>(grid.cols) != 0) {
                 ImGui::SameLine();
             }
             render_card(state, *pinned[idx], grid);
         }
+        ImGui::Spacing();
     }
 
     // Web parity: only the Library section is paged; Pinned renders in full.
@@ -258,7 +277,7 @@ void LibraryView::render(AppState& state) {
     const std::size_t end = std::min(library.size(), start + static_cast<std::size_t>(per_page));
 
     if (!library.empty()) {
-        ImGui::TextDisabled("Library (%zu)", library.size());
+        section_header("Library", library.size());
         for (std::size_t idx = start; idx < end; ++idx) {
             if ((idx - start) % static_cast<std::size_t>(grid.cols) != 0) {
                 ImGui::SameLine();
@@ -268,16 +287,22 @@ void LibraryView::render(AppState& state) {
 
         if (pages > 1) {
             ImGui::Separator();
+            char page_buf[48];
+            std::snprintf(page_buf, sizeof(page_buf), "%d / %d", page_, pages);
+            // Pagination sits bottom-right, matching the Web grid's footer.
+            const float nav_w = button_run_width({"< Prev", "Next >"}) + ImGui::CalcTextSize(page_buf).x +
+                                ImGui::GetStyle().ItemSpacing.x * 2.0f;
+            right_align(nav_w);
             ImGui::BeginDisabled(page_ <= 1);
-            if (ImGui::SmallButton("< Prev")) {
+            if (ImGui::Button("< Prev")) {
                 --page_;
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::TextDisabled("Page %d / %d", page_, pages);
+            ImGui::TextDisabled("%s", page_buf);
             ImGui::SameLine();
             ImGui::BeginDisabled(page_ >= pages);
-            if (ImGui::SmallButton("Next >")) {
+            if (ImGui::Button("Next >")) {
                 ++page_;
             }
             ImGui::EndDisabled();
@@ -299,7 +324,10 @@ void LibraryView::render_card(AppState& state, const LibraryItem& item, const Gr
     const bool cover_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
                                ImGui::IsMouseHoveringRect(cover_min, cover_max);
     if (cover_hovered) {
-        ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max, IM_COL32(122, 170, 255, 220), 4.0f, 0, 2.0f);
+        // Emerald ring on hover matches the Web cover hover and reads as "actionable"
+        // where the old blue ring looked like a selection state.
+        ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max,
+                                           ImGui::ColorConvertFloat4ToU32(dgui::colors::kAccent), 4.0f, 0, 2.0f);
         ImGui::SetTooltip("Open %s", item.name.c_str());
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             state.open_detail(item.plugin, item.slug, item.name);
@@ -314,20 +342,48 @@ void LibraryView::render_card(AppState& state, const LibraryItem& item, const Gr
         state.open_detail(item.plugin, item.slug, item.name);
     }
 
+    // Meta line: plugin on the left, progress right-aligned and tinted when done.
     char prog_buf[64];
     if (item.total_ch > 0) {
-        std::snprintf(prog_buf, sizeof(prog_buf), "%d/%d ch", item.read_ch, item.total_ch);
+        std::snprintf(prog_buf, sizeof(prog_buf), "%d / %d ch", item.read_ch, item.total_ch);
     } else {
         std::snprintf(prog_buf, sizeof(prog_buf), "%d ch", item.read_ch);
     }
-    ImGui::TextDisabled("%s | %s", item.plugin.c_str(), prog_buf);
+    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kTextDim);
+    ImGui::TextUnformatted(item.plugin.c_str());
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    const float prog_w = ImGui::CalcTextSize(prog_buf).x;
+    right_align(prog_w);
+    ImGui::TextColored(item.is_done() ? dgui::colors::kAccent : dgui::colors::kTextDim, "%s", prog_buf);
 
+    // State chips: only the ones that are true, so a card carries at most a few.
+    bool any_chip = false;
+    const auto card_chip = [&any_chip](const char* label, ImVec4 tint) {
+        if (any_chip) {
+            ImGui::SameLine();
+        }
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(tint.x, tint.y, tint.z, 0.18f));
+        ImGui::PushStyleColor(ImGuiCol_Text, tint);
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(tint.x, tint.y, tint.z, 0.45f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 999.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
+        ImGui::TextUnformatted(label);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(3);
+        any_chip = true;
+    };
     if (item.pinned) {
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.30f, 1.0f), "[PIN]");
-    } else if (item.is_new()) {
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.42f, 0.85f, 0.55f, 1.0f), "[NEW]");
+        card_chip("PIN", dgui::colors::kWarn);
+    }
+    if (item.is_new()) {
+        card_chip("NEW", dgui::colors::kAccent);
+    }
+    if (item.is_done()) {
+        card_chip("DONE", dgui::colors::kTextFaint);
+    }
+    if (item.dup_group > 0) {
+        card_chip("DUP", dgui::colors::kDanger);
     }
 
     ImGui::EndChild();
