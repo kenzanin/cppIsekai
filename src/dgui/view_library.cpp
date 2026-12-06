@@ -55,46 +55,6 @@ bool parse_library_payload(const std::string& body, std::vector<LibraryItem>& ou
 
 } // namespace
 
-void LibraryView::open_read(const AppState& state, const LibraryItem& item) {
-    const HttpClient client = state.client;
-    std::string plugin = item.plugin;
-    std::string slug = item.slug;
-    std::string title = item.name;
-    worker_.post([this, client, plugin, slug, title] {
-        const std::string pair = url_encode(plugin) + "/" + url_encode(slug);
-        double chapter = 0.0;
-        const HttpResponse pos = client.get("/api/position/" + pair);
-        glz::generic parsed;
-        if (pos.ok() && glz::read_json(parsed, pos.body) == glz::error_code::none && parsed.is_object()) {
-            chapter = json_double(parsed.get_object(), "ch", 0.0);
-        }
-        if (chapter <= 0.0) {
-            chapter = latest_chapter_number(client.get("/api/chapters/" + pair).body);
-        }
-
-        std::lock_guard lock(mutex_);
-        if (chapter <= 0.0) {
-            error_ = "No readable chapter found for \"" + title + "\"";
-            return;
-        }
-        pending_read_ = PendingRead{plugin, slug, title, chapter, true};
-    });
-}
-
-bool LibraryView::take_pending_read(AppState& state) {
-    PendingRead ready;
-    {
-        std::lock_guard lock(mutex_);
-        if (!pending_read_.ready) {
-            return false;
-        }
-        ready = pending_read_;
-        pending_read_ = {};
-    }
-    state.open_reader(ready.plugin, ready.slug, ready.chapter, {}, ready.title);
-    return true;
-}
-
 void LibraryView::refresh(const HttpClient& client) {
     {
         std::lock_guard lock(mutex_);
@@ -132,10 +92,6 @@ void LibraryView::refresh(const HttpClient& client) {
 }
 
 void LibraryView::render(AppState& state) {
-    if (take_pending_read(state)) {
-        return; // the view switched; a stale library frame would linger otherwise
-    }
-
     bool should_init = false;
     bool is_loading = false;
     std::string error;
@@ -226,9 +182,9 @@ void LibraryView::render(AppState& state) {
                                    ImGui::IsMouseHoveringRect(cover_min, cover_max);
         if (cover_hovered) {
             ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max, IM_COL32(122, 170, 255, 220), 4.0f, 0, 2.0f);
-            ImGui::SetTooltip("Read %s", item.name.c_str());
+            ImGui::SetTooltip("Open %s", item.name.c_str());
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                open_read(state, item);
+                state.open_detail(item.plugin, item.slug, item.name);
             }
         }
 

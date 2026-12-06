@@ -289,16 +289,6 @@ TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     CHECK_FALSE(dimmed(2));
 }
 
-TEST_CASE("latest_chapter_number: highest chapter, 0 when nothing readable") {
-    CHECK(dgui::latest_chapter_number(
-              R"({"ok":true,"data":[{"number":1},{"number":33.5},{"number":"7"},{"number":12}]})") ==
-          doctest::Approx(33.5));
-    CHECK(dgui::latest_chapter_number(R"({"ok":true,"data":[]})") == 0.0);
-    CHECK(dgui::latest_chapter_number(R"({"ok":false,"error":"boom"})") == 0.0); // error envelope is not a list
-    CHECK(dgui::latest_chapter_number(R"({"data":"nope"})") == 0.0);
-    CHECK(dgui::latest_chapter_number("<html>") == 0.0);
-}
-
 TEST_CASE("find_library_row: saved title, pin bit, and unknown slug") {
     const std::string lib =
         R"({"ok":true,"data":[{"plugin":"a","slug":"one","pinned":true},{"plugin":"b","slug":"two"}]})";
