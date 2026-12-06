@@ -181,6 +181,43 @@ struct ReaderViewPages {
 /** \brief Reading direction; rtl mirrors arrows and tap zones. */
 enum class Direction { Ltr, Rtl };
 
+/** \brief Page modes the OpenGL reader can draw. */
+enum class ReadMode { Paged, Spread };
+
+[[nodiscard]] inline const char* mode_string(ReadMode mode) { return mode == ReadMode::Spread ? "spread" : "paged"; }
+
+[[nodiscard]] inline ReadMode parse_mode(const std::string& token) {
+    return token == "spread" ? ReadMode::Spread : ReadMode::Paged;
+}
+
+/** \brief True when a chapter uses the page grid instead of the dropdown. */
+[[nodiscard]] inline bool uses_page_grid(int page_count) { return page_count > 0 && page_count <= 24; }
+
+/** \brief Keyboard page target; home/end are absolute, others step in reading order. */
+[[nodiscard]] inline int key_page_target(bool right, bool page_down, bool page_up, bool home, bool end, bool shift,
+                                        int page, int page_count, Direction direction) {
+    if (page_count <= 0) {
+        return page;
+    }
+    if (home) {
+        return 1;
+    }
+    if (end) {
+        return page_count;
+    }
+    const int arrow_fwd = direction == Direction::Rtl ? -1 : 1;
+    if (right) {
+        return std::clamp(page + (page_down ? 1 : arrow_fwd), 1, page_count);
+    }
+    if (page_up) {
+        return std::clamp(page - 1, 1, page_count);
+    }
+    if (page_down) {
+        return std::clamp(page + 1, 1, page_count);
+    }
+    return std::clamp(page + (shift ? -1 : 1), 1, page_count);
+}
+
 [[nodiscard]] inline const char* direction_string(Direction d) { return d == Direction::Rtl ? "rtl" : "ltr"; }
 
 /** \brief Encode DGUI fit + zoom factor as the web zoom token (fit-w/fit-h/1/custom:NN). */
@@ -196,6 +233,7 @@ enum class Direction { Ltr, Rtl };
  */
 struct ReaderPrefs {
     Direction direction = Direction::Ltr;
+    ReadMode mode = ReadMode::Paged;
     FitMode fit = FitMode::Width;
     float zoom = 1.0f;
 };
@@ -213,6 +251,7 @@ struct ReaderPrefs {
     if (json_str(root, "direction") == "rtl") {
         prefs.direction = Direction::Rtl;
     }
+    prefs.mode = parse_mode(json_str(root, "mode")); 
     const std::string z = json_str(root, "zoom");
     if (z == "fit-h") {
         prefs.fit = FitMode::Height;
@@ -279,6 +318,7 @@ private:
     int pending_page_ = 0;
     FitMode fit_ = FitMode::Width;
     Direction direction_ = Direction::Ltr;
+    ReadMode mode_ = ReadMode::Paged;
     float zoom_ = 1.0f;
     ImVec2 pan_{};
     // Animated values chase these targets: input moves the target so a wheel notch, a zoom step, and

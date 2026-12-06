@@ -16,24 +16,13 @@ struct PositionRequest {
     int page = 1;
     double chapter_number = 0.0;
     std::string direction = "ltr";
+    std::string mode = "paged";
     std::string zoom = "fit-w";
 };
 
 } // namespace reader_ui
 
 namespace {
-
-const char* fit_label(FitMode mode) {
-    switch (mode) {
-    case FitMode::Width:
-        return "Fit Width";
-    case FitMode::Height:
-        return "Fit Height";
-    case FitMode::Original:
-        return "Original";
-    }
-    return "Fit Width";
-}
 
 /** Path segment for the `<double>` route slot: 1.0 -> "1", 1.5 -> "1.5". */
 std::string chapter_path_number(double num) {
@@ -110,6 +99,7 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
         page_ = std::clamp(resume_page > 0 ? resume_page : 1, 1, last);
         // Restore remembered prefs (no save triggered; they match what is stored).
         direction_ = prefs.direction;
+        mode_ = prefs.mode;
         fit_ = prefs.fit;
         zoom_ = prefs.zoom;
         zoom_target_ = prefs.zoom;
@@ -127,8 +117,9 @@ void ReaderView::save_position(const HttpClient& client, const ReaderTarget& tar
                                std::uint64_t gen) {
     // render-thread fields; read on the render thread before posting (no extra lock).
     const std::string dir = direction_string(direction_);
+    const std::string mode = mode_string(mode_);
     const std::string zoom = zoom_token(fit_, zoom_);
-    worker_.post([this, client, target, ch_id, page, gen, dir, zoom] {
+    worker_.post([this, client, target, ch_id, page, gen, dir, mode, zoom] {
         reader_ui::PositionRequest req;
         req.plugin = target.plugin;
         req.manga = target.id;
@@ -136,6 +127,7 @@ void ReaderView::save_position(const HttpClient& client, const ReaderTarget& tar
         req.page = page;
         req.chapter_number = target.chapter_num;
         req.direction = dir;
+        req.mode = mode;
         req.zoom = zoom;
         std::string body;
         if (glz::write_json(req, body) != glz::error_code::none) {
@@ -284,25 +276,47 @@ void ReaderView::render(AppState& state) {
     const std::string title = target.title.empty() ? target.id : target.title;
     const std::string chapter_label = chapter_text(target.chapter_num);
 
-    // ---- toolbar ----
+    // ---- toolbar: mode, zoom, direction (left); label, chapter, back (right) ----
     if (chrome_) {
-        if (ImGui::Button("< Back")) {
-            // Coming from the library grid skips Detail, so select this manga before switching:
-            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
-            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
-                state.open_detail(target.plugin, target.id, target.title);
-            } else {
-                state.active_view = View::Detail;
-            }
+        const char* modes[] = {"Paged", "Spread"};
+        int mode_index = mode_ == ReadMode::Spread ? 1 : 0;
+        ImGui::SetNextItemWidth(90.0f);
+        if (ImGui::Combo("##mode", &mode_index, modes, 2)) {
+            mode_ = mode_index == 1 ? ReadMode::Spread : ReadMode::Paged;
+            pending_page = page;
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted(title.c_str());
+        if (ImGui::Button("-")) {
+            zoom_target_ = std::max(0.1f, zoom_target_ / 1.15f);
+        }
         ImGui::SameLine();
-        ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
+        const char* presets[] = {"Fit W", "Fit H", "1:1", "Custom %"};
+        int preset = fit_ == FitMode::Width ? 0 : (fit_ == FitMode::Height ? 1 : 2);
+        if (ImGui::Combo("##preset", &preset, presets, 4)) {
+            fit_ = preset == 0 ? FitMode::Width : (preset == 1 ? FitMode::Height : FitMode::Original);
+            pending_page = page;
+            zoom_target_ = preset == 2 ? 1.0f : zoom_target_;
+            pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
+        }
         ImGui::SameLine();
+        if (ImGui::Button("+")) {
+            zoom_target_ = std::min(10.0f, zoom_target_ * 1.15f);
+        }
+        ImGui::SameLine();
+        const char* dirs[] = {"ltr", "rtl"};
+        int dir_index = direction_ == Direction::Rtl ? 1 : 0;
+        ImGui::SetNextItemWidth(70.0f);
+        if (ImGui::Combo("##direction", &dir_index, dirs, 2)) {
+            direction_ = dir_index == 1 ? Direction::Rtl : Direction::Ltr;
+            pending_page = page;
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("%d / %d", page, page_count);
 
         // Chapter dropdown: jump straight to any chapter (mirrors the web chapter list).
         if (!chapters.empty()) {
+            ImGui::SameLine();
             const std::string cur = !ch_id.empty() ? ch_id : target.chapter_id;
             std::string current_label = "Ch. " + chapter_label;
             for (const ChapterOption& c : chapters) {
@@ -327,9 +341,23 @@ void ReaderView::render(AppState& state) {
                 }
                 ImGui::EndCombo();
             }
-            ImGui::SameLine();
         }
 
+        ImGui::SameLine();
+        if (ImGui::Button("< Back to Detail")) {
+            // Coming from the library grid skips Detail, so select this manga before switching:
+            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
+            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+                state.open_detail(target.plugin, target.id, target.title);
+            } else {
+                state.active_view = View::Detail;
+            }
+        }
+
+        ImGui::TextUnformatted(title.c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("- Ch. %s", chapter_label.c_str());
+        ImGui::SameLine();
         ImGui::BeginDisabled(prev_ch_id.empty());
         if (ImGui::Button("Prev Ch")) {
             go_to_chapter(state, prev_ch, prev_ch_id);
@@ -341,31 +369,6 @@ void ReaderView::render(AppState& state) {
             go_to_chapter(state, next_ch, next_ch_id);
         }
         ImGui::EndDisabled();
-
-        ImGui::SameLine();
-        if (ImGui::Button("Fit")) {
-            fit_ = fit_ == FitMode::Width ? FitMode::Height
-                                          : (fit_ == FitMode::Height ? FitMode::Original : FitMode::Width);
-            pan_ = ImVec2(0.0f, 0.0f);
-            pan_target_ = ImVec2(0.0f, 0.0f);
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", fit_label(fit_));
-        ImGui::SameLine();
-        if (ImGui::Button("-")) {
-            zoom_target_ = std::max(0.1f, zoom_target_ / 1.15f);
-        }
-        ImGui::SameLine();
-        // The percentage doubles as the reset control (no separate button row).
-        if (ImGui::Button(std::string(std::to_string(static_cast<int>(zoom_target_ * 100.0f)) + "%").c_str())) {
-            zoom_target_ = 1.0f;
-            pan_ = ImVec2(0.0f, 0.0f);
-            pan_target_ = ImVec2(0.0f, 0.0f);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("+")) {
-            zoom_target_ = std::min(10.0f, zoom_target_ * 1.15f);
-        }
 
         ImGui::Separator();
     }
@@ -486,29 +489,17 @@ void ReaderView::render(AppState& state) {
 
     // Keyboard page turn mirrors the canvas tap zones (arrows and PageUp/PageDown step pages).
     if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
-        // Reading-order keys honor direction; PageDown/PageUp keep physical order.
-        const int arrow_fwd = direction_ == Direction::Rtl ? -1 : 1;
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageDown)) {
-            turn(ImGui::IsKeyPressed(ImGuiKey_PageDown) ? 1 : arrow_fwd);
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true) || ImGui::IsKeyPressed(ImGuiKey_PageUp)) {
-            turn(ImGui::IsKeyPressed(ImGuiKey_PageUp) ? -1 : -arrow_fwd);
-        }
-        // Web keyboard map: Space forward / Shift+Space back, Home/End chapter bounds.
-        if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
-            turn(ImGui::GetIO().KeyShift ? -1 : 1);
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_Home)) {
-            if (page != 1) {
-                page = 1;
-                page_changed = true;
-            }
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_End)) {
-            if (page != page_count) {
-                page = page_count;
-                page_changed = true;
-            }
+        const bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow, true);
+        const bool page_down = ImGui::IsKeyPressed(ImGuiKey_PageDown);
+        const bool page_up = ImGui::IsKeyPressed(ImGuiKey_PageUp);
+        const bool home = ImGui::IsKeyPressed(ImGuiKey_Home);
+        const bool end = ImGui::IsKeyPressed(ImGuiKey_End);
+        const bool space = ImGui::IsKeyPressed(ImGuiKey_Space);
+        const int target_page =
+            key_page_target(right, page_down, page_up, home, end, ImGui::GetIO().KeyShift, page, page_count,
+                            direction_);
+        if (right || page_down || page_up || home || end || space) {
+            turn(space ? (ImGui::GetIO().KeyShift ? -1 : 1) : target_page - page);
         }
         // + / - zoom, 0 reset (same 1.15 step as the toolbar buttons).
         if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) {
@@ -545,7 +536,7 @@ void ReaderView::render(AppState& state) {
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(page_count <= 1);
-        if (page_count > 0 && page_count <= 24) {
+        if (uses_page_grid(page_count)) {
             // Small chapter: every page is a button; current page is highlighted.
             for (int p = 1; p <= page_count; ++p) {
                 if (p > 1) {

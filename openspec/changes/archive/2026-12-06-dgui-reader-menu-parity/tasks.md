@@ -1,0 +1,26 @@
+# Tasks
+
+- [x] 1.1 Lock the Web-to-desktop parity table in docs/dgui
+- [x] 1.2 Fetch /api/chapters once per manga for the dropdown chapter list
+- [x] 1.3 Add the reader top bar mode select
+- [x] 1.4 Add the zoom preset select with out and in buttons
+- [x] 1.5 Add the reader direction control
+- [x] 1.6 Add the top bar page label and chapter dropdown
+- [x] 1.7 Add the exit-to-detail button
+- [x] 1.8 Add the bottom bar manga title
+- [x] 1.9 Add the bottom bar page grid for chapters with 24 pages or fewer
+- [x] 1.10 Add the bottom bar page dropdown for chapters with more than 24 pages
+- [x] 1.11 Add pointer thirds with direction-aware page step
+- [x] 1.12 Add the centre chrome toggle and hidden-chrome indicator pill
+- [x] 1.13 Add the Space page keys
+- [x] 1.14 Add the Home/End page keys
+- [x] 1.15 Add the +/-/0 zoom keys
+- [x] 1.16 Add Escape to leave the reader
+- [x] 1.17 Persist mode/direction/zoom through /api/position
+- [x] 1.18 Restore mode/direction/zoom from /api/position
+- [x] 1.19 Unit tests for the direction-aware page step
+- [x] 1.20 Unit tests for the keyboard map
+- [x] 1.21 Unit tests for the page-grid threshold
+- [x] 1.22 Unit tests for mode/zoom parsing
+- [x] 1.23 Verify the desktop reader against the Web reader live
+- [x] 1.24 Record the reader parity decisions in the knowledge store

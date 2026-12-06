@@ -513,3 +513,25 @@ TEST_CASE("admin extras: migrate and reset request bodies escape strings") {
     CHECK(body.find(R"("to_slug":"s l")") != std::string::npos);
     CHECK(dgui::enrich_reset_body("p", "s", "cover").find(R"("mode":"cover")") != std::string::npos);
 }
+
+TEST_CASE("reader controls: keyboard map, grid threshold, mode parse") {
+    using dgui::Direction;
+    CHECK(dgui::key_page_target(false, false, false, true, false, false, 7, 10, Direction::Ltr) == 1);
+    CHECK(dgui::key_page_target(false, false, false, false, true, false, 7, 10, Direction::Ltr) == 10);
+    CHECK(dgui::key_page_target(true, false, false, false, false, false, 3, 10, Direction::Ltr) == 4);
+    CHECK(dgui::key_page_target(true, false, false, false, false, false, 3, 10, Direction::Rtl) == 2);
+    CHECK(dgui::key_page_target(false, true, false, false, false, false, 3, 10, Direction::Ltr) == 4);
+    CHECK(dgui::key_page_target(false, false, true, false, false, false, 3, 10, Direction::Ltr) == 2);
+    CHECK(dgui::key_page_target(false, false, false, false, false, true, 3, 10, Direction::Ltr) == 2);
+    CHECK(dgui::uses_page_grid(24));
+    CHECK_FALSE(dgui::uses_page_grid(25));
+    CHECK_FALSE(dgui::uses_page_grid(0));
+    CHECK(dgui::parse_mode("spread") == dgui::ReadMode::Spread);
+    CHECK(dgui::parse_mode("paged") == dgui::ReadMode::Paged);
+    CHECK(std::string(dgui::mode_string(dgui::ReadMode::Spread)) == "spread");
+    const auto prefs = dgui::reader_resume_prefs(
+        R"({"ch":3,"mode":"spread","direction":"rtl","zoom":"fit-h"})", 3.0);
+    CHECK(prefs.mode == dgui::ReadMode::Spread);
+    CHECK(prefs.direction == Direction::Rtl);
+    CHECK(prefs.fit == dgui::FitMode::Height);
+}
