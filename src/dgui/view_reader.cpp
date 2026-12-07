@@ -99,6 +99,10 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
         next_ch_id_ = parsed.next_ch_id;
         const int last = static_cast<int>(pages_.size());
         page_ = std::clamp(resume_page > 0 ? resume_page : 1, 1, last);
+        pair_anchor_ = page_;
+        webtoon_first_ = 0;
+        webtoon_jump_ = true;
+        done_ = false;
         // Restore remembered prefs (no save triggered; they match what is stored).
         direction_ = prefs.direction;
         mode_ = prefs.mode;
@@ -222,6 +226,8 @@ void ReaderView::render(AppState& state) {
     double next_ch = 0.0;
     std::vector<ChapterOption> chapters;
     int page = 1;
+    int pair_anchor = 1;
+    bool done = false;
     int saved_page = 0;
     int pending_page = 0;
     {
@@ -243,6 +249,10 @@ void ReaderView::render(AppState& state) {
             prev_ch_ = 0.0;
             next_ch_ = 0.0;
             page_ = 1;
+            pair_anchor_ = 1;
+            webtoon_first_ = 0;
+            webtoon_jump_ = true;
+            done_ = false;
             saved_page_ = 0;
             pending_page_ = 0;
             zoom_ = 1.0f;
@@ -262,6 +272,8 @@ void ReaderView::render(AppState& state) {
         next_ch = next_ch_;
         chapters = chapters_;
         page = page_;
+        pair_anchor = pair_anchor_;
+        done = done_;
         saved_page = saved_page_;
         pending_page = pending_page_;
     }
@@ -277,6 +289,42 @@ void ReaderView::render(AppState& state) {
     const int page_count = static_cast<int>(pages.size());
     const std::string title = target.title.empty() ? target.id : target.title;
     const std::string chapter_label = chapter_text(target.chapter_num);
+
+    // Screens of the chapter: one page per view, or pairs anchored where spread was entered.
+    const std::vector<ViewRange> views = view_ranges(page_count, mode_, pair_anchor);
+    const ViewRange view = views.empty() ? ViewRange{1, 1} : views[static_cast<std::size_t>(view_of(views, page))];
+    const bool at_end = chapter_end(page_count, view.last);
+
+    // Webtoon window: the visible row plus its neighbours, so the strip can be scrolled by one page
+    // at a time without the whole chapter ever being in flight.
+    int strip_first = 1;
+    int strip_last = 0;
+    if (mode_ == ReadMode::Webtoon && page_count > 0) {
+        if (webtoon_jump_) {
+            // A page jump (arrow, tap zone, chapter open) puts the target row at the canvas top.
+            webtoon_jump_ = false;
+            webtoon_first_ = 0;
+            pan_ = ImVec2(0.0f, 0.0f);
+            pan_target_ = ImVec2(0.0f, 0.0f);
+            strip_first = page;
+        } else {
+            strip_first = std::max(1, page - 1);
+        }
+        strip_last = std::min(page_count, strip_first + 4);
+        // A window that slides up by one page moves the strip up by that row, so the page under the
+        // cursor stays put instead of jumping by a full row.
+        if (webtoon_first_ != 0 && strip_first != webtoon_first_ && webtoon_first_ >= strip_first &&
+            webtoon_first_ < strip_first + static_cast<int>(webtoon_rows_.size())) {
+            const std::size_t drop = static_cast<std::size_t>(strip_first - webtoon_first_);
+            float moved = 0.0f;
+            for (std::size_t i = 0; i < drop && i < webtoon_rows_.size(); ++i) {
+                moved += webtoon_rows_[i] + 2.0f;
+            }
+            pan_.y -= moved;
+            pan_target_.y -= moved;
+        }
+        webtoon_first_ = strip_first;
+    }
 
     // ---- chrome row 1: identity (what am I reading) + the single exit ----
     if (chrome_) {
@@ -299,12 +347,19 @@ void ReaderView::render(AppState& state) {
         }
 
         // ---- chrome row 2: view settings (left) | progress (center) | chapter nav (right) ----
-        const char* modes[] = {"Paged", "Spread"};
-        int mode_index = mode_ == ReadMode::Spread ? 1 : 0;
-        ImGui::SetNextItemWidth(90.0f);
-        if (ImGui::Combo("##mode", &mode_index, modes, 2)) {
-            mode_ = mode_index == 1 ? ReadMode::Spread : ReadMode::Paged;
+        // Web-parity mode tokens, in the Web reader order.
+        const char* modes[] = {"webtoon", "paged", "spread-h", "spread-v"};
+        int mode_index = static_cast<int>(mode_);
+        ImGui::SetNextItemWidth(110.0f);
+        if (ImGui::Combo("##mode", &mode_index, modes, 4)) {
+            mode_ = static_cast<ReadMode>(mode_index);
+            // Entering a spread anchors the pairing at the open page (Web pairFrom).
+            pair_anchor = page;
             pending_page = page;
+            {
+                std::lock_guard lock(mutex_);
+                webtoon_jump_ = true;
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("-")) {
@@ -336,9 +391,14 @@ void ReaderView::render(AppState& state) {
             pending_page = page;
         }
 
-        // Progress is centered so the eye lands there first when turning pages.
-        char prog_buf[48];
-        std::snprintf(prog_buf, sizeof(prog_buf), "%d / %d", page, page_count);
+        // Progress is centered so the eye lands there first when turning pages. A spread shows the
+        // pair it covers, like the Web reader's "p 4-5 / 30".
+        char prog_buf[64];
+        if (is_spread(mode_) && view.last > view.first) {
+            std::snprintf(prog_buf, sizeof(prog_buf), "p %d-%d / %d", view.first, view.last, page_count);
+        } else {
+            std::snprintf(prog_buf, sizeof(prog_buf), "%d / %d", page, page_count);
+        }
         const float prog_w = ImGui::CalcTextSize(prog_buf).x;
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
@@ -396,22 +456,12 @@ void ReaderView::render(AppState& state) {
     // ---- canvas ----
     // Reserve the page bar's row so the bar is not pushed off the bottom edge.
     const float bar_h = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+
     ImGui::BeginChild("ReaderCanvas", ImVec2(0.0f, chrome_ ? -bar_h : 0.0f), true,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
-
-    Texture tex;
-    if (page_count > 0) {
-        // Window around the visible page: TextureCache de-duplicates in flight work.
-        for (int i = std::max(1, page - 2); i <= std::min(page_count, page + 3); ++i) {
-            const Texture candidate = state.textures.get(pages[static_cast<std::size_t>(i - 1)]);
-            if (i == page) {
-                tex = candidate;
-            }
-        }
-    }
 
     auto draw_centered_text = [&](const char* text) {
         const ImVec2 size = ImGui::CalcTextSize(text);
@@ -420,106 +470,196 @@ void ReaderView::render(AppState& state) {
     };
 
     bool page_changed = false;
-    // Page turn shared by the keyboard and the canvas tap zones: step inside the chapter and wrap
-    // into the neighbouring one at the edges.
+    bool strip_scrolled = false; // a webtoon scroll moved the position, not a page jump
+    // Page turn shared by the keyboard, the tap zones and the page bar: step inside the chapter and
+    // wrap into the neighbouring one at the edges. A spread steps a whole screen (two pages), and the
+    // step past the last page of the last chapter ends the title instead of doing nothing.
     auto turn = [&](int step) {
-        if (step > 0) {
-            if (page < page_count) {
-                page += 1;
-                page_changed = true;
-            } else if (!next_ch_id.empty()) {
-                go_to_chapter(state, next_ch, next_ch_id);
-            }
-        } else if (page > 1) {
-            page -= 1;
+        if (step == 0) {
+            return;
+        }
+        const int target = view_step(views, page, step > 0 ? 1 : -1);
+        if (target != page) {
+            page = target;
             page_changed = true;
+        } else if (step > 0) {
+            if (!next_ch_id.empty()) {
+                go_to_chapter(state, next_ch, next_ch_id);
+            } else {
+                {
+                    std::lock_guard lock(mutex_);
+                    done_ = true;
+                }
+                glfwPostEmptyEvent();
+            }
         } else if (!prev_ch_id.empty()) {
             go_to_chapter(state, prev_ch, prev_ch_id);
         }
     };
-    if (is_loading) {
+
+    if (done) {
+        draw_centered_text("Done - this was the last page of the last chapter.");
+    } else if (is_loading) {
         draw_centered_text("Loading chapter...");
     } else if (!error.empty()) {
         draw_centered_text(error.c_str());
     } else if (page_count == 0) {
         draw_centered_text("No pages.");
-    } else if (!tex.valid()) {
-        const bool failed = state.textures.is_failed(pages[static_cast<std::size_t>(page - 1)]);
-        draw_centered_text(failed ? "Page image failed to load" : "Loading page...");
     } else {
-        const float tex_w = static_cast<float>(tex.width);
-        const float tex_h = static_cast<float>(tex.height);
-        const float base = fit_scale(fit_, tex_w, tex_h, avail.x, avail.y);
-
-        ImGuiIO& io = ImGui::GetIO();
-        const bool hovered = ImGui::IsWindowHovered();
-        const ImVec2 center(origin.x + avail.x * 0.5f, origin.y); // x centred, y anchored at the page top
-        if (hovered && io.MouseWheel != 0.0f) {
-            if (io.KeyCtrl) {
-                const float old_target = zoom_target_;
-                zoom_target_ = std::clamp(zoom_target_ * std::pow(1.15f, io.MouseWheel), 0.1f, 10.0f);
-                // Anchor the target pan (not the on-screen pan): the eased frame lands on it exactly.
-                pan_target_ = zoom_anchored_pan(pan_target_, ImVec2(io.MousePos.x - center.x, io.MousePos.y - center.y),
-                                                base * old_target, base * zoom_target_);
-            } else {
-                // Plain wheel scrolls the page, like the web reader; ctrl+wheel zooms. `pan_.y` is the
-                // page-top offset, so wheel-down (negative) moves the page up into the next slice.
-                pan_target_.y += io.MouseWheel * 60.0f;
+        // Every page of the visible screen, fetched through TextureCache (which de-duplicates
+        // in-flight work); the reader also warms the neighbouring screens.
+        const int warm_first = std::max(1, view.first - 2);
+        const int warm_last = std::min(page_count, view.last + 3);
+        std::vector<Texture> visible;
+        bool all_ready = true;
+        for (int p = warm_first; p <= warm_last; ++p) {
+            const Texture candidate = state.textures.get(pages[static_cast<std::size_t>(p - 1)]);
+            if (p >= view.first && p <= view.last) {
+                visible.push_back(candidate);
+                all_ready = all_ready && candidate.valid();
             }
         }
-        // Drag is direct: an eased drag would trail the cursor, so both values get the delta.
-        if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            const ImVec2 delta = io.MouseDelta;
-            pan_.x += delta.x;
-            pan_.y += delta.y;
-            pan_target_.x += delta.x;
-            pan_target_.y += delta.y;
+        // The webtoon window is its own range: rows above and below the visible one are drawn so
+        // the strip scrolls continuously instead of snapping a page at a time.
+        std::vector<Texture> strip;
+        if (mode_ == ReadMode::Webtoon) {
+            strip.reserve(static_cast<std::size_t>(strip_last - strip_first + 1));
+            for (int p = strip_first; p <= strip_last; ++p) {
+                const Texture candidate = state.textures.get(pages[static_cast<std::size_t>(p - 1)]);
+                strip.push_back(candidate);
+                if (p == page) {
+                    all_ready = candidate.valid();
+                }
+            }
         }
+        if (!all_ready) {
+            const std::string& first = pages[static_cast<std::size_t>(view.first - 1)];
+            draw_centered_text(state.textures.is_failed(first) ? "Page image failed to load" : "Loading page...");
+        } else {
+            ImGuiIO& io = ImGui::GetIO();
+            const bool hovered = ImGui::IsWindowHovered();
+            const float k = ease_step(io.DeltaTime);
 
-        // Ease toward the targets: one rate for both so a ctrl+wheel keeps its anchor through the
-        // whole animation, snapping to the exact value once close enough to stop the frames.
-        const float k = ease_step(io.DeltaTime);
-        zoom_ = smooth_to(zoom_, zoom_target_, k, 0.001f);
-        float scale = base * zoom_;
-        ImVec2 draw_size(tex_w * scale, tex_h * scale);
-        pan_target_ = clamp_pan(pan_target_, draw_size.x, draw_size.y, avail.x, avail.y);
-        pan_ = clamp_pan(
-            ImVec2(smooth_to(pan_.x, pan_target_.x, k, 0.4f), smooth_to(pan_.y, pan_target_.y, k, 0.4f)), draw_size.x,
-            draw_size.y, avail.x, avail.y);
+            // Wheel scrolls a webtoon strip; in the other modes it pans an overflowing page and
+            // ctrl+wheel zooms. Dragging always pans directly (an eased drag would trail the cursor).
+            if (hovered && io.MouseWheel != 0.0f) {
+                if (io.KeyCtrl) {
+                    const float base = fit_scale(fit_, visible.front().width ? static_cast<float>(visible.front().width) : 0.0f,
+                                                 static_cast<float>(visible.front().height), avail.x, avail.y);
+                    const float old_target = zoom_target_;
+                    zoom_target_ = std::clamp(zoom_target_ * std::pow(1.15f, io.MouseWheel), 0.1f, 10.0f);
+                    pan_target_ = zoom_anchored_pan(
+                        pan_target_,
+                        ImVec2(io.MousePos.x - (origin.x + avail.x * 0.5f), io.MousePos.y - origin.y),
+                        base * old_target, base * zoom_target_);
+                } else {
+                    pan_target_.y += io.MouseWheel * 60.0f;
+                }
+            }
+            if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                const ImVec2 delta = io.MouseDelta;
+                pan_.x += delta.x;
+                pan_.y += delta.y;
+                pan_target_.x += delta.x;
+                pan_target_.y += delta.y;
+            }
+            zoom_ = smooth_to(zoom_, zoom_target_, k, 0.001f);
+            pan_ = ImVec2(smooth_to(pan_.x, pan_target_.x, k, 0.4f), smooth_to(pan_.y, pan_target_.y, k, 0.4f));
 
-        // Centre a page that fits; anchor an overflowing one at its top edge.
-        const float top = draw_size.y > avail.y ? pan_.y : (avail.y - draw_size.y) * 0.5f;
-        const ImVec2 img_min(center.x + pan_.x - draw_size.x * 0.5f, center.y + top);
-        const ImVec2 img_max(img_min.x + draw_size.x, img_min.y + draw_size.y);
-        draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
-        ImGui::Dummy(avail);
+            if (mode_ == ReadMode::Webtoon) {
+                // A strip is taller than the canvas by design, so pan.y is a document offset clamped
+                // against the strip, not the canvas: wheel/drag scroll it and the topmost row that is
+                // still visible becomes the reading position (what the Web reader saves).
+                std::vector<ImVec2> natural;
+                for (const Texture& t : strip) {
+                    natural.emplace_back(static_cast<float>(t.width), static_cast<float>(t.height));
+                }
+                const float strip_w = fit_ == FitMode::Width ? avail.x : std::max(avail.x, natural.empty() ? avail.x : natural.front().x * zoom_);
+                const std::vector<float> rows = strip_rows(natural, strip_w * zoom_);
+                const float total_h = strip_height(rows, 2.0f);
+                pan_.y = clamp_strip_pan(pan_.y, total_h, avail.y);
+                pan_target_.y = pan_.y;
+                webtoon_rows_ = rows;
+                float y = origin.y + pan_.y;
+                const float x = origin.x + (avail.x - strip_w * zoom_) * 0.5f;
+                for (std::size_t i = 0; i < strip.size(); ++i) {
+                    draw->AddImage(static_cast<ImTextureID>(strip[i].id), ImVec2(x, y),
+                                   ImVec2(x + strip_w * zoom_, y + rows[i]));
+                    y += rows[i] + 2.0f;
+                }
+                const int top = webtoon_top_page(rows, strip_first, 2.0f, pan_.y, 8.0f);
+                if (top != page) {
+                    page = top;
+                    page_changed = true;
+                    strip_scrolled = true;
+                }
+            } else {
+                // A screen of one or two pages, fitted together so a pair is not taller than the canvas.
+                float screen_w = 0.0f;
+                float screen_h = 0.0f;
+                for (const Texture& t : visible) {
+                    screen_w += static_cast<float>(t.width);
+                    screen_h = std::max(screen_h, static_cast<float>(t.height));
+                }
+                const float base = fit_scale(fit_, screen_w, screen_h, avail.x, avail.y);
+                const float scale = base * zoom_;
+                const float gap = is_spread(mode_) ? 4.0f : 0.0f;
+                const float draw_w = screen_w * scale + gap * static_cast<float>(visible.size() - 1);
+                const float draw_h = screen_h * scale;
+                const ImVec2 draw_size(draw_w, draw_h);
+                pan_target_ = clamp_pan(pan_target_, draw_size.x, draw_size.y, avail.x, avail.y);
+                pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
 
-        // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
-        if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
-            io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < 16.0f) {
-            const int zone = page_third(io.MousePos.x - origin.x, avail.x);
-            if (zone == 0) {
-                chrome_ = !chrome_;
-                glfwPostEmptyEvent(); // the toolbar was already drawn this frame
-            } else if (page_count > 0) {
-                turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
+                const float top = draw_size.y > avail.y ? pan_.y : (avail.y - draw_size.y) * 0.5f;
+                float x = origin.x + avail.x * 0.5f + pan_.x - draw_size.x * 0.5f;
+                const float y = origin.y + top;
+                // rtl reads right-to-left: the first page of a pair sits on the right.
+                std::vector<Texture> ordered = visible;
+                if (mode_ == ReadMode::SpreadH && direction_ == Direction::Rtl && ordered.size() == 2) {
+                    std::swap(ordered[0], ordered[1]);
+                }
+                for (const Texture& t : ordered) {
+                    const float w = static_cast<float>(t.width) * scale;
+                    const float h = static_cast<float>(t.height) * scale;
+                    const float y_centered = mode_ == ReadMode::SpreadV ? y : y + (draw_h - h) * 0.5f;
+                    draw->AddImage(static_cast<ImTextureID>(t.id), ImVec2(x, y_centered), ImVec2(x + w, y_centered + h));
+                    x += w + gap;
+                }
+            }
+            ImGui::Dummy(avail);
+
+            // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
+            if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                is_tap(io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left], ImGui::GetIO().MouseDragThreshold)) {
+                const int zone = page_third(io.MousePos.x - origin.x, avail.x);
+                if (zone == 0) {
+                    chrome_ = !chrome_;
+                    glfwPostEmptyEvent(); // the toolbar was already drawn this frame
+                } else {
+                    turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
+                }
             }
         }
     }
 
-    // Keyboard page turn mirrors the canvas tap zones (arrows and PageUp/PageDown step pages).
+    // Keyboard page turn mirrors the canvas tap zones (arrows and PageUp/PageDown step screens).
     if (!is_loading && error.empty() && page_count > 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
         const bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow, true);
+        const bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow, true);
         const bool page_down = ImGui::IsKeyPressed(ImGuiKey_PageDown);
         const bool page_up = ImGui::IsKeyPressed(ImGuiKey_PageUp);
         const bool home = ImGui::IsKeyPressed(ImGuiKey_Home);
         const bool end = ImGui::IsKeyPressed(ImGuiKey_End);
         const bool space = ImGui::IsKeyPressed(ImGuiKey_Space);
-        const int target_page =
-            key_page_target(right, page_down, page_up, home, end, ImGui::GetIO().KeyShift, page, page_count,
-                            direction_);
-        if (right || page_down || page_up || home || end || space) {
-            turn(space ? (ImGui::GetIO().KeyShift ? -1 : 1) : target_page - page);
+        const int delta = page_delta(right, left, page_down, page_up, home, end, space, ImGui::GetIO().KeyShift, page,
+                                     page_count, mode_, direction_);
+        if (delta != 0) {
+            if (home || end) {
+                page = std::clamp(page + delta, 1, page_count);
+                page_changed = true;
+            } else {
+                turn(delta);
+            }
         }
         // + / - zoom, 0 reset (same 1.15 step as the toolbar buttons).
         if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) {
@@ -549,8 +689,8 @@ void ReaderView::render(AppState& state) {
         // No title here: chrome row 1 already carries the identity, and repeating it
         // pushed the page grid past the right edge (pages 13+ were clipped).
         ImGui::BeginDisabled(page_count == 0);
-        if (ImGui::Button("Prev Page") && page > 1) {
-            page -= 1;
+        if (ImGui::Button("Prev Page") && view.first > 1) {
+            page = view_step(views, page, -1);
             page_changed = true;
         }
         ImGui::SameLine();
@@ -597,16 +737,55 @@ void ReaderView::render(AppState& state) {
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::TextColored(dgui::colors::kText, "%d / %d", page, page_count);
+        if (is_spread(mode_) && view.last > view.first) {
+            ImGui::TextColored(dgui::colors::kText, "p %d-%d / %d", view.first, view.last, page_count);
+        } else {
+            ImGui::TextColored(dgui::colors::kText, "%d / %d", page, page_count);
+        }
         ImGui::SameLine();
-        if (ImGui::Button("Next Page") && page < page_count) {
-            page += 1;
+        if (at_end && !next_ch_id.empty()) {
+            // The end of a chapter is the one place the reader should offer the next one outright.
+            if (ImGui::Button("Next Chapter")) {
+                go_to_chapter(state, next_ch, next_ch_id);
+            }
+        } else if (at_end && page_count > 0) {
+            if (ImGui::Button("Finish")) {
+                {
+                    std::lock_guard lock(mutex_);
+                    done_ = true;
+                }
+                glfwPostEmptyEvent();
+            }
+        } else if (ImGui::Button("Next Page") && page < page_count) {
+            page = view_step(views, page, 1);
             page_changed = true;
         }
         ImGui::EndDisabled();
         if (saved_page != 0 && saved_page != page) {
             ImGui::SameLine();
             ImGui::TextDisabled("(saved p %d)", saved_page);
+        }
+        if (at_end && !done) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("End of chapter%s", next_ch_id.empty() ? " - last chapter" : "");
+        }
+    }
+
+    // End-of-title notice: the Web reader's "Done" overlay, with a way back to the detail page.
+    if (done) {
+        ImGui::Separator();
+        ImGui::TextColored(dgui::colors::kAccent, "Done - you finished the last chapter.");
+        ImGui::SameLine();
+        if (ImGui::Button("Back to Detail")) {
+            {
+                std::lock_guard lock(mutex_);
+                done_ = false;
+            }
+            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+                state.open_detail(target.plugin, target.id, target.title);
+            } else {
+                state.active_view = View::Detail;
+            }
         }
     }
 
@@ -628,11 +807,19 @@ void ReaderView::render(AppState& state) {
     if (page_changed) {
         {
             std::lock_guard lock(mutex_);
+            // A webtoon scroll changes the position but not the pan: keep the strip where it is.
+            // Any other page change is a jump, which puts the target row at the canvas top.
+            if (mode_ == ReadMode::Webtoon && !strip_scrolled) {
+                webtoon_jump_ = true;
+            }
             page_ = page;
             pending_page_ = page;
-            // A new page opens at its top edge, like the web reader's fresh <img>.
-            pan_ = ImVec2(0.0f, 0.0f);
-            pan_target_ = ImVec2(0.0f, 0.0f);
+            // A new page opens at its top edge, like the web reader's fresh <img>. Webtoon is one
+            // continuous strip, so there the pan is already the scroll position and must survive.
+            if (mode_ != ReadMode::Webtoon) {
+                pan_ = ImVec2(0.0f, 0.0f);
+                pan_target_ = ImVec2(0.0f, 0.0f);
+            }
         }
         glfwPostEmptyEvent(); // the canvas already drew the previous page this frame
     }

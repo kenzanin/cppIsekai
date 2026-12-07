@@ -187,6 +187,7 @@ int main(int /*argc*/, char** /*argv*/) {
         dgui::SettingsView settings_view;
         dgui::LogsView logs_view;
 
+        bool popup_last = false;
         while (!glfwWindowShouldClose(window)) {
             // Smooth scroll/zoom keeps asking for frames until the canvas settles; a timeout (not
             // glfwPostEmptyEvent) bounds the animation to ~120 fps instead of spinning flat out.
@@ -231,11 +232,25 @@ int main(int /*argc*/, char** /*argv*/) {
             // A view switch mid-frame leaves the rest of that frame drawing the old view;
             // glfwWaitEvents would then sit idle on a half-painted window until the next
             // mouse move, so ask for one more frame immediately. A view that changed state
-            // after drawing around it (e.g. the cover toggle) asks the same way.
+            // after drawing around it (e.g. the cover toggle) asks the same way. The same trap
+            // hits every popup: a combo click only *opens* the popup, and ImGui draws it on the
+            // next frame -- which never arrives while the loop sleeps, so the click looks dead
+            // until any unrelated event nudges the loop. `state.request_redraw` covers view
+            // switches; this covers popups and tooltips that ImGui itself scheduled.
             if (state.active_view != view_before || state.request_redraw) {
                 state.request_redraw = false;
                 glfwPostEmptyEvent();
             }
+            // Every popup (combo, menu, picker) opens on the click frame but is *drawn* on the
+            // next one, so with glfwWaitEvents the click looks dead until some unrelated event
+            // nudges the loop. Post exactly one extra frame on the closed->open edge: posting
+            // while a popup stays open would spin the loop at full CPU.
+            const bool popup_now =
+                ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+            if (popup_now && !popup_last) {
+                glfwPostEmptyEvent();
+            }
+            popup_last = popup_now;
         }
 
         state.textures.destroy_gl_resources();

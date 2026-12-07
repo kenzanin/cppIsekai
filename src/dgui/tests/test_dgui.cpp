@@ -283,15 +283,23 @@ TEST_CASE("clamp_pan: a page smaller than the canvas cannot be panned, a larger 
     CHECK(wheel_up_at_top.y == doctest::Approx(0.0f));
 }
 
-TEST_CASE("page_third: left third prev, centre toggles chrome, right third next") {
+TEST_CASE("page_third: left band prev, narrow centre toggles chrome, right band next") {
     CHECK(dgui::page_third(0.0f, 900.0f) == -1);
-    CHECK(dgui::page_third(299.0f, 900.0f) == -1);
-    CHECK(dgui::page_third(300.0f, 900.0f) == 0);
-    CHECK(dgui::page_third(599.0f, 900.0f) == 0);
-    CHECK(dgui::page_third(600.0f, 900.0f) == 1);
+    CHECK(dgui::page_third(404.0f, 900.0f) == -1);
+    CHECK(dgui::page_third(406.0f, 900.0f) == 0);
+    CHECK(dgui::page_third(494.0f, 900.0f) == 0);
+    CHECK(dgui::page_third(496.0f, 900.0f) == 1);
     CHECK(dgui::page_third(900.0f, 900.0f) == 1);
     // degenerate canvas (first frame): no zone rather than a divide by zero
     CHECK(dgui::page_third(5.0f, 0.0f) == 0);
+}
+
+TEST_CASE("is_tap: hand jitter inside ImGui's drag threshold still pages") {
+    // 4px of jitter must not be swallowed as a pan (the old hard-coded 16.0f bound did)
+    CHECK(dgui::is_tap(16.0f, 6.0f));
+    CHECK(dgui::is_tap(36.0f, 6.0f)); // exactly on the threshold is still a click, as ImGui treats it
+    CHECK_FALSE(dgui::is_tap(49.0f, 6.0f));
+    CHECK(dgui::is_tap(0.0f, 6.0f));
 }
 
 TEST_CASE("zoom_anchored_pan: the point under the cursor stays put across a zoom step") {
@@ -617,26 +625,139 @@ TEST_CASE("admin extras: migrate request body escapes strings") {
     CHECK(body.find(R"("to_slug":"s l")") != std::string::npos);
 }
 
-TEST_CASE("reader controls: keyboard map, grid threshold, mode parse") {
-    using dgui::Direction;
-    CHECK(dgui::key_page_target(false, false, false, true, false, false, 7, 10, Direction::Ltr) == 1);
-    CHECK(dgui::key_page_target(false, false, false, false, true, false, 7, 10, Direction::Ltr) == 10);
-    CHECK(dgui::key_page_target(true, false, false, false, false, false, 3, 10, Direction::Ltr) == 4);
-    CHECK(dgui::key_page_target(true, false, false, false, false, false, 3, 10, Direction::Rtl) == 2);
-    CHECK(dgui::key_page_target(false, true, false, false, false, false, 3, 10, Direction::Ltr) == 4);
-    CHECK(dgui::key_page_target(false, false, true, false, false, false, 3, 10, Direction::Ltr) == 2);
-    CHECK(dgui::key_page_target(false, false, false, false, false, true, 3, 10, Direction::Ltr) == 2);
+TEST_CASE("reader controls: grid threshold and the four Web mode tokens") {
     CHECK(dgui::uses_page_grid(24));
     CHECK_FALSE(dgui::uses_page_grid(25));
     CHECK_FALSE(dgui::uses_page_grid(0));
-    CHECK(dgui::parse_mode("spread") == dgui::ReadMode::Spread);
+    CHECK(dgui::parse_mode("webtoon") == dgui::ReadMode::Webtoon);
     CHECK(dgui::parse_mode("paged") == dgui::ReadMode::Paged);
-    CHECK(std::string(dgui::mode_string(dgui::ReadMode::Spread)) == "spread");
+    CHECK(dgui::parse_mode("spread-h") == dgui::ReadMode::SpreadH);
+    CHECK(dgui::parse_mode("spread-v") == dgui::ReadMode::SpreadV);
+    CHECK(dgui::parse_mode("spread") == dgui::ReadMode::SpreadH); // legacy desktop token
+    CHECK(dgui::parse_mode("garbage") == dgui::ReadMode::Paged);
+    CHECK(std::string(dgui::mode_string(dgui::ReadMode::Webtoon)) == "webtoon");
+    CHECK(std::string(dgui::mode_string(dgui::ReadMode::SpreadH)) == "spread-h");
+    CHECK(std::string(dgui::mode_string(dgui::ReadMode::SpreadV)) == "spread-v");
+    CHECK(std::string(dgui::mode_string(dgui::ReadMode::Paged)) == "paged");
     const auto prefs = dgui::reader_resume_prefs(
-        R"({"ch":3,"mode":"spread","direction":"rtl","zoom":"fit-h"})", 3.0);
-    CHECK(prefs.mode == dgui::ReadMode::Spread);
-    CHECK(prefs.direction == Direction::Rtl);
+        R"({"ch":3,"mode":"spread-v","direction":"rtl","zoom":"fit-h"})", 3.0);
+    CHECK(prefs.mode == dgui::ReadMode::SpreadV);
+    CHECK(prefs.direction == dgui::Direction::Rtl);
     CHECK(prefs.fit == dgui::FitMode::Height);
+}
+
+TEST_CASE("reader modes: view grouping keeps one page per screen except in spreads") {
+    using dgui::ReadMode;
+    using dgui::ViewRange;
+    const auto paged = dgui::view_ranges(5, ReadMode::Paged, 1);
+    REQUIRE(paged.size() == 5);
+    CHECK(paged[0].first == 1);
+    CHECK(paged[4].last == 5);
+    CHECK(dgui::view_ranges(5, ReadMode::Webtoon, 1).size() == 5);
+    CHECK(dgui::view_ranges(0, ReadMode::SpreadH, 1).empty());
+
+    // Fresh chapter: plain (1,2)(3,4)(5).
+    const auto plain = dgui::view_ranges(5, ReadMode::SpreadH, 1);
+    REQUIRE(plain.size() == 3);
+    CHECK(plain[0].first == 1);
+    CHECK(plain[0].last == 2);
+    CHECK(plain[2].first == 5);
+    CHECK(plain[2].last == 5);
+
+    // Anchored at 3 (paged page 3 -> spread): 3 leads its own pair, 1-2 stay together.
+    const auto anchored = dgui::view_ranges(7, ReadMode::SpreadH, 3);
+    REQUIRE(anchored.size() == 4);
+    CHECK(anchored[0].first == 1);
+    CHECK(anchored[0].last == 2);
+    CHECK(anchored[1].first == 3);
+    CHECK(anchored[1].last == 4);
+    CHECK(anchored[3].first == 7);
+    CHECK(anchored[3].last == 7);
+
+    // An anchor past the end is clamped, and an even page leads a full pair. The odd page left
+    // over before the anchor stands alone, exactly like the Web reader's pairFrom grouping.
+    CHECK(dgui::view_ranges(4, ReadMode::SpreadV, 99).back().last == 4);
+    const auto even = dgui::view_ranges(6, ReadMode::SpreadV, 4);
+    REQUIRE(even.size() == 4);
+    CHECK(even[1].first == 3);
+    CHECK(even[1].last == 3);
+    CHECK(even[2].first == 4);
+    CHECK(even[2].last == 5);
+
+    CHECK(dgui::view_of(anchored, 4) == 1);
+    CHECK(dgui::view_of(anchored, 7) == 3);
+    CHECK(dgui::view_of(anchored, 99) == 3); // out of range lands on the last view
+}
+
+TEST_CASE("reader modes: stepping moves one screen, including a lone page before the anchor") {
+    using dgui::ReadMode;
+    const auto paged = dgui::view_ranges(6, ReadMode::Paged, 1);
+    CHECK(dgui::view_step(paged, 2, 1) == 3);
+    CHECK(dgui::view_step(paged, 2, -1) == 1);
+    CHECK(dgui::view_step(paged, 1, -1) == 1); // leaving the chapter keeps the page
+    CHECK(dgui::view_step(paged, 6, 1) == 6);
+
+    // Anchor 4 over 6 pages: (1,2)(3,3)(4,5)(6). From 1 the next screen is 3, not page 3 of the
+    // same screen, and page 2 -> 4 skips the lone 3 without landing inside its neighbour.
+    const auto anchored = dgui::view_ranges(6, ReadMode::SpreadH, 4);
+    REQUIRE(anchored.size() == 4);
+    CHECK(dgui::view_step(anchored, 1, 1) == 3);
+    CHECK(dgui::view_step(anchored, 3, 1) == 4);
+    CHECK(dgui::view_step(anchored, 4, 1) == 6);
+    CHECK(dgui::view_step(anchored, 4, -1) == 3);
+    CHECK(dgui::view_step(anchored, 6, 1) == 6); // end of chapter
+    CHECK(dgui::view_step(anchored, 1, 0) == 1);
+    CHECK(dgui::view_step({}, 1, 1) == 1);
+}
+
+TEST_CASE("reader modes: keyboard steps a screen, spreads step two pages") {
+    using dgui::Direction;
+    using dgui::ReadMode;
+    CHECK(dgui::page_delta(false, false, false, false, true, false, false, false, 7, 10, ReadMode::Paged,
+                           Direction::Ltr) == -6);
+    CHECK(dgui::page_delta(false, false, false, false, false, true, false, false, 7, 10, ReadMode::Paged,
+                           Direction::Ltr) == 3);
+    CHECK(dgui::page_delta(true, false, false, false, false, false, false, false, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == 1);
+    CHECK(dgui::page_delta(true, false, false, false, false, false, false, false, 3, 10, ReadMode::Paged,
+                           Direction::Rtl) == -1);
+    CHECK(dgui::page_delta(false, true, false, false, false, false, false, false, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == -1);
+    CHECK(dgui::page_delta(false, false, true, false, false, false, false, false, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == 1);
+    CHECK(dgui::page_delta(false, false, false, false, false, false, true, false, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == 1);
+    CHECK(dgui::page_delta(false, false, false, false, false, false, true, true, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == -1);
+    // A spread advances a whole screen.
+    CHECK(dgui::page_delta(true, false, false, false, false, false, false, false, 3, 10, ReadMode::SpreadH,
+                           Direction::Ltr) == 2);
+    CHECK(dgui::page_delta(false, false, false, false, false, false, true, false, 3, 10, ReadMode::SpreadV,
+                           Direction::Ltr) == 2);
+    CHECK(dgui::page_delta(false, false, false, false, false, false, false, false, 3, 10, ReadMode::Paged,
+                           Direction::Ltr) == 0);
+}
+
+TEST_CASE("reader end: chapter end, and a webtoon strip tracks the topmost visible row") {
+    CHECK(dgui::chapter_end(10, 10));
+    CHECK_FALSE(dgui::chapter_end(10, 8));
+    CHECK_FALSE(dgui::chapter_end(0, 0));
+
+    const std::vector<ImVec2> natural{{100.0f, 200.0f}, {100.0f, 100.0f}};
+    const auto rows = dgui::strip_rows(natural, 50.0f); // drawn at half width, aspect kept
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0] == 100.0f);
+    CHECK(rows[1] == 50.0f);
+    CHECK(dgui::strip_height(rows, 2.0f) == 152.0f);
+
+    // pan 0: row 1 is at the top; scrolled past row 1 (100 + 2) the next row owns the position.
+    CHECK(dgui::webtoon_top_page(rows, 4, 2.0f, 0.0f, 8.0f) == 4);
+    CHECK(dgui::webtoon_top_page(rows, 4, 2.0f, -60.0f, 8.0f) == 4);
+    CHECK(dgui::webtoon_top_page(rows, 4, 2.0f, -105.0f, 8.0f) == 5);
+    // Clamped so the first and last row are both reachable.
+    CHECK(dgui::clamp_strip_pan(0.0f, 152.0f, 100.0f) == 0.0f);
+    CHECK(dgui::clamp_strip_pan(-200.0f, 152.0f, 100.0f) == -52.0f);
+    CHECK(dgui::clamp_strip_pan(50.0f, 40.0f, 100.0f) == 0.0f);
 }
 
 TEST_CASE("detail icons: every glyph is a 3-byte UTF-8 Font Awesome codepoint") {

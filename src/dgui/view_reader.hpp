@@ -54,19 +54,30 @@ enum class FitMode {
 }
 
 /**
+ * \brief True when a mouse release counts as a tap: the drag never left ImGui's own threshold.
+ *
+ * `MouseDragThreshold` (6 px by default) is the bound ImGui itself uses for `IsMouseDragging`, so
+ * a click with a few pixels of hand jitter still pages instead of being swallowed as a pan.
+ */
+[[nodiscard]] inline bool is_tap(float drag_max_distance_sqr, float drag_threshold) {
+    return drag_max_distance_sqr <= drag_threshold * drag_threshold;
+}
+
+/**
  * \brief Tap zone for an x offset inside the canvas: -1 previous page, 0 toggle chrome, 1 next.
  *
- * Mirrors the three fixed tap zones of the web reader (`templates/reader.mustache`).
+ * Mirrors the web reader's three tap zones (`templates/reader.mustache`), but with a narrow centre
+ * band instead of a full third: a two-page spread fills the canvas, so a third-wide centre would
+ * swallow clicks on the page the user is looking at.
  */
 [[nodiscard]] inline int page_third(float x, float avail_w) {
     if (avail_w <= 0.0f) {
         return 0;
     }
-    const float third = avail_w / 3.0f;
-    if (x < third) {
+    if (x < avail_w * 0.45f) {
         return -1;
     }
-    return x >= 2.0f * third ? 1 : 0;
+    return x > avail_w * 0.55f ? 1 : 0;
 }
 
 /**
@@ -181,41 +192,193 @@ struct ReaderViewPages {
 /** \brief Reading direction; rtl mirrors arrows and tap zones. */
 enum class Direction { Ltr, Rtl };
 
-/** \brief Page modes the OpenGL reader can draw. */
-enum class ReadMode { Paged, Spread };
+/** \brief Page modes the OpenGL reader can draw (Web tokens: webtoon, paged, spread-h, spread-v). */
+enum class ReadMode { Webtoon, Paged, SpreadH, SpreadV };
 
-[[nodiscard]] inline const char* mode_string(ReadMode mode) { return mode == ReadMode::Spread ? "spread" : "paged"; }
+[[nodiscard]] inline bool is_spread(ReadMode mode) {
+    return mode == ReadMode::SpreadH || mode == ReadMode::SpreadV;
+}
+
+[[nodiscard]] inline const char* mode_string(ReadMode mode) {
+    switch (mode) {
+    case ReadMode::Webtoon:
+        return "webtoon";
+    case ReadMode::SpreadH:
+        return "spread-h";
+    case ReadMode::SpreadV:
+        return "spread-v";
+    case ReadMode::Paged:
+        break;
+    }
+    return "paged";
+}
 
 [[nodiscard]] inline ReadMode parse_mode(const std::string& token) {
-    return token == "spread" ? ReadMode::Spread : ReadMode::Paged;
+    if (token == "webtoon") {
+        return ReadMode::Webtoon;
+    }
+    if (token == "spread-h") {
+        return ReadMode::SpreadH;
+    }
+    if (token == "spread-v") {
+        return ReadMode::SpreadV;
+    }
+    if (token == "spread") {
+        return ReadMode::SpreadH; // legacy desktop token
+    }
+    return ReadMode::Paged;
 }
 
 /** \brief True when a chapter uses the page grid instead of the dropdown. */
 [[nodiscard]] inline bool uses_page_grid(int page_count) { return page_count > 0 && page_count <= 24; }
 
-/** \brief Keyboard page target; home/end are absolute, others step in reading order. */
-[[nodiscard]] inline int key_page_target(bool right, bool page_down, bool page_up, bool home, bool end, bool shift,
-                                        int page, int page_count, Direction direction) {
-    if (page_count <= 0) {
+/** \brief One screen of the reader: an inclusive, 1-based page range. */
+struct ViewRange {
+    int first = 1;
+    int last = 1;
+};
+
+/**
+ * \brief Group a chapter's pages into screens: one page per view, or pairs for the spread modes.
+ *
+ * Spread pairing is anchored at `anchor` (the page open when spread was entered), mirroring the Web
+ * reader's `pairFrom`: pages before the anchor keep plain (1,2)(3,4) pairing so nothing is stacked
+ * into one giant view, and from the anchor on, the anchor leads its own pair.
+ */
+[[nodiscard]] inline std::vector<ViewRange> view_ranges(int count, ReadMode mode, int anchor) {
+    std::vector<ViewRange> out;
+    if (count <= 0) {
+        return out;
+    }
+    if (!is_spread(mode)) {
+        for (int p = 1; p <= count; ++p) {
+            out.push_back(ViewRange{p, p});
+        }
+        return out;
+    }
+    const int a = std::clamp(anchor, 1, count);
+    int p = 1;
+    for (; p + 1 <= a - 1; p += 2) {
+        out.push_back(ViewRange{p, p + 1});
+    }
+    if (p <= a - 1) {
+        out.push_back(ViewRange{p, a - 1});
+    }
+    for (p = a; p <= count; p += 2) {
+        out.push_back(ViewRange{p, std::min(p + 1, count)});
+    }
+    return out;
+}
+
+/** \brief Index of the view holding `page` (the last view when the page is out of range). */
+[[nodiscard]] inline int view_of(const std::vector<ViewRange>& ranges, int page) {
+    for (std::size_t i = 0; i < ranges.size(); ++i) {
+        if (page >= ranges[i].first && page <= ranges[i].last) {
+            return static_cast<int>(i);
+        }
+    }
+    return ranges.empty() ? 0 : static_cast<int>(ranges.size()) - 1;
+}
+
+/**
+ * \brief Page to land on after stepping `step` screens from the view that holds `page`.
+ *
+ * Spreads are two pages wide, so the next screen starts at its own first page rather than two pages
+ * on: the pairFrom anchor can leave a lone page before a pair (…(3,3)(4,5)), where `page + 2` would
+ * jump over page 4. Returns `page` unchanged when the step leaves the chapter, which is the signal
+ * to wrap into the neighbouring one.
+ */
+[[nodiscard]] inline int view_step(const std::vector<ViewRange>& ranges, int page, int step) {
+    if (ranges.empty() || step == 0) {
         return page;
     }
+    const int target = view_of(ranges, page) + step;
+    if (target < 0 || target >= static_cast<int>(ranges.size())) {
+        return page;
+    }
+    return ranges[static_cast<std::size_t>(target)].first;
+}
+
+/** \brief Row heights of a webtoon strip: every page is drawn at `width`, keeping its aspect. */
+[[nodiscard]] inline std::vector<float> strip_rows(std::span<const ImVec2> natural, float width) {
+    std::vector<float> rows;
+    rows.reserve(natural.size());
+    for (const ImVec2& n : natural) {
+        rows.push_back(n.x > 0.0f ? width * (n.y / n.x) : width);
+    }
+    return rows;
+}
+
+/** \brief Total strip height including the gap between rows. */
+[[nodiscard]] inline float strip_height(std::span<const float> rows, float gap) {
+    float total = 0.0f;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        total += rows[i] + (i + 1 < rows.size() ? gap : 0.0f);
+    }
+    return total;
+}
+
+/** \brief Clamp a strip offset so the first and last row can both be reached. */
+[[nodiscard]] inline float clamp_strip_pan(float pan_y, float total_h, float avail_h) {
+    return std::clamp(pan_y, -std::max(0.0f, total_h - avail_h), 0.0f);
+}
+
+/**
+ * \brief First page of a webtoon strip that is still meaningfully visible at the canvas top.
+ *
+ * Mirrors the Web reader's scroll tracking: the reading position is the first row whose bottom edge
+ * has not yet scrolled past `threshold` (a small band under the canvas top).
+ */
+[[nodiscard]] inline int webtoon_top_page(std::span<const float> rows, int first_page, float gap, float pan_y,
+                                         float threshold) {
+    float offset = 0.0f;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (offset + rows[i] + pan_y > threshold) {
+            return first_page + static_cast<int>(i);
+        }
+        offset += rows[i] + gap;
+    }
+    return rows.empty() ? first_page : first_page + static_cast<int>(rows.size()) - 1;
+}
+
+/** \brief True when the visible view ends the chapter. */
+[[nodiscard]] inline bool chapter_end(int page_count, int view_last) { return page_count > 0 && view_last >= page_count; }
+
+/**
+ * \brief Pages to step for a reader key press; home/end are absolute jumps.
+ *
+ * Spread modes step a whole view (two pages), so arrows and Space move one screen at a time.
+ */
+[[nodiscard]] inline int page_delta(bool right, bool left, bool page_down, bool page_up, bool home, bool end,
+                                   bool space, bool shift, int page, int page_count, ReadMode mode,
+                                   Direction direction) {
+    if (page_count <= 0) {
+        return 0;
+    }
     if (home) {
-        return 1;
+        return 1 - page;
     }
     if (end) {
-        return page_count;
+        return page_count - page;
     }
-    const int arrow_fwd = direction == Direction::Rtl ? -1 : 1;
+    const int unit = is_spread(mode) ? 2 : 1;
+    const int fwd = direction == Direction::Rtl ? -unit : unit;
     if (right) {
-        return std::clamp(page + (page_down ? 1 : arrow_fwd), 1, page_count);
+        return fwd;
     }
-    if (page_up) {
-        return std::clamp(page - 1, 1, page_count);
+    if (left) {
+        return -fwd;
     }
     if (page_down) {
-        return std::clamp(page + 1, 1, page_count);
+        return unit;
     }
-    return std::clamp(page + (shift ? -1 : 1), 1, page_count);
+    if (page_up) {
+        return -unit;
+    }
+    if (space) {
+        return shift ? -unit : unit;
+    }
+    return 0;
 }
 
 [[nodiscard]] inline const char* direction_string(Direction d) { return d == Direction::Rtl ? "rtl" : "ltr"; }
@@ -314,6 +477,13 @@ private:
     std::string chapters_key_;
     double next_ch_ = 0.0;
     int page_ = 1;
+    int pair_anchor_ = 1;
+    // Webtoon strip window: first page drawn and its row heights, so sliding the window can
+    // compensate the pan by the rows that left or entered (no jump under the cursor).
+    int webtoon_first_ = 0;
+    bool webtoon_jump_ = true;
+    std::vector<float> webtoon_rows_;
+    bool done_ = false;
     int saved_page_ = 0;
     int pending_page_ = 0;
     FitMode fit_ = FitMode::Width;
