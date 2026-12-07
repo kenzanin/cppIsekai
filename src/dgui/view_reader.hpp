@@ -345,6 +345,13 @@ struct ViewRange {
 [[nodiscard]] inline bool chapter_end(int page_count, int view_last) { return page_count > 0 && view_last >= page_count; }
 
 /**
+ * \brief True when stepping past the visible screen ends the title: chapter end and no next chapter.
+ */
+[[nodiscard]] inline bool at_title_end(int page_count, int view_last, bool has_next_chapter) {
+    return chapter_end(page_count, view_last) && !has_next_chapter;
+}
+
+/**
  * \brief Pages to step for a reader key press; home/end are absolute jumps.
  *
  * Spread modes step a whole view (two pages), so arrows and Space move one screen at a time.

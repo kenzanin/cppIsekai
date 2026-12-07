@@ -738,10 +738,14 @@ TEST_CASE("reader modes: keyboard steps a screen, spreads step two pages") {
                            Direction::Ltr) == 0);
 }
 
-TEST_CASE("reader end: chapter end, and a webtoon strip tracks the topmost visible row") {
+TEST_CASE("reader end: chapter end, title end, and a webtoon strip tracks the topmost visible row") {
     CHECK(dgui::chapter_end(10, 10));
     CHECK_FALSE(dgui::chapter_end(10, 8));
     CHECK_FALSE(dgui::chapter_end(0, 0));
+    // the done screen only fires at the last page of a title with no next chapter
+    CHECK(dgui::at_title_end(10, 10, false));
+    CHECK_FALSE(dgui::at_title_end(10, 10, true));
+    CHECK_FALSE(dgui::at_title_end(10, 8, false));
 
     const std::vector<ImVec2> natural{{100.0f, 200.0f}, {100.0f, 100.0f}};
     const auto rows = dgui::strip_rows(natural, 50.0f); // drawn at half width, aspect kept

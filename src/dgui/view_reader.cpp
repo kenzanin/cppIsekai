@@ -485,7 +485,7 @@ void ReaderView::render(AppState& state) {
         } else if (step > 0) {
             if (!next_ch_id.empty()) {
                 go_to_chapter(state, next_ch, next_ch_id);
-            } else {
+            } else if (at_title_end(page_count, view.last, false)) {
                 {
                     std::lock_guard lock(mutex_);
                     done_ = true;
