@@ -764,6 +764,34 @@ TEST_CASE("reader end: chapter end, title end, and a webtoon strip tracks the to
     CHECK(dgui::clamp_strip_pan(50.0f, 40.0f, 100.0f) == 0.0f);
 }
 
+TEST_CASE("reader modes: spread-v stacks its pair, spread-h lays it out sideways") {
+    using dgui::ReadMode;
+    const std::vector<ImVec2> pair{{100.0f, 200.0f}, {100.0f, 200.0f}};
+    const ImVec2 h = dgui::screen_extent(pair, ReadMode::SpreadH);
+    CHECK(h.x == 200.0f);
+    CHECK(h.y == 200.0f);
+    const ImVec2 v = dgui::screen_extent(pair, ReadMode::SpreadV);
+    CHECK(v.x == 100.0f);
+    CHECK(v.y == 400.0f);
+    // A lone page is the same box in both modes, and paged keeps one page per screen.
+    const std::vector<ImVec2> one{{100.0f, 200.0f}};
+    CHECK(dgui::screen_extent(one, ReadMode::SpreadH).x == 100.0f);
+    CHECK(dgui::screen_extent(one, ReadMode::SpreadV).y == 200.0f);
+    CHECK(dgui::screen_extent({}, ReadMode::Paged).x == 0.0f);
+}
+
+TEST_CASE("reader webtoon: the strip stays put when its drawn window slides") {
+    // Scrolling down drops the rows that left the top of the window.
+    const std::vector<float> old_rows{100.0f, 50.0f, 80.0f};
+    const std::vector<float> new_rows{50.0f, 80.0f, 70.0f};
+    CHECK(dgui::webtoon_slide_pan(-30.0f, old_rows, 4, new_rows, 5, 2.0f) == 72.0f);
+    // Scrolling up prepends rows: their heights are only known from the new window.
+    CHECK(dgui::webtoon_slide_pan(-30.0f, new_rows, 5, old_rows, 4, 2.0f) == -132.0f);
+    // A jump (no previous window) and an unchanged window keep the pan.
+    CHECK(dgui::webtoon_slide_pan(-30.0f, old_rows, 0, new_rows, 5, 2.0f) == -30.0f);
+    CHECK(dgui::webtoon_slide_pan(-30.0f, old_rows, 4, new_rows, 4, 2.0f) == -30.0f);
+}
+
 TEST_CASE("detail icons: every glyph is a 3-byte UTF-8 Font Awesome codepoint") {
     // A mistyped escape renders as "?" on screen and nobody notices in a diff, so
     // decode each glyph back to its codepoint and require the private-use range the

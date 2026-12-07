@@ -299,6 +299,53 @@ struct ViewRange {
     return ranges[static_cast<std::size_t>(target)].first;
 }
 
+/**
+ * \brief Size of one screen of pages: a pair sits side by side in spread-h and stacked in spread-v.
+ *
+ * The canvas fits this box, so a vertical spread is two pages tall and one page wide -- laying it
+ * out horizontally would make spread-v a copy of spread-h.
+ */
+[[nodiscard]] inline ImVec2 screen_extent(std::span<const ImVec2> natural, ReadMode mode) {
+    ImVec2 out{0.0f, 0.0f};
+    for (const ImVec2& n : natural) {
+        if (mode == ReadMode::SpreadV) {
+            out.x = std::max(out.x, n.x);
+            out.y += n.y;
+        } else {
+            out.x += n.x;
+            out.y = std::max(out.y, n.y);
+        }
+    }
+    return out;
+}
+
+/**
+ * \brief Pan that keeps a webtoon strip still when its drawn window slides to a new first page.
+ *
+ * The strip is drawn from `pan.y` relative to the window's first row, so shifting the window moves
+ * every row on screen unless the pan is corrected by exactly the rows that entered or left it:
+ * scrolling down adds the rows that scrolled out above (old window), scrolling up subtracts the
+ * rows that were prepended (new window, whose heights are only known once it is built).
+ */
+[[nodiscard]] inline float webtoon_slide_pan(float pan, std::span<const float> old_rows, int old_first,
+                                            std::span<const float> new_rows, int new_first, float gap) {
+    if (old_first == 0 || old_first == new_first) {
+        return pan;
+    }
+    if (new_first > old_first) {
+        const std::size_t drop = static_cast<std::size_t>(new_first - old_first);
+        for (std::size_t i = 0; i < drop && i < old_rows.size(); ++i) {
+            pan += old_rows[i] + gap;
+        }
+    } else {
+        const std::size_t prepend = static_cast<std::size_t>(old_first - new_first);
+        for (std::size_t i = 0; i < prepend && i < new_rows.size(); ++i) {
+            pan -= new_rows[i] + gap;
+        }
+    }
+    return pan;
+}
+
 /** \brief Row heights of a webtoon strip: every page is drawn at `width`, keeping its aspect. */
 [[nodiscard]] inline std::vector<float> strip_rows(std::span<const ImVec2> natural, float width) {
     std::vector<float> rows;

@@ -311,19 +311,6 @@ void ReaderView::render(AppState& state) {
             strip_first = std::max(1, page - 1);
         }
         strip_last = std::min(page_count, strip_first + 4);
-        // A window that slides up by one page moves the strip up by that row, so the page under the
-        // cursor stays put instead of jumping by a full row.
-        if (webtoon_first_ != 0 && strip_first != webtoon_first_ && webtoon_first_ >= strip_first &&
-            webtoon_first_ < strip_first + static_cast<int>(webtoon_rows_.size())) {
-            const std::size_t drop = static_cast<std::size_t>(strip_first - webtoon_first_);
-            float moved = 0.0f;
-            for (std::size_t i = 0; i < drop && i < webtoon_rows_.size(); ++i) {
-                moved += webtoon_rows_[i] + 2.0f;
-            }
-            pan_.y -= moved;
-            pan_target_.y -= moved;
-        }
-        webtoon_first_ = strip_first;
     }
 
     // ---- chrome row 1: identity (what am I reading) + the single exit ----
@@ -577,9 +564,17 @@ void ReaderView::render(AppState& state) {
                 const float strip_w = fit_ == FitMode::Width ? avail.x : std::max(avail.x, natural.empty() ? avail.x : natural.front().x * zoom_);
                 const std::vector<float> rows = strip_rows(natural, strip_w * zoom_);
                 const float total_h = strip_height(rows, 2.0f);
-                pan_.y = clamp_strip_pan(pan_.y, total_h, avail.y);
-                pan_target_.y = pan_.y;
+                // The window slides with the reading position: correct the pan by exactly the rows
+                // that entered or left it, so the strip scrolls continuously instead of jumping a
+                // whole row whenever the first page of the window changes.
+                pan_.y = webtoon_slide_pan(pan_.y, webtoon_rows_, webtoon_first_, rows, strip_first, 2.0f);
+                pan_target_.y = webtoon_slide_pan(pan_target_.y, webtoon_rows_, webtoon_first_, rows, strip_first, 2.0f);
                 webtoon_rows_ = rows;
+                webtoon_first_ = strip_first;
+                pan_.y = clamp_strip_pan(pan_.y, total_h, avail.y);
+                // The target carries the scroll intent: overwriting it with the eased value would
+                // throw away the rest of every wheel notch and make the strip creep in tiny steps.
+                pan_target_.y = clamp_strip_pan(pan_target_.y, total_h, avail.y);
                 float y = origin.y + pan_.y;
                 const float x = origin.x + (avail.x - strip_w * zoom_) * 0.5f;
                 for (std::size_t i = 0; i < strip.size(); ++i) {
@@ -594,26 +589,28 @@ void ReaderView::render(AppState& state) {
                     strip_scrolled = true;
                 }
             } else {
-                // A screen of one or two pages, fitted together so a pair is not taller than the canvas.
-                float screen_w = 0.0f;
-                float screen_h = 0.0f;
+                // A screen of one or two pages, fitted together so a pair is not taller than the
+                // canvas: spread-h lays the pair out sideways, spread-v stacks it.
+                std::vector<ImVec2> natural;
                 for (const Texture& t : visible) {
-                    screen_w += static_cast<float>(t.width);
-                    screen_h = std::max(screen_h, static_cast<float>(t.height));
+                    natural.emplace_back(static_cast<float>(t.width), static_cast<float>(t.height));
                 }
-                const float base = fit_scale(fit_, screen_w, screen_h, avail.x, avail.y);
+                const ImVec2 extent = screen_extent(natural, mode_);
+                const float base = fit_scale(fit_, extent.x, extent.y, avail.x, avail.y);
                 const float scale = base * zoom_;
                 const float gap = is_spread(mode_) ? 4.0f : 0.0f;
-                const float draw_w = screen_w * scale + gap * static_cast<float>(visible.size() - 1);
-                const float draw_h = screen_h * scale;
-                const ImVec2 draw_size(draw_w, draw_h);
+                const float pair_gap = gap * static_cast<float>(visible.size() - 1);
+                const bool vertical = mode_ == ReadMode::SpreadV;
+                const ImVec2 draw_size(extent.x * scale + (vertical ? 0.0f : pair_gap),
+                                       extent.y * scale + (vertical ? pair_gap : 0.0f));
                 pan_target_ = clamp_pan(pan_target_, draw_size.x, draw_size.y, avail.x, avail.y);
                 pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
 
+                const float left = origin.x + avail.x * 0.5f + pan_.x - draw_size.x * 0.5f;
                 const float top = draw_size.y > avail.y ? pan_.y : (avail.y - draw_size.y) * 0.5f;
-                float x = origin.x + avail.x * 0.5f + pan_.x - draw_size.x * 0.5f;
-                const float y = origin.y + top;
-                // rtl reads right-to-left: the first page of a pair sits on the right.
+                float x = left;
+                float y = origin.y + top;
+                // rtl reads right-to-left: the first page of a horizontal pair sits on the right.
                 std::vector<Texture> ordered = visible;
                 if (mode_ == ReadMode::SpreadH && direction_ == Direction::Rtl && ordered.size() == 2) {
                     std::swap(ordered[0], ordered[1]);
@@ -621,9 +618,16 @@ void ReaderView::render(AppState& state) {
                 for (const Texture& t : ordered) {
                     const float w = static_cast<float>(t.width) * scale;
                     const float h = static_cast<float>(t.height) * scale;
-                    const float y_centered = mode_ == ReadMode::SpreadV ? y : y + (draw_h - h) * 0.5f;
-                    draw->AddImage(static_cast<ImTextureID>(t.id), ImVec2(x, y_centered), ImVec2(x + w, y_centered + h));
-                    x += w + gap;
+                    if (vertical) {
+                        // Pages of a vertical pair are centred on each other, not left-aligned.
+                        const float px = left + (draw_size.x - w) * 0.5f;
+                        draw->AddImage(static_cast<ImTextureID>(t.id), ImVec2(px, y), ImVec2(px + w, y + h));
+                        y += h + gap;
+                    } else {
+                        draw->AddImage(static_cast<ImTextureID>(t.id), ImVec2(x, y + (draw_size.y - h) * 0.5f),
+                                       ImVec2(x + w, y + (draw_size.y - h) * 0.5f + h));
+                        x += w + gap;
+                    }
                 }
             }
             ImGui::Dummy(avail);
