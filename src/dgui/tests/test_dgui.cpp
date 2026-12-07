@@ -593,6 +593,22 @@ TEST_CASE("admin extras: migrate plugin picker parsing") {
     CHECK_FALSE(dgui::parse_migrate_plugins("junk", plugins, err));
 }
 
+TEST_CASE("admin extras: plugin table rows carry the logo key") {
+    std::vector<dgui::PluginEntry> rows;
+    std::string err;
+    REQUIRE(dgui::parse_plugin_entries(
+        R"({"plugins":[{"id":7,"key":"1manga","name":"1Manga","runtime":"lua","enabled":true},{"id":8,"key":"mangadex","enabled":false}]})",
+        rows, err));
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].key == "1manga"); // /plugin/1manga/logo
+    CHECK(rows[0].name == "1Manga");
+    CHECK(rows[0].enabled);
+    CHECK(rows[1].name == "mangadex"); // name falls back to key
+    CHECK_FALSE(rows[1].enabled);
+    CHECK_FALSE(dgui::parse_plugin_entries("junk", rows, err));
+    CHECK_FALSE(dgui::parse_plugin_entries(R"({"nope":[]})", rows, err));
+}
+
 TEST_CASE("admin extras: migrate request body escapes strings") {
     const auto body = dgui::migrate_request_body("p\"q", "a/b", "to", "s l");
     CHECK(body.find(R"("from_plugin":"p\"q")") != std::string::npos);

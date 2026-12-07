@@ -3,8 +3,10 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace dgui {
 
@@ -20,30 +22,12 @@ void PluginsView::fetch_plugins(AppState& state) {
             loading_ = false;
             return;
         }
-        glz::generic root;
-        if (glz::read_json(root, res.body)) {
-            status_msg_ = "Invalid JSON from /api/plugins";
+        std::vector<PluginEntry> parsed;
+        std::string err;
+        if (!parse_plugin_entries(res.body, parsed, err)) {
+            status_msg_ = err;
             loading_ = false;
             return;
-        }
-        std::vector<PluginEntry> parsed;
-        if (root.is_object()) {
-            const auto& lists = root.get_object();
-            const auto it = lists.find("plugins");
-            if (it != lists.end() && it->second.is_array()) {
-                for (const auto& item : it->second.get_array()) {
-                    if (!item.is_object()) {
-                        continue;
-                    }
-                    const auto& obj = item.get_object();
-                    PluginEntry e;
-                    e.id = json_int(obj, "id", 0);
-                    e.name = json_str(obj, "name", json_str(obj, "key"));
-                    e.runtime = json_str(obj, "runtime");
-                    e.enabled = json_bool(obj, "enabled", false);
-                    parsed.push_back(std::move(e));
-                }
-            }
         }
         plugins_ = std::move(parsed);
         loaded_ = true;
@@ -83,7 +67,8 @@ void PluginsView::render(AppState& state) {
     }
     ImGui::Separator();
 
-    if (ImGui::BeginTable("PluginsTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+    if (ImGui::BeginTable("PluginsTable", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 24.0f); // logo
         ImGui::TableSetupColumn("Plugin");
         ImGui::TableSetupColumn("Runtime");
         ImGui::TableSetupColumn("Status");
@@ -93,12 +78,27 @@ void PluginsView::render(AppState& state) {
         for (const auto& p : plugins_) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            ImGui::TextUnformatted(p.name.c_str());
+            // Missing/failed logos draw nothing: /plugin/<key>/logo is optional
+            // and SVG ones (3 of them) never decode, so an empty cell beats a
+            // broken-image placeholder. The Web UI does the same (@error hides it).
+            if (!p.key.empty()) {
+                const std::string logo_path = "/plugin/" + url_encode(p.key) + "/logo";
+                const Texture logo = state.textures.get(logo_path);
+                if (logo.valid()) {
+                    constexpr float kSize = 18.0f;
+                    const float scale = kSize / static_cast<float>(std::max(logo.width, logo.height));
+                    ImGui::Image(static_cast<ImTextureID>(logo.id),
+                                 ImVec2(static_cast<float>(logo.width) * scale,
+                                        static_cast<float>(logo.height) * scale));
+                }
+            }
             ImGui::TableSetColumnIndex(1);
-            ImGui::TextUnformatted(p.runtime.empty() ? "lua" : p.runtime.c_str());
+            ImGui::TextUnformatted(p.name.c_str());
             ImGui::TableSetColumnIndex(2);
-            ImGui::TextUnformatted(p.enabled ? "Enabled" : "Disabled");
+            ImGui::TextUnformatted(p.runtime.empty() ? "lua" : p.runtime.c_str());
             ImGui::TableSetColumnIndex(3);
+            ImGui::TextUnformatted(p.enabled ? "Enabled" : "Disabled");
+            ImGui::TableSetColumnIndex(4);
             ImGui::PushID(p.id);
             if (ImGui::Button(p.enabled ? "Disable" : "Enable")) {
                 int pid = p.id;

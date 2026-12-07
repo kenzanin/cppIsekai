@@ -10,10 +10,44 @@ namespace dgui {
 
 struct PluginEntry {
     int id = 0;
+    std::string key; // stable id used for the logo path (/plugin/<key>/logo)
     std::string name;
     std::string runtime;
     bool enabled = false;
 };
+
+/**
+ * \brief Parse GET /api/plugins into table rows; false (with err) when unusable.
+ */
+[[nodiscard]] inline bool parse_plugin_entries(const std::string& body, std::vector<PluginEntry>& out,
+                                              std::string& err) {
+    glz::generic root;
+    if (glz::read_json(root, body) != glz::error_code::none || !root.is_object()) {
+        err = "Invalid JSON from /api/plugins";
+        return false;
+    }
+    const auto& obj = root.get_object();
+    const auto it = obj.find("plugins");
+    if (it == obj.end() || !it->second.is_array()) {
+        err = "No plugins in response";
+        return false;
+    }
+    out.clear();
+    for (const auto& item : it->second.get_array()) {
+        if (!item.is_object()) {
+            continue;
+        }
+        const auto& row = item.get_object();
+        PluginEntry e;
+        e.id = json_int(row, "id", 0);
+        e.key = json_str(row, "key");
+        e.name = json_str(row, "name", e.key);
+        e.runtime = json_str(row, "runtime");
+        e.enabled = json_bool(row, "enabled", false);
+        out.push_back(std::move(e));
+    }
+    return true;
+}
 
 class PluginsView {
 public:

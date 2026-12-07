@@ -317,6 +317,17 @@ void SearchView::render(AppState& state) {
     if (ImGui::BeginCombo("##search_plugin", preview.c_str())) {
         for (const auto& p : plugins) {
             const bool is_selected = (p.key == selected_plugin);
+            // Logo inside the open dropdown only: the closed combo draws its preview
+            // text itself and cannot host an image. Missing/SVG logos render nothing.
+            const Texture logo = state.textures.get("/plugin/" + url_encode(p.key) + "/logo");
+            if (logo.valid()) {
+                constexpr float kSize = 18.0f;
+                const float scale = kSize / static_cast<float>(std::max(logo.width, logo.height));
+                ImGui::Image(static_cast<ImTextureID>(logo.id),
+                             ImVec2(static_cast<float>(logo.width) * scale,
+                                    static_cast<float>(logo.height) * scale));
+                ImGui::SameLine();
+            }
             const std::string label = p.name + " (" + p.key + ")";
             if (ImGui::Selectable(label.c_str(), is_selected)) {
                 std::lock_guard lock(mutex_);
