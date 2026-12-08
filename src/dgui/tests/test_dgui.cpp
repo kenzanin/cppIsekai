@@ -882,6 +882,13 @@ TEST_CASE("detail icons: every glyph is a 3-byte UTF-8 Font Awesome codepoint") 
         dgui::icons::kPencil,    dgui::icons::kPicture,     dgui::icons::kExchange,
         dgui::icons::kArrowLeft, dgui::icons::kCheckSquare, dgui::icons::kMinusSquare,
         dgui::icons::kPlay,
+        dgui::icons::kBook,
+        dgui::icons::kSearch,
+        dgui::icons::kPuzzle,
+        dgui::icons::kGear,
+        dgui::icons::kTerminal,
+        dgui::icons::kList,
+        dgui::icons::kFiles,
     };
     for (const char* g : glyphs) {
         const auto bytes = std::string(g);

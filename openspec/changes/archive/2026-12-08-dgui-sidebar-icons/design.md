@@ -1,0 +1,4 @@
+D1: one helper `sidebar_row` in ui_style.hpp draws the row itself (InvisibleButton for hit-testing + DrawList for pixels) instead of styling ImGui::Button, because Button centers its label and no style var moves it left. One code path keeps nav, summary and plugin rows aligned.
+D2: the leading slot takes a Font Awesome glyph from the Nerd Font face (kBook, kPin, kSearch, kPuzzle, kGear, kTerminal, kList, kFiles) or a plugin logo texture; tex==0 falls back to the glyph so SVG/absent logos still draw something.
+D3: logo fetches are gated on ImGui::IsRectVisible so the ~48 offscreen plugin rows do not queue 48 images into the 2 texture workers on first paint.
+D4: counts are drawn right-aligned inside the same row instead of a dim line under a card, matching the Web aside's label/count shape.

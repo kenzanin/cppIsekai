@@ -21,15 +21,16 @@ namespace {
 struct NavItem {
     dgui::View view;
     const char* label;
+    const char* glyph;
 };
 
 constexpr NavItem kNavItems[] = {
-    {dgui::View::Library, "Library"},
-    {dgui::View::Pinned, "Pinned"},
-    {dgui::View::Search, "Search"},
-    {dgui::View::Plugins, "Plugins"},
-    {dgui::View::Settings, "Settings"},
-    {dgui::View::Logs, "Logs"},
+    {dgui::View::Library, "Library", dgui::icons::kBook},
+    {dgui::View::Pinned, "Pinned", dgui::icons::kPin},
+    {dgui::View::Search, "Search", dgui::icons::kSearch},
+    {dgui::View::Plugins, "Plugins", dgui::icons::kPuzzle},
+    {dgui::View::Settings, "Settings", dgui::icons::kGear},
+    {dgui::View::Logs, "Logs", dgui::icons::kTerminal},
 };
 
 void glfw_error_callback(int error, const char* description) {
@@ -62,28 +63,12 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
     ImGui::TextDisabled("NAVIGATION");
     ImGui::Spacing();
 
-    // Nav rows are flat text with an emerald left bar on the active one -- the Web header
-    // uses a tinted background instead of a bordered button, and buttons here read as
-    // clickable cards competing with the grid.
+    // Nav rows are icon + left-aligned label (Web aside), drawn by sidebar_row because
+    // ImGui::Button centers its label and the sidebar read as stacked centered chips.
     for (const auto& item : kNavItems) {
-        const bool is_active = (state.active_view == item.view);
-        const ImVec2 row_min = ImGui::GetCursorScreenPos();
-        if (is_active) {
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                row_min, ImVec2(row_min.x + 3.0f, row_min.y + 32.0f), ImGui::ColorConvertFloat4ToU32(dgui::colors::kAccent),
-                2.0f);
-        }
-        ImGui::PushStyleColor(ImGuiCol_Button, is_active ? dgui::colors::kFrame : ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, dgui::colors::kHover);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, dgui::colors::kBorder);
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Text, is_active ? dgui::colors::kText : dgui::colors::kTextDim);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        if (ImGui::Button(item.label, ImVec2(-1.0f, 32.0f))) {
+        if (dgui::sidebar_row(item.label, item.glyph, item.label, state.active_view == item.view)) {
             state.active_view = item.view;
         }
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor(5);
     }
     ImGui::PopStyleVar();
 
@@ -94,32 +79,20 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
         ImGui::Spacing();
         ImGui::TextDisabled("LIBRARY");
         ImGui::Spacing();
-        const auto card = [&](const char* id, const char* label, int value) {
-            ImGui::PushID(id);
-            char buf[48];
-            std::snprintf(buf, sizeof(buf), "%d", value);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
-            if (ImGui::Button(buf, ImVec2(-1.0f, 0.0f))) {
-                state.active_view = dgui::View::Library;
-                library_view.reset_filters();
-            }
-            ImGui::PopStyleVar();
-            ImGui::TextDisabled("%s", label);
-            ImGui::PopID();
-        };
-        card("total", "titles", summary.total);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d", summary.total);
+        if (dgui::sidebar_row("total", dgui::icons::kList, "titles", false, buf)) {
+            state.active_view = dgui::View::Library;
+            library_view.reset_filters();
+        }
         // Web hides the chip when nothing is duplicated (x-show="hasDup"); a card that
         // can only ever show an empty grid is worse than no card.
         if (summary.duplicates > 0) {
-            ImGui::PushID("dup");
-            char dup_buf[48];
-            std::snprintf(dup_buf, sizeof(dup_buf), "%d", summary.duplicates);
-            if (ImGui::Button(dup_buf, ImVec2(-1.0f, 0.0f))) {
+            std::snprintf(buf, sizeof(buf), "%d", summary.duplicates);
+            if (dgui::sidebar_row("dup", dgui::icons::kFiles, "duplicates", false, buf)) {
                 state.active_view = dgui::View::Library;
                 library_view.toggle_duplicates();
             }
-            ImGui::TextDisabled("duplicates");
-            ImGui::PopID();
         }
         ImGui::TextDisabled("%d pinned  %d done  %d unread", summary.pinned, summary.done, summary.unread);
 
@@ -127,35 +100,31 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
         ImGui::TextDisabled("PLUGINS");
         ImGui::Spacing();
         const std::string active = library_view.plugin_filter();
-        const auto plugin_row = [&](const std::string& plugin, int titles) {
-            const bool on = active == plugin;
-            ImGui::PushID(plugin.c_str());
-            ImGui::PushStyleColor(ImGuiCol_Button, on ? dgui::colors::kFrame : ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, dgui::colors::kHover);
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_Text, on ? dgui::colors::kText : dgui::colors::kTextDim);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-            char label[160];
-            if (plugin.empty()) {
-                std::snprintf(label, sizeof(label), "All plugins  (%d)", titles);
-            } else {
-                std::snprintf(label, sizeof(label), "%s  (%d)", plugin.c_str(), titles);
-            }
-            if (ImGui::Button(label, ImVec2(-1.0f, 0.0f))) {
-                state.active_view = dgui::View::Library;
-                library_view.filter_plugin(plugin);
-            }
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor(4);
-            ImGui::PopID();
-        };
-        plugin_row({}, summary.total); // "All plugins"
         // 48 plugins do not fit 220px, so the navigator scrolls inside the leftover
         // height and the daemon status footer stays pinned below it.
         const float footer_h = ImGui::GetTextLineHeightWithSpacing() * 2.6f + ImGui::GetStyle().ItemSpacing.y * 2.0f;
         ImGui::BeginChild("PluginNav", ImVec2(0.0f, -footer_h), false);
+        std::snprintf(buf, sizeof(buf), "%d", summary.total);
+        if (dgui::sidebar_row("all", dgui::icons::kPuzzle, "All plugins", active.empty(), buf)) {
+            state.active_view = dgui::View::Library;
+            library_view.filter_plugin({});
+        }
         for (const auto& p : summary.plugins) {
-            plugin_row(p.plugin, p.titles);
+            // Plugin logo when the daemon has a decodable one (SVG and absent logos fall
+            // back to the puzzle glyph). Fetching is gated on visibility: 48 logos queued
+            // at once would saturate the texture workers on first paint.
+            ImTextureID tex = 0;
+            if (ImGui::IsRectVisible(ImVec2(ImGui::GetContentRegionAvail().x, 30.0f))) {
+                const dgui::Texture logo = state.textures.get("/plugin/" + dgui::url_encode(p.plugin) + "/logo");
+                if (logo.valid()) {
+                    tex = static_cast<ImTextureID>(logo.id);
+                }
+            }
+            std::snprintf(buf, sizeof(buf), "%d", p.titles);
+            if (dgui::sidebar_row(p.plugin.c_str(), dgui::icons::kPuzzle, p.plugin.c_str(), active == p.plugin, buf, tex)) {
+                state.active_view = dgui::View::Library;
+                library_view.filter_plugin(p.plugin);
+            }
         }
         ImGui::EndChild();
     }

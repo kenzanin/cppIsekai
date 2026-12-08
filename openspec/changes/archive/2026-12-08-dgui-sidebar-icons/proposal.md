@@ -1,0 +1,1 @@
+The desktop sidebar renders nav, summary and plugin rows as ImGui::Button, whose label is centered: the sidebar read as a stack of centered chips with no icons, unlike the Web aside. Add a left-aligned sidebar row (leading icon, label, right-aligned count) and use the plugin logo as the plugin row icon.

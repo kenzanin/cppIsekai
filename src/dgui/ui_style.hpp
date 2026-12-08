@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <initializer_list>
@@ -51,6 +52,13 @@ inline constexpr const char* kArrowLeft = "\xef\x81\xa0";    // fa-arrow-left
 inline constexpr const char* kCheckSquare = "\xef\x85\x8a";  // fa-check-square
 inline constexpr const char* kMinusSquare = "\xef\x85\x86";  // fa-minus-square
 inline constexpr const char* kPlay = "\xef\x81\x8b";          // fa-play
+inline constexpr const char* kBook = "\xef\x80\xad";          // fa-book
+inline constexpr const char* kSearch = "\xef\x80\x82";        // fa-search
+inline constexpr const char* kPuzzle = "\xef\x84\xae";        // fa-puzzle-piece
+inline constexpr const char* kGear = "\xef\x80\x93";          // fa-gear
+inline constexpr const char* kTerminal = "\xef\x84\xa0";      // fa-terminal
+inline constexpr const char* kList = "\xef\x83\x89";          // fa-reorder
+inline constexpr const char* kFiles = "\xef\x83\x85";         // fa-files-o
 } // namespace icons
 
 /**
@@ -222,6 +230,60 @@ inline float button_run_width(std::initializer_list<const char*> labels) {
         w += ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
     }
     return w - style.ItemSpacing.x;
+}
+
+/**
+ * \brief One left-aligned sidebar row: icon, label, optional right-aligned count.
+ *
+ * ImGui::Button centers its label, which is why the sidebar read as a stack of
+ * centered chips. This draws the row itself (InvisibleButton for hit-testing +
+ * DrawList for the pixels) so icon and label start at the same x on every row and
+ * the whole width stays clickable. \p tex is a plugin logo texture; 0 falls back
+ * to the Font Awesome glyph (SVG/missing logos never decode).
+ * \return true on click.
+ */
+inline bool sidebar_row(const char* id, const char* glyph, const char* label, bool active,
+                        const char* right_text = nullptr, ImTextureID tex = 0) {
+    constexpr float kHeight = 30.0f;
+    constexpr float kIcon = 16.0f;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = std::max(ImGui::GetContentRegionAvail().x, 1.0f);
+
+    ImGui::PushID(id);
+    const bool clicked = ImGui::InvisibleButton("##row", ImVec2(width, kHeight));
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 max(pos.x + width, pos.y + kHeight);
+    if (active || hovered) {
+        draw->AddRectFilled(pos, max, ImGui::ColorConvertFloat4ToU32(active ? colors::kFrame : colors::kHover),
+                            style.FrameRounding);
+    }
+    if (active) {
+        draw->AddRectFilled(pos, ImVec2(pos.x + 3.0f, max.y), ImGui::ColorConvertFloat4ToU32(colors::kAccent), 2.0f);
+    }
+
+    const ImU32 text_col = ImGui::ColorConvertFloat4ToU32(active ? colors::kText : colors::kTextDim);
+    const float mid_y = pos.y + kHeight * 0.5f;
+    float x = pos.x + style.FramePadding.x;
+    if (tex != 0) {
+        draw->AddImage(tex, ImVec2(x, mid_y - kIcon * 0.5f), ImVec2(x + kIcon, mid_y + kIcon * 0.5f));
+        x += kIcon + style.ItemInnerSpacing.x;
+    } else {
+        const ImVec2 glyph_size = ImGui::CalcTextSize(glyph);
+        draw->AddText(ImVec2(x, mid_y - glyph_size.y * 0.5f), text_col, glyph);
+        x += glyph_size.x + style.ItemInnerSpacing.x;
+    }
+    draw->AddText(ImVec2(x, mid_y - ImGui::GetTextLineHeight() * 0.5f), text_col, label);
+
+    if (right_text != nullptr) {
+        const ImVec2 right_size = ImGui::CalcTextSize(right_text);
+        draw->AddText(ImVec2(max.x - right_size.x - style.FramePadding.x, mid_y - right_size.y * 0.5f),
+                      ImGui::ColorConvertFloat4ToU32(colors::kTextFaint), right_text);
+    }
+    return clicked;
 }
 
 /**
