@@ -1,0 +1,2 @@
+D1: the POST /api/migrate worker must not write AppState (render thread reads it). The callback sets DetailView::migration_done_ under mutex_ and the render thread applies it via apply_migration_result() before the navigate_to_library_ early return, so the Library navigation still happens in the same frame.
+D2: the apply step is a free function in app_state.hpp next to cancel_migrate() so the regression is checkable headless (no GL, no daemon).

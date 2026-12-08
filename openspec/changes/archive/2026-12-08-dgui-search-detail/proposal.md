@@ -1,0 +1,1 @@
+Search results already open in the shared Detail view, but Detail is library-shaped: its back control always returns to Library and a not-yet-saved title offers no way to be added. Make the search cover and title clickable into Detail, remember the view Detail was opened from so its back control returns there, and offer Add to Library on the page itself.

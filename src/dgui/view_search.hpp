@@ -62,6 +62,9 @@ private:
     bool has_online_update_ = false;
     bool last_online_ = false;
     bool mark_library_dirty_ = false;
+    // dgui-migrate-via-search: the migrate query is written into query_buf_ once
+    // per migration, so the user's own edits survive later frames.
+    bool migrate_prefilled_ = false;
     std::string error_;
     std::vector<PluginInfo> plugins_;
     std::string selected_plugin_;

@@ -396,6 +396,28 @@ TEST_CASE("detail reload: a pending reader save reloads the header once, a clear
     CHECK_FALSE(detail_needs_reload(true, false, false));
 }
 
+TEST_CASE("detail origin: back label follows the view Detail was opened from") {
+    using dgui::detail_back_label;
+    CHECK(std::string(detail_back_label(dgui::View::Search)) == "< Search");
+    CHECK(std::string(detail_back_label(dgui::View::Library)) == "< Library");
+    // Anything else (a title reached from the reader's Detail fallback) still
+    // returns to the grid, never to a page that cannot show it.
+    CHECK(std::string(detail_back_label(dgui::View::Pinned)) == "< Library");
+}
+
+TEST_CASE("open_detail: remembers the origin and survives a reader round trip") {
+    dgui::AppState state;
+    state.open_detail("kappabeast", "abc", "Title", dgui::View::Search);
+    CHECK(state.detail_origin == dgui::View::Search);
+    state.open_reader("kappabeast", "abc", 3.0, "ch3", "Title");
+    CHECK(state.active_view == dgui::View::Reader);
+    CHECK(state.detail_origin == dgui::View::Search); // the reader reuses the selection, keeps the origin
+    state.active_view = dgui::View::Detail;           // the reader's "< Detail" path
+    CHECK(std::string(dgui::detail_back_label(state.detail_origin)) == "< Search");
+    state.open_detail("kappabeast", "abc", "Title"); // a library card: default origin
+    CHECK(state.detail_origin == dgui::View::Library);
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));
@@ -669,16 +691,85 @@ TEST_CASE("chosen_json_merged: remove drops keys (unselected chip)") {
     CHECK(dgui::json_str(obj, "cover") == "c");
 }
 
-TEST_CASE("admin extras: migrate plugin picker parsing") {
-    std::vector<dgui::MigratePlugin> plugins;
-    std::string err;
-    REQUIRE(dgui::parse_migrate_plugins(
-        R"({"plugins":[{"id":1,"key":"a","name":"A","enabled":true},{"id":2,"key":"b","enabled":false}]})",
-        plugins, err));
-    REQUIRE(plugins.size() == 1);
-    CHECK(plugins[0].key == "a");
-    CHECK(plugins[0].name == "A");
-    CHECK_FALSE(dgui::parse_migrate_plugins("junk", plugins, err));
+TEST_CASE("migrate: start_migrate prefills the search and survives a reader round trip") {
+    dgui::AppState state;
+    state.open_detail("md", "old", "Old Title");
+    state.start_migrate("md", "old", "Old Title");
+    CHECK(state.active_view == dgui::View::Search);
+    REQUIRE(state.migrating());
+    CHECK(state.migrate_from.title == "Old Title");
+    // the old title is not its own target, even opened from the migrate search
+    state.open_detail("md", "old", "Old Title", dgui::View::Search);
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    // a candidate from the migrate search is
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK(dgui::is_migrate_target(state));
+    state.open_reader("fl", "new", 3.0, "ch3", "New Title");
+    state.active_view = dgui::View::Detail;
+    CHECK(dgui::is_migrate_target(state)); // the reader reuses the selection
+    // a library card opened while migrating keeps its Add action
+    state.open_detail("fl", "other", "Other");
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    state.cancel_migrate();
+    CHECK_FALSE(state.migrating());
+    CHECK_FALSE(dgui::is_migrate_target(state));
+}
+
+TEST_CASE("migrate: Migrate here is offered beside Back only for an unsaved candidate") {
+    dgui::AppState state;
+    state.start_migrate("md", "old", "Old Title");
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK(dgui::shows_migrate_here(state, false));
+    // an already-saved candidate keeps its normal saved controls (REQ-DGUI-31)
+    CHECK_FALSE(dgui::shows_migrate_here(state, true));
+    // the source and a plain library card never offer it
+    state.open_detail("md", "old", "Old Title", dgui::View::Search);
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+    state.cancel_migrate();
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+}
+
+TEST_CASE("migrate: a finished migration drops the pending source") {
+    dgui::AppState state;
+    state.start_migrate("md", "old", "Old Title");
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    REQUIRE(state.migrating());
+    // REQ-DGUI-32: without the drop the Search banner and the disabled exchange
+    // control outlive the replacement -- the migration reads as still pending.
+    state.apply_migration_result(true);
+    CHECK_FALSE(state.migrating());
+    CHECK(state.migrate_from.id.empty());
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+    // a new migration can start for another title right away
+    state.start_migrate("md", "other", "Other Title");
+    CHECK(state.migrating());
+    // a failure keeps the pending source so the user can retry
+    state.apply_migration_result(false, "target already in library");
+    CHECK(state.migrating());
+    CHECK(state.migrate_from.id == "other");
+    // ...and carries the cause, otherwise the Search banner only says "pending"
+    CHECK(state.migrate_error == "target already in library");
+    // retrying clears the stale error; success clears it for good
+    state.start_migrate("md", "third", "Third Title");
+    CHECK(state.migrate_error.empty());
+    state.apply_migration_result(true);
+    CHECK_FALSE(state.migrating());
+    CHECK(state.migrate_error.empty());
+}
+
+TEST_CASE("migrate: a stale outcome never clears a newer pending source") {
+    using dgui::migration_result_matches;
+    // the outcome belongs to the source this POST replaced
+    CHECK(migration_result_matches("md", "old", "md", "old"));
+    // cancelled and started another migration while the first POST was in flight
+    CHECK_FALSE(migration_result_matches("md", "other", "md", "old"));
+    CHECK_FALSE(migration_result_matches("fl", "old", "md", "old"));
+    // nothing pending: nothing to clear
+    CHECK_FALSE(migration_result_matches("", "", "md", "old"));
+    // a POST that never recorded a source never matches
+    CHECK_FALSE(migration_result_matches("md", "old", "", ""));
 }
 
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
@@ -1015,6 +1106,35 @@ TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     CHECK(s.plugins[1].plugin == "odin");
     CHECK(s.plugins[1].titles == 1);
     CHECK(dgui::library_summary({}).total == 0);
+}
+
+TEST_CASE("library page includes pinned: one row set, pinned first, dup cluster together") {
+    dgui::LibraryItem pinned_member;
+    pinned_member.plugin = "a";
+    pinned_member.name = "Cluster";
+    pinned_member.pinned = true;
+    pinned_member.dup_group = 2;
+    pinned_member.last_read_at = 10;
+    dgui::LibraryItem plain_member = pinned_member;
+    plain_member.pinned = false;
+    plain_member.last_read_at = 99; // sorts ahead of the pinned member on recent read
+    dgui::LibraryItem other;
+    other.plugin = "b";
+    other.name = "Other";
+    other.last_read_at = 50;
+
+    // Library keeps every title (pinned included); Pinned narrows to pinned only.
+    CHECK(dgui::library_on_page(pinned_member, false));
+    CHECK(dgui::library_on_page(plain_member, false));
+    CHECK(dgui::library_on_page(pinned_member, true));
+    CHECK_FALSE(dgui::library_on_page(plain_member, true));
+
+    // Pinned floats above the active sort key, so the dup cluster lands together.
+    CHECK(dgui::library_ordered(pinned_member, plain_member, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_ordered(pinned_member, other, dgui::LibrarySort::Read, true));
+    // Within a group the active key still decides (recent read desc: 99 > 50).
+    CHECK(dgui::library_ordered(plain_member, other, dgui::LibrarySort::Read, true));
+    CHECK_FALSE(dgui::library_ordered(other, plain_member, dgui::LibrarySort::Read, true));
 }
 
 TEST_CASE("library grid: pagination math") {

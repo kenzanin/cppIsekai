@@ -145,7 +145,19 @@ struct AppState {
     // (the loop is event driven, so an unrequested frame would wait for input).
     bool request_redraw = false;
     SelectedManga selected_manga;
+    // View Detail was opened from, so its back control returns there instead of
+    // always assuming Library. Survives Detail -> Reader -> Detail (the reader
+    // reuses selected_manga and never rewrites this).
+    View detail_origin = View::Library;
     ReaderTarget reader_target;
+    // dgui-migrate-via-search: the saved entry a migration replaces. Set by the
+    // Detail migrate action, consumed by the Search page (prefilled query) and by
+    // Detail (Migrate here instead of Add to Library). Empty = no migration.
+    SelectedManga migrate_from;
+    // Why the last migrate attempt failed. The pending source stays on failure,
+    // so without this the Search banner would keep claiming a migration is in
+    // progress with no cause shown (the failure text lived only in Detail).
+    std::string migrate_error;
 
     /**
      * \brief Construct shared state targeting the given daemon base URL.
@@ -155,10 +167,49 @@ struct AppState {
 
     /**
      * \brief Select a manga and switch the active view to Detail.
+     * \param origin view Detail's back control returns to.
      */
-    void open_detail(std::string plugin, std::string id, std::string title) {
+    void open_detail(std::string plugin, std::string id, std::string title, View origin = View::Library) {
         selected_manga = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        detail_origin = origin;
         active_view = View::Detail;
+    }
+
+    /**
+     * \brief True while a migration is pending (a saved entry waits for a target).
+     */
+    [[nodiscard]] bool migrating() const { return !migrate_from.id.empty(); }
+
+    /**
+     * \brief Start replacing the saved entry with a title found by searching the
+     *        plugins: the Search view opens with the old title prefilled.
+     */
+    void start_migrate(std::string plugin, std::string id, std::string title) {
+        migrate_from = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        migrate_error.clear();
+        active_view = View::Search;
+    }
+
+    /**
+     * \brief Drop a pending migration.
+     */
+    void cancel_migrate() {
+        migrate_from = SelectedManga{};
+        migrate_error.clear();
+    }
+
+    /**
+     * \brief Apply a finished migration: the replacement replaced the pending
+     *        source, so the pending source is dropped with it (REQ-DGUI-32).
+     *        A failure keeps it so the user can retry another candidate.
+     */
+    void apply_migration_result(bool ok, std::string error = {}) {
+        if (ok) {
+            migrate_from = SelectedManga{};
+            migrate_error.clear();
+        } else {
+            migrate_error = std::move(error);
+        }
     }
 
     /**
@@ -171,6 +222,32 @@ struct AppState {
         active_view = View::Reader;
     }
 };
+
+/**
+ * \brief Detail back-control label for the view Detail was opened from.
+ */
+[[nodiscard]] inline const char* detail_back_label(View origin) {
+    return origin == View::Search ? "< Search" : "< Library";
+}
+
+/**
+ * \brief True when the open Detail page is the replacement candidate of a
+ *        pending migration: reached from the migrate search page and not the
+ *        entry being replaced. Only then does Detail offer Migrate here.
+ */
+[[nodiscard]] inline bool is_migrate_target(const AppState& state) {
+    return state.migrating() && state.detail_origin == View::Search &&
+           !(state.migrate_from.plugin == state.selected_manga.plugin &&
+             state.migrate_from.id == state.selected_manga.id);
+}
+
+/**
+ * \brief True when Detail draws the Migrate here control beside its Back button:
+ *        a migration candidate that is not already a saved row (REQ-DGUI-31).
+ */
+[[nodiscard]] inline bool shows_migrate_here(const AppState& state, bool in_library) {
+    return is_migrate_target(state) && !in_library;
+}
 
 /**
  * \brief Percent-encode a string for use in URL query parameters.

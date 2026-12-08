@@ -1,0 +1,4 @@
+D1: one row predicate `library_on_page(item, pinned_page)` -- Library keeps every match, Pinned keeps pinned only. No second fetch, no section split.
+D2: `library_ordered` floats pinned rows above the active sort key (Web renders its pinned section above the library list); ordering inside each group stays `library_less` so the shared sort/filter toolbar is untouched.
+D3: pagination now pages the whole Library row set (pinned included), which is what makes a dup cluster land on one page.
+D4: REQ-DGUI-17 (two sections, pinned never paged) is removed -- it described the pre-split render and contradicts REQ-DGUI-25.

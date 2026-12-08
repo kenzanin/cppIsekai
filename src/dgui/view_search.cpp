@@ -2,6 +2,7 @@
 #include "ui_style.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 
 namespace dgui {
@@ -305,6 +306,16 @@ void SearchView::render(AppState& state) {
         refresh_plugins(state.client);
     }
 
+    // REQ-DGUI-05: migrate mode prefills the old title once per migration; the
+    // user then searches each plugin for the replacement.
+    if (state.migrating() != migrate_prefilled_) {
+        migrate_prefilled_ = state.migrating();
+        if (migrate_prefilled_) {
+            std::snprintf(query_buf_, sizeof(query_buf_), "%s", state.migrate_from.title.c_str());
+            state.request_redraw = true;
+        }
+    }
+
     std::string preview = "No enabled plugins";
     for (const auto& p : plugins) {
         if (p.key == selected_plugin) {
@@ -375,6 +386,26 @@ void SearchView::render(AppState& state) {
         ImGui::TextColored(dgui::colors::kDanger, "%s", error.c_str());
     }
 
+    // REQ-DGUI-31: the migrate banner names the entry being replaced and offers
+    // the only way out (the Search page has no other cancel affordance).
+    if (state.migrating()) {
+        ImGui::TextColored(dgui::colors::kWarn, "Migrating: %s", state.migrate_from.title.c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%s / %s) -- open a result, then Migrate here",
+                            state.migrate_from.plugin.c_str(), state.migrate_from.id.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel migration")) {
+            state.cancel_migrate();
+            state.request_redraw = true;
+        }
+        // A failed attempt keeps the pending source, so the banner above still
+        // reads as "in progress". Show the cause here instead of leaving the
+        // user staring at a migration that will never finish.
+        if (!state.migrate_error.empty()) {
+            ImGui::TextColored(dgui::colors::kDanger, "Migrate failed: %s", state.migrate_error.c_str());
+        }
+    }
+
     ImGui::Separator();
 
     if (plugins.empty() && !loading_plugins && error.empty()) {
@@ -409,8 +440,28 @@ void SearchView::render(AppState& state) {
         ImGui::BeginChild("SearchCard", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollbar);
 
+        // REQ-DGUI-28: a result card behaves like a library card -- cover and
+        // title open Detail -- and Detail remembers it came from Search.
+        const ImVec2 cover_min = ImGui::GetCursorScreenPos();
         render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h));
+        const ImVec2 cover_max(cover_min.x + grid.cover_w, cover_min.y + grid.cover_h);
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+            ImGui::IsMouseHoveringRect(cover_min, cover_max)) {
+            ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max,
+                                               ImGui::ColorConvertFloat4ToU32(dgui::colors::kAccent), 4.0f, 0, 2.0f);
+            ImGui::SetTooltip("Open %s", item.title.c_str());
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                state.open_detail(item_plugin, item.id, item.title, View::Search);
+            }
+        }
+
         render_card_title(item.title);
+        const ImVec2 title_min = ImGui::GetItemRectMin();
+        const ImVec2 title_max = ImGui::GetItemRectMax();
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+            ImGui::IsMouseHoveringRect(title_min, title_max) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            state.open_detail(item_plugin, item.id, item.title, View::Search);
+        }
 
         if (!item.status.empty()) {
             ImGui::TextDisabled("%s", item.status.c_str());
@@ -419,18 +470,26 @@ void SearchView::render(AppState& state) {
         }
 
         const float btn_avail = ImGui::GetContentRegionAvail().x;
-        const float half_w = std::max(40.0f, (btn_avail - grid.spacing_x) * 0.5f);
-        if (ImGui::Button("Open", ImVec2(half_w, 0.0f))) {
-            state.open_detail(item_plugin, item.id, item.title);
+        if (state.migrating()) {
+            // REQ-DGUI-31: a candidate is never saved as a second entry; the
+            // migration replaces the old one, so Save would only duplicate it.
+            if (ImGui::Button("Open", ImVec2(btn_avail, 0.0f))) {
+                state.open_detail(item_plugin, item.id, item.title, View::Search);
+            }
+        } else {
+            const float half_w = std::max(40.0f, (btn_avail - grid.spacing_x) * 0.5f);
+            if (ImGui::Button("Open", ImVec2(half_w, 0.0f))) {
+                state.open_detail(item_plugin, item.id, item.title, View::Search);
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(item.saving || item.saved);
+            // "In Library" when already saved: a Save click that silently no-ops reads as broken.
+            const char* save_label = item.saved ? "In Library" : (item.saving ? "Saving..." : "Save");
+            if (ImGui::Button(save_label, ImVec2(half_w, 0.0f))) {
+                save_manga(state.client, item_plugin, item);
+            }
+            ImGui::EndDisabled();
         }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(item.saving || item.saved);
-        // "In Library" when already saved: a Save click that silently no-ops reads as broken.
-        const char* save_label = item.saved ? "In Library" : (item.saving ? "Saving..." : "Save");
-        if (ImGui::Button(save_label, ImVec2(half_w, 0.0f))) {
-            save_manga(state.client, item_plugin, item);
-        }
-        ImGui::EndDisabled();
 
         ImGui::EndChild();
         ImGui::PopID();

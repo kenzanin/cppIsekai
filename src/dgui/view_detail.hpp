@@ -1,7 +1,6 @@
 #pragma once
 
 #include "app_state.hpp"
-#include "view_tools.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -62,6 +61,16 @@ struct ChapterItem {
  */
 [[nodiscard]] inline bool detail_needs_reload(bool selection_changed, bool position_dirty, bool has_selection) {
     return has_selection && (selection_changed || position_dirty);
+}
+
+/**
+ * \brief True when a finished migration outcome still belongs to the pending
+ *        source. The user can cancel and start another migration while the POST
+ *        is in flight, so a stale outcome must not clear the new pending source.
+ */
+[[nodiscard]] inline bool migration_result_matches(const std::string& pending_plugin, const std::string& pending_id,
+                                                   const std::string& posted_plugin, const std::string& posted_id) {
+    return !posted_id.empty() && pending_plugin == posted_plugin && pending_id == posted_id;
 }
 
 /**
@@ -504,6 +513,14 @@ public:
      */
     void render(AppState& state);
 
+    /**
+     * \brief Drain finished background work into shared state. Call once per frame,
+     *        not only while Detail is on screen: a user who leaves Detail mid-flight
+     *        must still see the migration banner drop (REQ-DGUI-33).
+     * \return true when it navigated away to Library (the caller stops rendering).
+     */
+    bool sync(AppState& state);
+
 private:
     void load_manga(const HttpClient& client, const SelectedManga& target, std::uint64_t gen);
     void refresh_manga(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
@@ -512,6 +529,11 @@ private:
     void export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
                     const std::string& chapter_slug, std::uint64_t gen);
     void remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
+    void add_to_library(const HttpClient& client, const std::string& plugin, const std::string& id,
+                        const std::string& name, const std::string& cover, std::uint64_t gen);
+    // dgui-migrate-via-search: replace state.migrate_from with this candidate.
+    // No generation: the outcome lands in AppState even after the user walks away.
+    void migrate_here(AppState& state);
     void toggle_skip(const HttpClient& client, const std::string& plugin, const std::string& id,
                      const std::string& chapter_id, bool next_skipped, std::uint64_t gen);
     void toggle_read(const HttpClient& client, const std::string& plugin, const std::string& id,
@@ -538,6 +560,7 @@ private:
     bool exporting_ = false;
     std::string exporting_chapter_;
     bool removing_ = false;
+    bool adding_ = false;
     bool bulk_flag_pending_ = false;
     bool has_online_update_ = false;
     bool last_online_ = false;
@@ -549,8 +572,19 @@ private:
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
-    bool migrate_open_ = false; // Detail-hosted migrate modal (no sidebar view)
-    MigrateView migrate_view_;
+    bool migrating_ = false; // POST /api/migrate in flight (Migrate here)
+    // dgui-migrate-clears-pending: the worker never writes AppState, so the
+    // outcome waits here until the render thread applies it (REQ-DGUI-32).
+    bool has_migration_result_ = false;
+    bool migration_ok_ = false;
+    // Failure text carried with the outcome so Search can show the cause instead
+    // of a banner that only says the migration is pending.
+    std::string migration_error_;
+    // The pair POSTed to /api/migrate. The outcome only drops a pending source
+    // that still matches it, so cancelling and starting another migration while
+    // the first POST is in flight cannot clear the new one.
+    std::string migrated_from_plugin_;
+    std::string migrated_from_id_;
     int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
     bool enrich_busy_ = false;
     bool focus_picker_ = false; // SetNextWindowFocus once, on the open frame

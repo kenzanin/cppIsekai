@@ -1,0 +1,3 @@
+Migrate becomes a search-driven flow instead of a plugin/slug form: the Detail migrate action opens the Search view with the old title already in the query box, the user searches each enabled plugin, and clicking a candidate's cover opens its normal Detail page whose Add to Library slot is replaced by "Migrate here". On success the old entry is gone, the candidate takes its place, and the reader position carries.
+
+The current modal asks the user to type a target slug, which nobody knows; the daemon already has every plugin's search. The store side also drops the reader position on migrate, so a migrated entry loses Continue Read.

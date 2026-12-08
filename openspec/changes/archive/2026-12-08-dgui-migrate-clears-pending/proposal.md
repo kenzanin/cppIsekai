@@ -1,0 +1,1 @@
+A successful migration never drops AppState::migrate_from, so the Search banner keeps claiming a migration is pending and every later Detail page disables its exchange icon with "A migration is already pending". Clear the pending source once the replacement finished.

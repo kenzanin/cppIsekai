@@ -1,13 +1,16 @@
 // library-migrate: repoint a saved entry at another source (goIsekai
 // MigrateMangaSource port). The read state carries by number boundary -- every
 // target chapter with number <= the highest read source chapter becomes read
-// (sub-chapters 6.1 included when 6 was the bound); per-chapter reader
-// positions and cached page files do not carry (the UI warns about both).
+// (sub-chapters 6.1 included when 6 was the bound). The reader position carries
+// too: the target resumes at the same chapter number and page, and the chapters
+// before that chapter are read as well. Cached page files do not carry (the LRU
+// reclaims the old pair's tree).
 #include "store.hpp"
 #include "store_busy.hpp"
 #include "store_internal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <string>
 
@@ -55,9 +58,28 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
             bound = std::max(bound, ch.number);
         }
     }
+    // Reader position of the replaced entry (read before the write txn, like
+    // every other read here): the target resumes where the old one was left.
+    std::optional<store_detail::ReaderPositionEntity> pos;
+    auto pos_rows = st.get_all<store_detail::ReaderPositionEntity>(
+        where(c(&store_detail::ReaderPositionEntity::plugin) == old_plugin &&
+              c(&store_detail::ReaderPositionEntity::slug) == old_slug));
+    if (!pos_rows.empty()) {
+        pos = std::move(pos_rows.front());
+    }
     // Target rows materialized by chapters_upsert before this call; flags may
     // already carry bits (a previewed target keeps its reads -- OR, not stomp).
     auto target_chs = st.get_all<store_detail::ChapterEntity>(where(ch_pair_of(new_plugin, new_slug)));
+    // A position at ch 10 p 5 means 1..9 are read and 10 is partial, so the
+    // chapters strictly before it join the boundary; the position chapter itself
+    // stays unflagged until its last page is turned.
+    if (pos && pos->chapter_number > 0.0) {
+        for (const auto& ch : target_chs) {
+            if (ch.number < pos->chapter_number) {
+                bound = std::max(bound, ch.number);
+            }
+        }
+    }
     std::optional<store_detail::TitleMetaEntity> meta;
     auto metas = st.get_all<store_detail::TitleMetaEntity>(where(
         c(&store_detail::TitleMetaEntity::plugin) == old_plugin &&
@@ -77,6 +99,26 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
         }
         if ((ch.flags & read_bit) != 0) {
             ++read_ch;
+        }
+    }
+    // Target chapter that holds the carried position: the same number when the
+    // target serves it, else the nearest earlier one (page 1 -- the old page
+    // number means nothing in a different chapter). No earlier chapter: the
+    // position is dropped rather than pointing at a chapter past the old mark.
+    const store_detail::ChapterEntity* pos_ch = nullptr;
+    if (pos && pos->chapter_number > 0.0) {
+        for (const auto& ch : target_chs) {
+            if (std::fabs(ch.number - pos->chapter_number) < 1e-6) {
+                pos_ch = &ch;
+                break;
+            }
+        }
+        if (pos_ch == nullptr) {
+            for (const auto& ch : target_chs) {
+                if (ch.number < pos->chapter_number && (pos_ch == nullptr || ch.number > pos_ch->number)) {
+                    pos_ch = &ch;
+                }
+            }
         }
     }
 
@@ -109,6 +151,20 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
     st.remove_all<store_detail::ReaderPositionEntity>(
         where(c(&store_detail::ReaderPositionEntity::plugin) == old_plugin &&
               c(&store_detail::ReaderPositionEntity::slug) == old_slug));
+    if (pos_ch != nullptr) {
+        const bool same_chapter = std::fabs(pos_ch->number - pos->chapter_number) < 1e-6;
+        st.replace(store_detail::ReaderPositionEntity{
+            .plugin = new_plugin,
+            .slug = new_slug,
+            .chapter_id = pos_ch->chapter_id,
+            .chapter_number = pos_ch->number,
+            .page = same_chapter ? std::max(1, pos->page) : 1,
+            .mode = pos->mode,
+            .direction = pos->direction,
+            .zoom = pos->zoom,
+            .updated_at = now,
+        });
+    }
     st.remove_all<store_detail::UpdateAttemptsEntity>(
         where(c(&store_detail::UpdateAttemptsEntity::plugin) == old_plugin &&
               c(&store_detail::UpdateAttemptsEntity::slug) == old_slug));
