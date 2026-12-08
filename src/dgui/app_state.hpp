@@ -150,6 +150,10 @@ struct AppState {
     // reuses selected_manga and never rewrites this).
     View detail_origin = View::Library;
     ReaderTarget reader_target;
+    // dgui-migrate-via-search: the saved entry a migration replaces. Set by the
+    // Detail migrate action, consumed by the Search page (prefilled query) and by
+    // Detail (Migrate here instead of Add to Library). Empty = no migration.
+    SelectedManga migrate_from;
 
     /**
      * \brief Construct shared state targeting the given daemon base URL.
@@ -168,6 +172,25 @@ struct AppState {
     }
 
     /**
+     * \brief True while a migration is pending (a saved entry waits for a target).
+     */
+    [[nodiscard]] bool migrating() const { return !migrate_from.id.empty(); }
+
+    /**
+     * \brief Start replacing the saved entry with a title found by searching the
+     *        plugins: the Search view opens with the old title prefilled.
+     */
+    void start_migrate(std::string plugin, std::string id, std::string title) {
+        migrate_from = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        active_view = View::Search;
+    }
+
+    /**
+     * \brief Drop a pending migration.
+     */
+    void cancel_migrate() { migrate_from = SelectedManga{}; }
+
+    /**
      * \brief Select a manga chapter and switch the active view to Reader.
      */
     void open_reader(std::string plugin, std::string id, double chapter_num, std::string chapter_id,
@@ -183,6 +206,17 @@ struct AppState {
  */
 [[nodiscard]] inline const char* detail_back_label(View origin) {
     return origin == View::Search ? "< Search" : "< Library";
+}
+
+/**
+ * \brief True when the open Detail page is the replacement candidate of a
+ *        pending migration: reached from the migrate search page and not the
+ *        entry being replaced. Only then does Detail offer Migrate here.
+ */
+[[nodiscard]] inline bool is_migrate_target(const AppState& state) {
+    return state.migrating() && state.detail_origin == View::Search &&
+           !(state.migrate_from.plugin == state.selected_manga.plugin &&
+             state.migrate_from.id == state.selected_manga.id);
 }
 
 /**

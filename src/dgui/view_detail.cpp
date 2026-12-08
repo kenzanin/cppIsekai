@@ -1,6 +1,7 @@
 #include "view_detail.hpp"
 
 #include "ui_style.hpp"
+#include "view_tools.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -974,6 +975,64 @@ void DetailView::add_to_library(const HttpClient& client, const std::string& plu
     });
 }
 
+// REQ-DGUI-05: the replacement candidate reached from the migrate search page
+// takes the old entry's place -- POST /api/migrate rekeys it and carries the
+// read boundary + reader position (REQ-LIBRARY-SAVE-01).
+void DetailView::migrate_here(AppState& state, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (migrating_) {
+            return;
+        }
+        migrating_ = true;
+        error_.clear();
+        status_msg_ = "Migrating...";
+    }
+    const std::string from_plugin = state.migrate_from.plugin;
+    const std::string from_slug = state.migrate_from.id;
+    const std::string to_plugin = state.selected_manga.plugin;
+    const std::string to_slug = state.selected_manga.id;
+
+    worker_.post([this, &state, from_plugin, from_slug, to_plugin, to_slug, gen]() {
+        const std::string payload = migrate_request_body(from_plugin, from_slug, to_plugin, to_slug);
+        const HttpResponse resp = payload.empty() ? HttpResponse{} : state.client.post_json("/api/migrate", payload);
+        bool ok = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to migrate"
+                                   : "HTTP " + std::to_string(resp.status) + " from /api/migrate";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    ok = true;
+                } else {
+                    err = json_str(root, "error", "Migration failed");
+                }
+            } else {
+                err = "Invalid JSON response from /api/migrate";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        migrating_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (ok) {
+            mark_library_dirty_ = true;
+            navigate_to_library_ = true; // the old title is gone: stay on the grid
+            status_msg_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+            status_msg_.clear();
+        }
+    });
+}
+
 void DetailView::remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id,
                               std::uint64_t gen) {
     {
@@ -1259,6 +1318,7 @@ void DetailView::render(AppState& state) {
     std::string exporting_chapter;
     bool is_removing = false;
     bool is_adding = false;
+    bool is_migrating = false;
     bool is_bulk_pending = false;
     bool in_library = false;
     bool pinned = false;
@@ -1341,6 +1401,7 @@ void DetailView::render(AppState& state) {
         exporting_chapter = exporting_chapter_;
         is_removing = removing_;
         is_adding = adding_;
+        is_migrating = migrating_;
         is_bulk_pending = bulk_flag_pending_;
         in_library = in_library_;
         pinned = pinned_;
@@ -1377,7 +1438,10 @@ void DetailView::render(AppState& state) {
         !detail_snap.name.empty() ? detail_snap.name
                                   : (!state.selected_manga.title.empty() ? state.selected_manga.title : manga_id);
 
-    bool migrate_open = migrate_open_;
+    // REQ-DGUI-05/31: only a candidate reached from the migrate search page can
+    // replace the pending source; the source itself and any library card keep
+    // their normal controls.
+    const bool migrate_target = is_migrate_target(state);
 
     // Top bar: back navigation left, icon-only actions right. The title is NOT repeated
     // here -- it already heads the metadata card below, and a long title pushed the
@@ -1394,12 +1458,14 @@ void DetailView::render(AppState& state) {
     // costs its own text width plus one item spacing -- miss that and Remove clips.
     // Migrate/Remove only exist for a saved row; an unsaved title gets one Add
     // control in their place rather than two icons whose tooltips say "save first".
+    const float unsaved_w =
+        ImGui::CalcTextSize(migrate_target ? "Migrate here" : "Add to Library").x +
+        ImGui::GetStyle().ItemSpacing.x * 2.0f;
     const float actions_w =
         in_library ? button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kExchange,
                                        icons::kTrash}) +
                          ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x
-                   : button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser}) +
-                         ImGui::CalcTextSize("Add to Library").x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+                   : button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser}) + unsaved_w;
     right_align(actions_w);
 
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
@@ -1424,9 +1490,11 @@ void DetailView::render(AppState& state) {
 
     if (in_library) {
         ImGui::SameLine();
-        ImGui::BeginDisabled(is_removing);
-        if (icon_button(icons::kExchange, "Migrate this title to another plugin")) {
-            migrate_open = true;
+        ImGui::BeginDisabled(is_removing || state.migrating());
+        if (icon_button(icons::kExchange,
+                        state.migrating() ? "A migration is already pending" : "Migrate: search the plugins for a replacement")) {
+            state.start_migrate(plugin, manga_id, display_title);
+            state.request_redraw = true;
         }
         ImGui::EndDisabled();
 
@@ -1442,9 +1510,15 @@ void DetailView::render(AppState& state) {
         ImGui::PopStyleColor();
     } else {
         ImGui::SameLine();
-        ImGui::BeginDisabled(is_adding || is_loading);
-        if (ImGui::Button(is_adding ? "Adding..." : "Add to Library")) {
-            add_to_library(state.client, plugin, manga_id, display_title, detail_snap.cover, active_gen);
+        ImGui::BeginDisabled((migrate_target ? is_migrating : is_adding) || is_loading);
+        const char* label = migrate_target ? (is_migrating ? "Migrating..." : "Migrate here")
+                                           : (is_adding ? "Adding..." : "Add to Library");
+        if (ImGui::Button(label)) {
+            if (migrate_target) {
+                migrate_here(state, active_gen);
+            } else {
+                add_to_library(state.client, plugin, manga_id, display_title, detail_snap.cover, active_gen);
+            }
             state.request_redraw = true; // the status line was already painted above
         }
         ImGui::EndDisabled();
@@ -1843,16 +1917,6 @@ void DetailView::render(AppState& state) {
             enrich_kind_ = 0;
         }
     }
-
-    // Migrate modal: the sidebar entry is gone, migration is per-title from here.
-    if (migrate_open) {
-        ImGui::SetNextWindowSize(ImVec2(420.0f, 220.0f), ImGuiCond_Appearing);
-        if (ImGui::Begin("Migrate title", &migrate_open, ImGuiWindowFlags_NoCollapse)) {
-            migrate_view_.render(state);
-        }
-        ImGui::End();
-    }
-    migrate_open_ = migrate_open; // Begin() clears the flag when the window is closed
 
     ImGui::Separator();
 

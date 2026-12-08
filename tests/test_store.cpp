@@ -1166,6 +1166,46 @@ TEST_CASE("Store: migrate_source rekeys the entry and carries the read boundary 
         CHECK(meta->fetched.find("source") != std::string::npos);
     }
 
+    SUBCASE("reader position carries onto the nearest earlier chapter") {
+        // left at ch 4 p 3: the boundary becomes 3 even though only ch 3 was flagged
+        store.position_set(ReaderPosition{.plugin = old_p, .slug = old_s, .chapter_id = "a4", .chapter_number = 4.0,
+                                          .page = 3, .mode = "paged", .direction = "rtl", .zoom = "fit-h"});
+        CHECK(store.migrate_source(old_p, old_s, new_p, new_s, {.name = "New Name", .total_ch = 5}));
+        const auto pos = store.position_get(new_p, new_s);
+        REQUIRE(pos.has_value());
+        CHECK(pos->chapter_id == "b3"); // no b4 on the target: nearest earlier
+        CHECK(pos->chapter_number == 3.0);
+        CHECK(pos->page == 1); // a different chapter: page 1
+        CHECK(pos->mode == "paged");
+        CHECK(pos->direction == "rtl");
+        CHECK(store.chapter_flags_get(new_p, new_s, "b3") == 1);
+        CHECK(store.chapter_flags_get(new_p, new_s, "b9") == 0);
+        CHECK_FALSE(store.position_get(old_p, old_s).has_value());
+    }
+
+    SUBCASE("position chapter stays partial when the target serves it") {
+        // no read flags on the source: only the position decides the boundary
+        store.chapter_flags_apply(old_p, old_s, {"a3"}, false, 0, 1);
+        store.position_set(ReaderPosition{.plugin = old_p, .slug = old_s, .chapter_id = "a3", .chapter_number = 3.0,
+                                          .page = 2});
+        CHECK(store.migrate_source(old_p, old_s, new_p, new_s, {.total_ch = 5}));
+        const auto pos = store.position_get(new_p, new_s);
+        REQUIRE(pos.has_value());
+        CHECK(pos->chapter_id == "b3");
+        CHECK(pos->page == 2);
+        CHECK(store.chapter_flags_get(new_p, new_s, "b1") == 1);
+        CHECK(store.chapter_flags_get(new_p, new_s, "b2b") == 1); // sub-chapter before the position
+        CHECK(store.chapter_flags_get(new_p, new_s, "b3") == 0);  // the position chapter is partial
+        CHECK(store.chapter_flags_get(new_p, new_s, "b9") == 0);
+    }
+
+    SUBCASE("no position: boundary stays the read chapters") {
+        CHECK(store.migrate_source(old_p, old_s, new_p, new_s, {.total_ch = 5}));
+        CHECK_FALSE(store.position_get(new_p, new_s).has_value());
+        CHECK(store.chapter_flags_get(new_p, new_s, "b3") == 1);
+        CHECK(store.chapter_flags_get(new_p, new_s, "b9") == 0);
+    }
+
     SUBCASE("refusals: absent source, saved target, degenerate pair") {
         CHECK_FALSE(store.migrate_source("nope", old_s, new_p, new_s, {}));
         store.save_manga({new_p, new_s, "Taken", "", 0});

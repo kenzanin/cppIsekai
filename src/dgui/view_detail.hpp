@@ -1,7 +1,6 @@
 #pragma once
 
 #include "app_state.hpp"
-#include "view_tools.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -514,6 +513,8 @@ private:
     void remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
     void add_to_library(const HttpClient& client, const std::string& plugin, const std::string& id,
                         const std::string& name, const std::string& cover, std::uint64_t gen);
+    // dgui-migrate-via-search: replace state.migrate_from with this candidate.
+    void migrate_here(AppState& state, std::uint64_t gen);
     void toggle_skip(const HttpClient& client, const std::string& plugin, const std::string& id,
                      const std::string& chapter_id, bool next_skipped, std::uint64_t gen);
     void toggle_read(const HttpClient& client, const std::string& plugin, const std::string& id,
@@ -552,8 +553,7 @@ private:
     bool pin_pending_ = false;
     bool sort_desc_ = true;
     bool hide_read_ = false;
-    bool migrate_open_ = false; // Detail-hosted migrate modal (no sidebar view)
-    MigrateView migrate_view_;
+    bool migrating_ = false; // POST /api/migrate in flight (Migrate here)
     int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
     bool enrich_busy_ = false;
     bool focus_picker_ = false; // SetNextWindowFocus once, on the open frame

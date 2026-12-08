@@ -691,16 +691,28 @@ TEST_CASE("chosen_json_merged: remove drops keys (unselected chip)") {
     CHECK(dgui::json_str(obj, "cover") == "c");
 }
 
-TEST_CASE("admin extras: migrate plugin picker parsing") {
-    std::vector<dgui::MigratePlugin> plugins;
-    std::string err;
-    REQUIRE(dgui::parse_migrate_plugins(
-        R"({"plugins":[{"id":1,"key":"a","name":"A","enabled":true},{"id":2,"key":"b","enabled":false}]})",
-        plugins, err));
-    REQUIRE(plugins.size() == 1);
-    CHECK(plugins[0].key == "a");
-    CHECK(plugins[0].name == "A");
-    CHECK_FALSE(dgui::parse_migrate_plugins("junk", plugins, err));
+TEST_CASE("migrate: start_migrate prefills the search and survives a reader round trip") {
+    dgui::AppState state;
+    state.open_detail("md", "old", "Old Title");
+    state.start_migrate("md", "old", "Old Title");
+    CHECK(state.active_view == dgui::View::Search);
+    REQUIRE(state.migrating());
+    CHECK(state.migrate_from.title == "Old Title");
+    // the old title is not its own target, even opened from the migrate search
+    state.open_detail("md", "old", "Old Title", dgui::View::Search);
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    // a candidate from the migrate search is
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK(dgui::is_migrate_target(state));
+    state.open_reader("fl", "new", 3.0, "ch3", "New Title");
+    state.active_view = dgui::View::Detail;
+    CHECK(dgui::is_migrate_target(state)); // the reader reuses the selection
+    // a library card opened while migrating keeps its Add action
+    state.open_detail("fl", "other", "Other");
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    state.cancel_migrate();
+    CHECK_FALSE(state.migrating());
+    CHECK_FALSE(dgui::is_migrate_target(state));
 }
 
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
