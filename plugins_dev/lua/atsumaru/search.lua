@@ -19,7 +19,8 @@ return function(params)
     end
     tags = list
   end
-  local filter = ""
+  -- Site default (HAR 2026-12-08): hidden rows and zero-view rows never rank.
+  local filter = "views:>0 && hidden:!=true"
   if type(tags) == "table" and #tags > 0 then
     local slugs = {}
     for _, name in ipairs(tags) do
@@ -29,7 +30,7 @@ return function(params)
       end
     end
     if #slugs > 0 then
-      filter = " && genreIds:=[" .. table.concat(slugs, ",") .. "]"
+      filter = filter .. " && genreIds:=[" .. table.concat(slugs, ",") .. "]"
     end
   end
   local url = BASE
@@ -37,8 +38,16 @@ return function(params)
     .. host.url_encode(q ~= "" and q or "*")
     .. "&filter_by="
     .. host.url_encode(filter)
+    -- Mirrors the site's own query: acronyms rank last, typo budget falls off
+    -- with field weight ("opm" finds ONE-PUNCH MAN without drowning in noise).
     .. "&query_by="
-    .. host.url_encode("title,englishTitle,otherNames,authors")
+    .. host.url_encode("title,englishTitle,otherNames,authors,acronyms")
+    .. "&query_by_weights="
+    .. host.url_encode("4,3,2,2,1")
+    .. "&num_typos="
+    .. host.url_encode("4,3,2,1,0")
+    .. "&prefix="
+    .. host.url_encode("true,true,true,true,false")
     .. "&page="
     .. tostring(page)
     .. "&per_page=20"
