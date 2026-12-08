@@ -22,6 +22,23 @@ local function abs(u)
   return host.url_abs(host_url, u)
 end
 
+-- "Ongoing · 18+ · By Core-Suke, Ayano" -> "Ongoing" (first credit segment
+-- that is a status word; the age gate and the byline are not status).
+local function credit_status(body)
+  local credit = body:match('<p class="book__credit">(.-)</p>')
+  if not credit then
+    return nil
+  end
+  for seg in strip(credit):gmatch("[^·]+") do
+    local s = seg:gsub("^%s+", ""):gsub("%s+$", "")
+    local n = host.text.normalize_status(s)
+    if n ~= "unknown" then
+      return s
+    end
+  end
+  return nil
+end
+
 local function slug_of(p)
   local s = tostring(p.id or p.slug or p.url or p.name or "")
   s = s:gsub("^https?://[^/]+", "")
@@ -93,7 +110,10 @@ local detail = function(p)
     or body:match('<img[^>]+class="[^"]*cover[^"]*"[^>]+src="([^"]+)"')
     or body:match('<img[^>]+src="([^"]+)"[^>]+class="[^"]*cover[^"]*"')
     or ""
-  local status = body:match("<dt[^>]*>%s*Status%s*</dt>%s*<dd[^>]*>(.-)</dd>")
+  -- Status lives in the credit line ("Ongoing · 18+ · By Core-Suke, Ayano"),
+  -- not in a dt/span field; the older selectors are kept as fallbacks.
+  local status = credit_status(body)
+    or body:match("<dt[^>]*>%s*Status%s*</dt>%s*<dd[^>]*>(.-)</dd>")
     or body:match('<span[^>]*class="[^"]*status[^"]*"[^>]*>(.-)</span>')
     or ""
   local tags = {}

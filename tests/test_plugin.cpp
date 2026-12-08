@@ -802,3 +802,34 @@ TEST_CASE("pages: number field is authoritative page order (atsumaru pattern)") 
     std::error_code ec;
     std::filesystem::remove("test_pagesort.db", ec);
 }
+
+// mangamikan: status lives in the credit line, not in a dt/span field. Real
+// captured page (<p class="book__credit">Ongoing · 18+ · By Author</p>) must
+// yield a canonical status; the age gate and byline must not be mistaken for
+// one. Verbatim block of plugins_dev/lua/mangamikan/main.lua in the fixture.
+TEST_CASE("credit line: first status segment wins, age gate and byline ignored") {
+    LogSetup ls;
+    Store store("test_creditstatus.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto status_of = [&](const std::string& credit) {
+        const std::string res =
+            host.call("creditstatus", "credit_status", "{\"html\":\"<p class=\\\"book__credit\\\">" + credit + "</p>\"}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Real captured shapes: status first, then the 18+ gate / byline.
+    CHECK(status_of("Ongoing · 18+ · By Core-Suke, Ayano").find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(status_of("Ongoing · By Tsutomu Nihei").find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(status_of("Completed · By Someone").find("\"status\":\"Completed\"") != std::string::npos);
+
+    // No credit line -> nil status (older selector fallbacks stay in the plugin);
+    // a nil Lua field is dropped from the envelope, so "status" is absent.
+    const std::string none = host.call("creditstatus", "credit_status", R"({"html":"<h1>x</h1>"})");
+    CHECK(none.find("\"status\"") == std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_creditstatus.db", ec);
+}
