@@ -1,0 +1,25 @@
+# Tasks
+
+- [x] 1.1 capture the site shape from tmp/odin.har plus fresh curl: search page and genre archive
+- [x] 1.2 capture the detail page shape from the HAR and a fresh curl of one title
+- [x] 1.3 capture the chapter list shape from the ajax endpoint and one chapter page
+- [x] 1.4 write plugins_dev/lua/odin/main.json with the site name, URL and lua runtime
+- [x] 1.5 implement common.lua base URL and slug extraction
+- [x] 1.6 implement the d/m/Y to epoch helper in common.lua
+- [x] 1.7 implement search.lua over the single anchor shape shared by both card layouts
+- [x] 1.8 implement detail.lua title parsing from the post-title h1
+- [x] 1.9 implement detail.lua cover parsing from summary_image
+- [x] 1.10 implement detail.lua tags from genres-content
+- [x] 1.11 implement detail.lua status from the post-status row
+- [x] 1.12 implement detail.lua description text from description-summary
+- [x] 1.13 implement chapters.lua over POST /ajax/chapters/ with composite slug:chapterId ids
+- [x] 1.14 add d/m/Y release_at parsing to chapters.lua
+- [x] 1.15 add the detail-page fallback path for chapters when the ajax endpoint returns no rows
+- [x] 1.16 implement pages.lua reading data-src then src and trimming the leading space
+- [x] 1.17 implement genres.lua plus genres_action.lua over the four verified archive slugs
+- [x] 1.18 wire main.lua dispatcher and symlink data/plugins/odin to plugins_dev/lua/odin
+- [x] 1.19 generate the 192x192 logo PNG from the site logo and verify /plugin/odin/logo answers 200
+- [x] 1.20 verify search through the daemon after POST /plugins/reload and /plugins/cache-clear
+- [x] 1.21 verify detail through the daemon
+- [x] 1.22 verify chapters and pages through the daemon
+- [x] 1.23 verify the genre archive search through the daemon

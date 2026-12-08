@@ -1,0 +1,13 @@
+{
+  "verify_url": "https://www.odinscans.com",
+  "thumb_ratio": 0.703,
+  "name": "Odin Scans",
+  "site_url": "https://www.odinscans.com",
+  "contract_version": 1,
+  "params": {
+    "site_url": "https://www.odinscans.com"
+  },
+  "runtime": "lua",
+  "version": "1.0.0",
+  "api": 1
+}
