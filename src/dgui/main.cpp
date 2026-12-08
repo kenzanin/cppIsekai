@@ -108,15 +108,19 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
             ImGui::PopID();
         };
         card("total", "titles", summary.total);
-        ImGui::PushID("dup");
-        char dup_buf[48];
-        std::snprintf(dup_buf, sizeof(dup_buf), "%d", summary.duplicates);
-        if (ImGui::Button(dup_buf, ImVec2(-1.0f, 0.0f))) {
-            state.active_view = dgui::View::Library;
-            library_view.toggle_duplicates();
+        // Web hides the chip when nothing is duplicated (x-show="hasDup"); a card that
+        // can only ever show an empty grid is worse than no card.
+        if (summary.duplicates > 0) {
+            ImGui::PushID("dup");
+            char dup_buf[48];
+            std::snprintf(dup_buf, sizeof(dup_buf), "%d", summary.duplicates);
+            if (ImGui::Button(dup_buf, ImVec2(-1.0f, 0.0f))) {
+                state.active_view = dgui::View::Library;
+                library_view.toggle_duplicates();
+            }
+            ImGui::TextDisabled("duplicates");
+            ImGui::PopID();
         }
-        ImGui::TextDisabled("duplicates");
-        ImGui::PopID();
         ImGui::TextDisabled("%d pinned  %d done  %d unread", summary.pinned, summary.done, summary.unread);
 
         ImGui::Spacing();
@@ -146,14 +150,21 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
             ImGui::PopID();
         };
         plugin_row({}, summary.total); // "All plugins"
+        // 48 plugins do not fit 220px, so the navigator scrolls inside the leftover
+        // height and the daemon status footer stays pinned below it.
+        const float footer_h = ImGui::GetTextLineHeightWithSpacing() * 2.6f + ImGui::GetStyle().ItemSpacing.y * 2.0f;
+        ImGui::BeginChild("PluginNav", ImVec2(0.0f, -footer_h), false);
         for (const auto& p : summary.plugins) {
             plugin_row(p.plugin, p.titles);
         }
+        ImGui::EndChild();
     }
 
     const float footer_height = ImGui::GetTextLineHeightWithSpacing() * 2.6f;
+    // Footer sits at the bottom of whatever height the summary left over: with a
+    // large library the navigator already consumed it (its child was sized to -footer_h).
     const float avail_y = ImGui::GetContentRegionAvail().y;
-    if (avail_y > footer_height) {
+    if (summary.total == 0 && avail_y > footer_height) {
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + avail_y - footer_height);
     }
 
