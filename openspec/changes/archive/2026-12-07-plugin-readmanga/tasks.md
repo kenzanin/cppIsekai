@@ -1,0 +1,22 @@
+# Tasks
+
+- [x] 1.1 capture the listing page shape from tmp/readmanga.har
+- [x] 1.2 capture the detail page shape from the HAR and a fresh curl of one title
+- [x] 1.3 capture the chapter list and reader page shapes from the HAR
+- [x] 1.4 capture the genre archive index shape from a fresh curl
+- [x] 1.5 write plugins_dev/lua/readmanga/main.json with the site name, URL, lua runtime and the five capabilities
+- [x] 1.6 implement the shared card parser over the single listing anchor shape
+- [x] 1.7 implement search with the query-wins-over-genre rule and the page= paging scheme
+- [x] 1.8 report the site's real page count from the largest page= link
+- [x] 1.9 implement detail title parsing from the page h1
+- [x] 1.10 implement detail cover parsing from the cover img
+- [x] 1.11 implement detail status, genre anchors and author row parsing
+- [x] 1.12 implement detail description from the meta description with the summary-tab fallback
+- [x] 1.13 implement chapters from the detail page's data-chapter anchors, including fractional tokens
+- [x] 1.14 implement pages from the /read/<slug>/chapter-<token> image alts
+- [x] 1.15 implement genres from the /browse/genre JSON-LD ItemList
+- [x] 1.16 generate the 192x192 logo PNG from the site favicon and symlink data/plugins/readmanga
+- [x] 1.17 verify search, genre search and paging through the daemon after POST /plugins/reload
+- [x] 1.18 verify detail, chapters and pages through the daemon
+- [x] 1.19 verify the cover and page image land through /cache/img
+- [x] 1.20 verify /api/pages serves the chapter and /plugin/readmanga/logo answers 200

@@ -1,0 +1,8 @@
+## Decisions
+
+- **D1 single-file plugin.** The site shape is small enough that per-action modules (mangasushi layout) would add files without isolating anything; `main.lua` holds five handlers plus the dispatcher.
+- **D2 page count is reported, not derived.** The search page derives `pageCount` from `total/PAGE` (12) unless a plugin reports `data.pages`. This site pages 10 cards, so every listing response carries `pages` scraped from the largest `page=` link. Without it, a 4588-title browse would show 383 pages instead of 459.
+- **D3 genres from the archive index.** `/browse/genre` ships a schema.org ItemList of all 93 genres; scraping it keeps the list from going stale. Verified: every listed slug is `lower(name)` percent-encoded, so a tag name maps back to its archive without a table.
+- **D4 query wins over genre.** `GET /browse/genre/action?title=dungeon` ignores the title (byte-identical to the plain archive), and `/browse?title=` has no genre filter. A plugin cannot honor both, so a non-empty query is sent to `/browse` and only a bare genre selection goes to the archive.
+- **D5 fractional chapters.** Chapter tokens include `27.5`; the composite id keeps the raw token so `pages` can rebuild `/read/<slug>/chapter-27.5`, and `number` falls back to the host chapter-number parser.
+- **D6 empty chapter is an error.** Chapters with no images yet (e.g. `chapter-80` on jui-san) render a "coming soon" page; the plugin answers `{ok:false,error}` rather than an empty page list, so the reader shows a message instead of a blank chapter.

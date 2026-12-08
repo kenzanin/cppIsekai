@@ -1,0 +1,14 @@
+{
+  "verify_url": "https://readmanga.cc",
+  "thumb_ratio": 0.699,
+  "name": "ReadManga",
+  "site_url": "https://readmanga.cc",
+  "contract_version": 1,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": {
+    "site_url": "https://readmanga.cc"
+  },
+  "runtime": "lua",
+  "version": "1.0.0",
+  "api": 1
+}
