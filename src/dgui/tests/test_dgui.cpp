@@ -730,6 +730,48 @@ TEST_CASE("migrate: Migrate here is offered beside Back only for an unsaved cand
     CHECK_FALSE(dgui::shows_migrate_here(state, false));
 }
 
+TEST_CASE("migrate: a finished migration drops the pending source") {
+    dgui::AppState state;
+    state.start_migrate("md", "old", "Old Title");
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    REQUIRE(state.migrating());
+    // REQ-DGUI-32: without the drop the Search banner and the disabled exchange
+    // control outlive the replacement -- the migration reads as still pending.
+    state.apply_migration_result(true);
+    CHECK_FALSE(state.migrating());
+    CHECK(state.migrate_from.id.empty());
+    CHECK_FALSE(dgui::is_migrate_target(state));
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+    // a new migration can start for another title right away
+    state.start_migrate("md", "other", "Other Title");
+    CHECK(state.migrating());
+    // a failure keeps the pending source so the user can retry
+    state.apply_migration_result(false, "target already in library");
+    CHECK(state.migrating());
+    CHECK(state.migrate_from.id == "other");
+    // ...and carries the cause, otherwise the Search banner only says "pending"
+    CHECK(state.migrate_error == "target already in library");
+    // retrying clears the stale error; success clears it for good
+    state.start_migrate("md", "third", "Third Title");
+    CHECK(state.migrate_error.empty());
+    state.apply_migration_result(true);
+    CHECK_FALSE(state.migrating());
+    CHECK(state.migrate_error.empty());
+}
+
+TEST_CASE("migrate: a stale outcome never clears a newer pending source") {
+    using dgui::migration_result_matches;
+    // the outcome belongs to the source this POST replaced
+    CHECK(migration_result_matches("md", "old", "md", "old"));
+    // cancelled and started another migration while the first POST was in flight
+    CHECK_FALSE(migration_result_matches("md", "other", "md", "old"));
+    CHECK_FALSE(migration_result_matches("fl", "old", "md", "old"));
+    // nothing pending: nothing to clear
+    CHECK_FALSE(migration_result_matches("", "", "md", "old"));
+    // a POST that never recorded a source never matches
+    CHECK_FALSE(migration_result_matches("md", "old", "", ""));
+}
+
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
     std::vector<dgui::PluginEntry> rows;
     std::string err;

@@ -978,7 +978,7 @@ void DetailView::add_to_library(const HttpClient& client, const std::string& plu
 // REQ-DGUI-05: the replacement candidate reached from the migrate search page
 // takes the old entry's place -- POST /api/migrate rekeys it and carries the
 // read boundary + reader position (REQ-LIBRARY-SAVE-01).
-void DetailView::migrate_here(AppState& state, std::uint64_t gen) {
+void DetailView::migrate_here(AppState& state) {
     {
         std::lock_guard lock(mutex_);
         if (migrating_) {
@@ -992,8 +992,14 @@ void DetailView::migrate_here(AppState& state, std::uint64_t gen) {
     const std::string from_slug = state.migrate_from.id;
     const std::string to_plugin = state.selected_manga.plugin;
     const std::string to_slug = state.selected_manga.id;
+    {
+        std::lock_guard lock(mutex_);
+        migrated_from_plugin_ = from_plugin;
+        migrated_from_id_ = from_slug;
+    }
 
-    worker_.post([this, &state, from_plugin, from_slug, to_plugin, to_slug, gen]() {
+    // No generation guard: the outcome belongs to AppState, not to this page.
+    worker_.post([this, &state, from_plugin, from_slug, to_plugin, to_slug]() {
         const std::string payload = migrate_request_body(from_plugin, from_slug, to_plugin, to_slug);
         const HttpResponse resp = payload.empty() ? HttpResponse{} : state.client.post_json("/api/migrate", payload);
         bool ok = false;
@@ -1016,18 +1022,20 @@ void DetailView::migrate_here(AppState& state, std::uint64_t gen) {
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
-            return;
-        }
+        // The outcome belongs to AppState, not to the open Detail page: the user
+        // may have navigated away while recompute_dup_groups ran for seconds.
+        // Never discard it on a generation mismatch (REQ-DGUI-33).
         migrating_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
+        has_migration_result_ = true;
+        migration_ok_ = ok;
+        migration_error_ = err;
         if (ok) {
             mark_library_dirty_ = true;
-            navigate_to_library_ = true; // the old title is gone: stay on the grid
             status_msg_.clear();
         } else if (!err.empty()) {
-            error_ = std::move(err);
+            error_ = err;
             status_msg_.clear();
         }
     });
@@ -1308,7 +1316,51 @@ void DetailView::set_all_read(const HttpClient& client, const std::string& plugi
     });
 }
 
+// REQ-DGUI-33: drain background work into AppState on every frame, not only
+// while Detail paints. A migrate POST that lands after the user walked away
+// (recompute_dup_groups can take seconds) must still drop the pending source,
+// otherwise the Search banner and the disabled exchange control never clear.
+bool DetailView::sync(AppState& state) {
+    std::lock_guard lock(mutex_);
+    if (has_online_update_) {
+        state.daemon_online = last_online_;
+        has_online_update_ = false;
+    }
+    if (mark_library_dirty_) {
+        state.library_dirty = true;
+        mark_library_dirty_ = false;
+    }
+    bool navigated = false;
+    if (has_migration_result_) {
+        has_migration_result_ = false;
+        // Only the pending source this POST replaced may be dropped: cancelling
+        // and starting another migration mid-flight must not clear the new one.
+        if (migration_result_matches(state.migrate_from.plugin, state.migrate_from.id, migrated_from_plugin_,
+                                    migrated_from_id_)) {
+            state.apply_migration_result(migration_ok_, migration_error_);
+        }
+        if (migration_ok_) {
+            // Only yank the user to the grid when they are still looking at the
+            // replaced row; a user who already walked to Search keeps their page.
+            navigated = state.active_view == View::Detail;
+        }
+    }
+    if (navigate_to_library_) {
+        navigate_to_library_ = false; // clear it regardless: a stale flag would yank a later Detail visit
+        navigated = state.active_view == View::Detail;
+    }
+    if (navigated) {
+        loaded_plugin_.clear();
+        loaded_id_.clear();
+        state.active_view = View::Library;
+    }
+    return navigated;
+}
+
 void DetailView::render(AppState& state) {
+    if (sync(state)) {
+        return; // navigated to Library: nothing of Detail paints this frame
+    }
     bool trigger_load = false;
     std::uint64_t active_gen = 0;
     SelectedManga target;
@@ -1337,22 +1389,6 @@ void DetailView::render(AppState& state) {
 
     {
         std::lock_guard lock(mutex_);
-        if (has_online_update_) {
-            state.daemon_online = last_online_;
-            has_online_update_ = false;
-        }
-        if (mark_library_dirty_) {
-            state.library_dirty = true;
-            mark_library_dirty_ = false;
-        }
-        if (navigate_to_library_) {
-            navigate_to_library_ = false;
-            loaded_plugin_.clear();
-            loaded_id_.clear();
-            state.active_view = View::Library;
-            return;
-        }
-
         const bool selection_changed =
             state.selected_manga.plugin != loaded_plugin_ || state.selected_manga.id != loaded_id_;
         if (selection_changed) {
@@ -1462,7 +1498,7 @@ void DetailView::render(AppState& state) {
         ImGui::SameLine();
         ImGui::BeginDisabled(is_migrating || is_loading);
         if (ImGui::Button(is_migrating ? "Migrating..." : "Migrate here")) {
-            migrate_here(state, active_gen);
+            migrate_here(state);
             state.request_redraw = true; // the status line was already painted above
         }
         ImGui::EndDisabled();

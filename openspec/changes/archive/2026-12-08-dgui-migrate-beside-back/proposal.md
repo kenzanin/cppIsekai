@@ -1,0 +1,1 @@
+Move the Migrate here control in the Detail view from the right-aligned action cluster to the top bar beside the Back control, so a migration candidate reached from the migrate search shows `[< Search] [Migrate here]` and the right cluster keeps only the saved/unsaved row actions (Refresh, Export, Clear cache, Remove, or Add to Library).

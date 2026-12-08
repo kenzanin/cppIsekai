@@ -398,6 +398,12 @@ void SearchView::render(AppState& state) {
             state.cancel_migrate();
             state.request_redraw = true;
         }
+        // A failed attempt keeps the pending source, so the banner above still
+        // reads as "in progress". Show the cause here instead of leaving the
+        // user staring at a migration that will never finish.
+        if (!state.migrate_error.empty()) {
+            ImGui::TextColored(dgui::colors::kDanger, "Migrate failed: %s", state.migrate_error.c_str());
+        }
     }
 
     ImGui::Separator();

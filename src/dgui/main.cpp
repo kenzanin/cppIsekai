@@ -258,6 +258,13 @@ int main(int /*argc*/, char** /*argv*/) {
 
             ImGui::Begin("cppIsekaiRoot", nullptr, root_flags);
             const dgui::View view_before = state.active_view;
+            // REQ-DGUI-33: drain finished Detail work on every frame. Detail is
+            // often not the active view when a migration POST lands (the user
+            // moved to Search while the store recomputed dup groups), and a
+            // render-only drain would leave the migrate banner pending forever.
+            if (detail_view.sync(state)) {
+                state.request_redraw = true;
+            }
             render_sidebar(state, library_view);
             ImGui::SameLine();
             render_content(state, library_view, search_view, detail_view, reader_view, plugins_view, settings_view,

@@ -154,6 +154,10 @@ struct AppState {
     // Detail migrate action, consumed by the Search page (prefilled query) and by
     // Detail (Migrate here instead of Add to Library). Empty = no migration.
     SelectedManga migrate_from;
+    // Why the last migrate attempt failed. The pending source stays on failure,
+    // so without this the Search banner would keep claiming a migration is in
+    // progress with no cause shown (the failure text lived only in Detail).
+    std::string migrate_error;
 
     /**
      * \brief Construct shared state targeting the given daemon base URL.
@@ -182,13 +186,31 @@ struct AppState {
      */
     void start_migrate(std::string plugin, std::string id, std::string title) {
         migrate_from = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        migrate_error.clear();
         active_view = View::Search;
     }
 
     /**
      * \brief Drop a pending migration.
      */
-    void cancel_migrate() { migrate_from = SelectedManga{}; }
+    void cancel_migrate() {
+        migrate_from = SelectedManga{};
+        migrate_error.clear();
+    }
+
+    /**
+     * \brief Apply a finished migration: the replacement replaced the pending
+     *        source, so the pending source is dropped with it (REQ-DGUI-32).
+     *        A failure keeps it so the user can retry another candidate.
+     */
+    void apply_migration_result(bool ok, std::string error = {}) {
+        if (ok) {
+            migrate_from = SelectedManga{};
+            migrate_error.clear();
+        } else {
+            migrate_error = std::move(error);
+        }
+    }
 
     /**
      * \brief Select a manga chapter and switch the active view to Reader.
