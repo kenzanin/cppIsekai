@@ -1441,7 +1441,6 @@ void DetailView::render(AppState& state) {
     // REQ-DGUI-05/31: only a candidate reached from the migrate search page can
     // replace the pending source; the source itself and any library card keep
     // their normal controls.
-    const bool migrate_target = is_migrate_target(state);
 
     // Top bar: back navigation left, icon-only actions right. The title is NOT repeated
     // here -- it already heads the metadata card below, and a long title pushed the
@@ -1453,14 +1452,31 @@ void DetailView::render(AppState& state) {
         return;
     }
 
+    // REQ-DGUI-05: the replace control sits next to Back -- that is where the eye
+    // already is after opening a candidate from the migrate search, and it keeps
+    // the right cluster for the saved/unsaved row actions only.
+    // REQ-DGUI-31: an already-saved candidate keeps its normal saved controls, so
+    // the replace control is only for a candidate that is not in the library yet.
+    const bool show_migrate_here = shows_migrate_here(state, in_library);
+    if (show_migrate_here) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(is_migrating || is_loading);
+        if (ImGui::Button(is_migrating ? "Migrating..." : "Migrate here")) {
+            migrate_here(state, active_gen);
+            state.request_redraw = true; // the status line was already painted above
+        }
+        ImGui::EndDisabled();
+    }
+
     // Right-aligned action cluster, computed from label widths so it stays on the
     // right edge regardless of the title length. The "|" separator before Remove
     // costs its own text width plus one item spacing -- miss that and Remove clips.
     // Migrate/Remove only exist for a saved row; an unsaved title gets one Add
     // control in their place rather than two icons whose tooltips say "save first".
-    const float unsaved_w =
-        ImGui::CalcTextSize(migrate_target ? "Migrate here" : "Add to Library").x +
-        ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    const float unsaved_w = (!in_library && !show_migrate_here)
+                                ? ImGui::CalcTextSize("Add to Library").x +
+                                      ImGui::GetStyle().ItemSpacing.x * 2.0f
+                                : 0.0f;
     const float actions_w =
         in_library ? button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kExchange,
                                        icons::kTrash}) +
@@ -1508,17 +1524,11 @@ void DetailView::render(AppState& state) {
         }
         ImGui::EndDisabled();
         ImGui::PopStyleColor();
-    } else {
+    } else if (!show_migrate_here) { // a candidate's Migrate here lives beside Back
         ImGui::SameLine();
-        ImGui::BeginDisabled((migrate_target ? is_migrating : is_adding) || is_loading);
-        const char* label = migrate_target ? (is_migrating ? "Migrating..." : "Migrate here")
-                                           : (is_adding ? "Adding..." : "Add to Library");
-        if (ImGui::Button(label)) {
-            if (migrate_target) {
-                migrate_here(state, active_gen);
-            } else {
-                add_to_library(state.client, plugin, manga_id, display_title, detail_snap.cover, active_gen);
-            }
+        ImGui::BeginDisabled(is_adding || is_loading);
+        if (ImGui::Button(is_adding ? "Adding..." : "Add to Library")) {
+            add_to_library(state.client, plugin, manga_id, display_title, detail_snap.cover, active_gen);
             state.request_redraw = true; // the status line was already painted above
         }
         ImGui::EndDisabled();

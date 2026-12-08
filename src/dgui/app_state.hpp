@@ -220,6 +220,14 @@ struct AppState {
 }
 
 /**
+ * \brief True when Detail draws the Migrate here control beside its Back button:
+ *        a migration candidate that is not already a saved row (REQ-DGUI-31).
+ */
+[[nodiscard]] inline bool shows_migrate_here(const AppState& state, bool in_library) {
+    return is_migrate_target(state) && !in_library;
+}
+
+/**
  * \brief Percent-encode a string for use in URL query parameters.
  */
 [[nodiscard]] inline std::string url_encode(std::string_view input) {

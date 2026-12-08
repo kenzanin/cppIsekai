@@ -715,6 +715,21 @@ TEST_CASE("migrate: start_migrate prefills the search and survives a reader roun
     CHECK_FALSE(dgui::is_migrate_target(state));
 }
 
+TEST_CASE("migrate: Migrate here is offered beside Back only for an unsaved candidate") {
+    dgui::AppState state;
+    state.start_migrate("md", "old", "Old Title");
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK(dgui::shows_migrate_here(state, false));
+    // an already-saved candidate keeps its normal saved controls (REQ-DGUI-31)
+    CHECK_FALSE(dgui::shows_migrate_here(state, true));
+    // the source and a plain library card never offer it
+    state.open_detail("md", "old", "Old Title", dgui::View::Search);
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+    state.cancel_migrate();
+    state.open_detail("fl", "new", "New Title", dgui::View::Search);
+    CHECK_FALSE(dgui::shows_migrate_here(state, false));
+}
+
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
     std::vector<dgui::PluginEntry> rows;
     std::string err;
