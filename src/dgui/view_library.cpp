@@ -62,6 +62,30 @@ int rows_per_page(const GridMetrics& grid) { return std::max(1, grid.cols) * 5; 
 
 } // namespace
 
+LibrarySummary LibraryView::summary() const {
+    std::lock_guard lock(mutex_);
+    return library_summary(items_);
+}
+
+void LibraryView::filter_plugin(std::string plugin) {
+    filter_.plugin = std::move(plugin);
+    page_ = 1;
+}
+
+void LibraryView::toggle_duplicates() {
+    filter_.dup = filter_.dup == TriFilter::Show ? TriFilter::Off : TriFilter::Show;
+    if (filter_.dup == TriFilter::Show) {
+        filter_.sort = LibrarySort::Dup;
+        filter_.desc = true;
+    }
+    page_ = 1;
+}
+
+void LibraryView::reset_filters() {
+    filter_ = LibraryFilter{};
+    page_ = 1;
+}
+
 void LibraryView::refresh(const HttpClient& client) {
     {
         std::lock_guard lock(mutex_);
@@ -169,8 +193,7 @@ void LibraryView::render(AppState& state) {
     }
     ImGui::SameLine();
     if (ImGui::Button("Reset")) {
-        filter_ = LibraryFilter{};
-        page_ = 1;
+        reset_filters();
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(is_loading);
@@ -179,20 +202,21 @@ void LibraryView::render(AppState& state) {
     }
     ImGui::EndDisabled();
 
-    // --- filter + sort (single ordering shared by both sections, Web cmpFn)
-    std::vector<const LibraryItem*> pinned;
-    std::vector<const LibraryItem*> library;
+    // --- filter + sort (single ordering shared by the page, Web cmpFn) ------
+    // Pinned and Library are separate pages (nav split), so the row set is one
+    // predicate away: the Pinned page keeps only pinned titles, Library the rest.
+    const bool pinned_page = state.active_view == View::Pinned;
+    std::vector<const LibraryItem*> rows;
     for (const auto& item : items_snapshot) {
-        if (!library_matches(item, filter_)) {
+        if (item.pinned != pinned_page || !library_matches(item, filter_)) {
             continue;
         }
-        (item.pinned ? pinned : library).push_back(&item);
+        rows.push_back(&item);
     }
     const auto cmp = [this](const LibraryItem* a, const LibraryItem* b) {
         return library_less(*a, *b, filter_.sort, filter_.desc);
     };
-    std::stable_sort(pinned.begin(), pinned.end(), cmp);
-    std::stable_sort(library.begin(), library.end(), cmp);
+    std::stable_sort(rows.begin(), rows.end(), cmp);
 
     // Counts live on the right edge of row 2 so the toolbar does not reflow when
     // the numbers change width.
@@ -200,8 +224,7 @@ void LibraryView::render(AppState& state) {
     if (is_loading) {
         std::snprintf(counts_buf, sizeof(counts_buf), "Loading...");
     } else {
-        std::snprintf(counts_buf, sizeof(counts_buf), "%zu shown / %zu total", pinned.size() + library.size(),
-                      items_snapshot.size());
+        std::snprintf(counts_buf, sizeof(counts_buf), "%zu shown / %zu total", rows.size(), items_snapshot.size());
     }
     const float counts_w = ImGui::CalcTextSize(counts_buf).x;
 
@@ -238,14 +261,13 @@ void LibraryView::render(AppState& state) {
 
     ImGui::Separator();
 
-    if (pinned.empty() && library.empty()) {
+    if (rows.empty()) {
         if (!is_loading && error.empty()) {
             ImGui::TextDisabled(items_snapshot.empty() ? "Your library is empty. Use Search to find and save manga."
                                                        : "No titles match the current filter.");
             if (!items_snapshot.empty()) {
                 if (ImGui::Button("Reset filters")) {
-                    filter_ = LibraryFilter{};
-                    page_ = 1;
+                    reset_filters();
                 }
             }
         }
@@ -256,57 +278,43 @@ void LibraryView::render(AppState& state) {
 
     const GridMetrics grid = compute_grid_metrics(ImGui::GetContentRegionAvail().x);
 
-    if (!pinned.empty()) {
-        section_header("Pinned", pinned.size());
-        for (std::size_t idx = 0; idx < pinned.size(); ++idx) {
-            if (idx % static_cast<std::size_t>(grid.cols) != 0) {
-                ImGui::SameLine();
-            }
-            render_card(state, *pinned[idx], grid);
-        }
-        ImGui::Spacing();
-    }
-
-    // Web parity: only the Library section is paged; Pinned renders in full.
     const int per_page = rows_per_page(grid);
-    const int pages = library_page_count(static_cast<int>(library.size()), per_page);
+    const int pages = library_page_count(static_cast<int>(rows.size()), per_page);
     if (page_ > pages) {
         page_ = pages;
     }
     const std::size_t start = static_cast<std::size_t>((page_ - 1) * per_page);
-    const std::size_t end = std::min(library.size(), start + static_cast<std::size_t>(per_page));
+    const std::size_t end = std::min(rows.size(), start + static_cast<std::size_t>(per_page));
 
-    if (!library.empty()) {
-        section_header("Library", library.size());
-        for (std::size_t idx = start; idx < end; ++idx) {
-            if ((idx - start) % static_cast<std::size_t>(grid.cols) != 0) {
-                ImGui::SameLine();
-            }
-            render_card(state, *library[idx], grid);
+    section_header(pinned_page ? "Pinned" : "Library", rows.size());
+    for (std::size_t idx = start; idx < end; ++idx) {
+        if ((idx - start) % static_cast<std::size_t>(grid.cols) != 0) {
+            ImGui::SameLine();
         }
+        render_card(state, *rows[idx], grid);
+    }
 
-        if (pages > 1) {
-            ImGui::Separator();
-            char page_buf[48];
-            std::snprintf(page_buf, sizeof(page_buf), "%d / %d", page_, pages);
-            // Pagination sits bottom-right, matching the Web grid's footer.
-            const float nav_w = button_run_width({"< Prev", "Next >"}) + ImGui::CalcTextSize(page_buf).x +
-                                ImGui::GetStyle().ItemSpacing.x * 2.0f;
-            right_align(nav_w);
-            ImGui::BeginDisabled(page_ <= 1);
-            if (ImGui::Button("< Prev")) {
-                --page_;
-            }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", page_buf);
-            ImGui::SameLine();
-            ImGui::BeginDisabled(page_ >= pages);
-            if (ImGui::Button("Next >")) {
-                ++page_;
-            }
-            ImGui::EndDisabled();
+    if (pages > 1) {
+        ImGui::Separator();
+        char page_buf[48];
+        std::snprintf(page_buf, sizeof(page_buf), "%d / %d", page_, pages);
+        // Pagination sits bottom-right, matching the Web grid's footer.
+        const float nav_w = button_run_width({"< Prev", "Next >"}) + ImGui::CalcTextSize(page_buf).x +
+                            ImGui::GetStyle().ItemSpacing.x * 2.0f;
+        right_align(nav_w);
+        ImGui::BeginDisabled(page_ <= 1);
+        if (ImGui::Button("< Prev")) {
+            --page_;
         }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", page_buf);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(page_ >= pages);
+        if (ImGui::Button("Next >")) {
+            ++page_;
+        }
+        ImGui::EndDisabled();
     }
 
     ImGui::EndChild();

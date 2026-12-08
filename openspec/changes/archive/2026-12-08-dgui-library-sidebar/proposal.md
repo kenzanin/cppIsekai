@@ -1,0 +1,1 @@
+The desktop GUI library page has no library summary and no plugin navigator, unlike the Web grid sidebar, and Pinned titles share the Library page. Add a sidebar library summary (totals, duplicates, plugin rows with counts) and split Pinned from Library into separate pages.
