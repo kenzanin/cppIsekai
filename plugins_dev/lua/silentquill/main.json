@@ -1,0 +1,14 @@
+{
+  "verify_url": "https://silentquill.net",
+  "thumb_ratio": 0.72,
+  "name": "SilentQuill",
+  "site_url": "https://silentquill.net",
+  "contract_version": 1,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": {
+    "site_url": "https://silentquill.net"
+  },
+  "runtime": "lua",
+  "version": "1.0.0",
+  "api": 1
+}

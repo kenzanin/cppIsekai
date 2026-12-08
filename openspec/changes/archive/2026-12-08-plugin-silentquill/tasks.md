@@ -1,0 +1,33 @@
+# Tasks
+
+- [x] 1.1 Map the HAR and identify the Next.js RSC payload
+- [x] 1.2 Verify search returns 24 cards per page
+- [x] 1.3 Verify the N results line supplies the total
+- [x] 1.4 Verify search honours the page parameter
+- [x] 1.5 Verify detail returns the h1 title
+- [x] 1.6 Verify the aria-label anchor pins the series cover
+- [x] 1.7 Verify the Status dl row normalizes to the host vocabulary
+- [x] 1.8 Verify genre links supply the tags
+- [x] 1.9 Verify chapters keeps only the title's own rows
+- [x] 1.10 Verify Ch. comment-split labels yield numeric chapter numbers
+- [x] 1.11 Verify bare relative ages convert to unix seconds
+- [x] 1.12 Verify pages come from /img/p/ tokens in the RSC payload
+- [x] 1.13 Verify the -ch- chapter URL form resolves pages too
+- [x] 1.14 Verify genres come from the filter select with counts stripped
+- [x] 1.15 Write main.json with thumb_ratio 0.72
+- [x] 1.16 Write main.lua with the five methods
+- [x] 1.17 Fetch the site icon as logo.png
+- [x] 1.18 Link data/plugins/silentquill and reload the runtime
+- [x] 1.19 Live check search query and query plus genre
+- [x] 1.20 Live check genre paging and empty query
+- [x] 1.21 Live check detail for the-patchwork-hero
+- [x] 1.22 Live check chapters ascending for both titles
+- [x] 1.23 Live check pages for -chapter-1 and -ch-81 tokens
+- [x] 1.24 Live check /cache/img cover with ratio header
+- [x] 1.25 Live check /cache/img page image
+- [x] 1.26 Live check /api/pages reader route with next_ch
+- [x] 1.27 Live check save then refresh populates the library row
+- [x] 1.28 Live check remove clears the row
+- [x] 1.29 Record the RSC-payload gotcha in okf
+- [x] 1.30 Record the plugin architecture in okf
+- [x] 1.31 Archive the change once every task above is green

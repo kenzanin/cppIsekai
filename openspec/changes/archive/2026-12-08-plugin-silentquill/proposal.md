@@ -1,0 +1,1 @@
+Add a Lua plugin for silentquill.net (KDT Scans). The site is a Next.js App Router front-end over a WordPress library: server-rendered HTML carries the card markup, but the reader's page list exists only inside the RSC payload embedded in the same HTML (no JSON endpoint, no <img> tags). Five methods — search, detail, chapters, pages, genres — verified live end to end.
