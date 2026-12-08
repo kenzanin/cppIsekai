@@ -1,0 +1,3 @@
+D1: LibraryView stays the only owner of GET /api/library; it publishes a LibrarySummary (totals + per-plugin counts) into AppState so the sidebar in main.cpp renders without a second fetch.
+D2: Sidebar clicks are one-shot handoffs in AppState (pending plugin filter, reset, duplicate toggle) consumed by LibraryView on its next frame; no callbacks across views.
+D3: View::Pinned is a second nav entry rendering the same grid view with `item.pinned` selecting the row set, so filters/sort/pagination stay one code path.

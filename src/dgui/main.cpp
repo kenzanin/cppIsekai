@@ -25,6 +25,7 @@ struct NavItem {
 
 constexpr NavItem kNavItems[] = {
     {dgui::View::Library, "Library"},
+    {dgui::View::Pinned, "Pinned"},
     {dgui::View::Search, "Search"},
     {dgui::View::Plugins, "Plugins"},
     {dgui::View::Settings, "Settings"},
@@ -50,7 +51,7 @@ const char* view_label(dgui::View v) {
     return "";
 }
 
-void render_sidebar(dgui::AppState& state) {
+void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
     ImGui::BeginChild("Sidebar", ImVec2(220, 0), ImGuiChildFlags_Borders);
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 2.0f));
@@ -86,6 +87,70 @@ void render_sidebar(dgui::AppState& state) {
     }
     ImGui::PopStyleVar();
 
+    // Library summary + plugin navigator (Web home.mustache aside). Cards drive the
+    // Library filter, so they stay useful while Pinned is the active page.
+    const dgui::LibrarySummary summary = library_view.summary();
+    if (summary.total > 0) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("LIBRARY");
+        ImGui::Spacing();
+        const auto card = [&](const char* id, const char* label, int value) {
+            ImGui::PushID(id);
+            char buf[48];
+            std::snprintf(buf, sizeof(buf), "%d", value);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 4.0f));
+            if (ImGui::Button(buf, ImVec2(-1.0f, 0.0f))) {
+                state.active_view = dgui::View::Library;
+                library_view.reset_filters();
+            }
+            ImGui::PopStyleVar();
+            ImGui::TextDisabled("%s", label);
+            ImGui::PopID();
+        };
+        card("total", "titles", summary.total);
+        ImGui::PushID("dup");
+        char dup_buf[48];
+        std::snprintf(dup_buf, sizeof(dup_buf), "%d", summary.duplicates);
+        if (ImGui::Button(dup_buf, ImVec2(-1.0f, 0.0f))) {
+            state.active_view = dgui::View::Library;
+            library_view.toggle_duplicates();
+        }
+        ImGui::TextDisabled("duplicates");
+        ImGui::PopID();
+        ImGui::TextDisabled("%d pinned  %d done  %d unread", summary.pinned, summary.done, summary.unread);
+
+        ImGui::Spacing();
+        ImGui::TextDisabled("PLUGINS");
+        ImGui::Spacing();
+        const std::string active = library_view.plugin_filter();
+        const auto plugin_row = [&](const std::string& plugin, int titles) {
+            const bool on = active == plugin;
+            ImGui::PushID(plugin.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Button, on ? dgui::colors::kFrame : ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, dgui::colors::kHover);
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_Text, on ? dgui::colors::kText : dgui::colors::kTextDim);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+            char label[160];
+            if (plugin.empty()) {
+                std::snprintf(label, sizeof(label), "All plugins  (%d)", titles);
+            } else {
+                std::snprintf(label, sizeof(label), "%s  (%d)", plugin.c_str(), titles);
+            }
+            if (ImGui::Button(label, ImVec2(-1.0f, 0.0f))) {
+                state.active_view = dgui::View::Library;
+                library_view.filter_plugin(plugin);
+            }
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(4);
+            ImGui::PopID();
+        };
+        plugin_row({}, summary.total); // "All plugins"
+        for (const auto& p : summary.plugins) {
+            plugin_row(p.plugin, p.titles);
+        }
+    }
+
     const float footer_height = ImGui::GetTextLineHeightWithSpacing() * 2.6f;
     const float avail_y = ImGui::GetContentRegionAvail().y;
     if (avail_y > footer_height) {
@@ -119,6 +184,7 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
 
     switch (state.active_view) {
     case dgui::View::Library:
+    case dgui::View::Pinned:
         library_view.render(state);
         break;
     case dgui::View::Search:
@@ -212,7 +278,7 @@ int main(int /*argc*/, char** /*argv*/) {
 
             ImGui::Begin("cppIsekaiRoot", nullptr, root_flags);
             const dgui::View view_before = state.active_view;
-            render_sidebar(state);
+            render_sidebar(state, library_view);
             ImGui::SameLine();
             render_content(state, library_view, search_view, detail_view, reader_view, plugins_view, settings_view,
                            logs_view);

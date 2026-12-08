@@ -148,9 +148,52 @@ struct LibraryFilter {
 }
 
 /**
- * \brief Library grid view backed by GET /api/library: Pinned and Library
- *  sections, Web-parity filter/sort toolbar, and pagination over the Library
- *  section (Pinned stays unpaged, as in the Web grid).
+ * \brief One sidebar navigator row: a plugin present in the saved library and
+ *  how many titles it owns.
+ */
+struct PluginCount {
+    std::string plugin;
+    int titles = 0;
+};
+
+/**
+ * \brief Sidebar counters of the saved library (Web home.mustache summary).
+ */
+struct LibrarySummary {
+    int total = 0;
+    int pinned = 0;
+    int duplicates = 0; // titles carrying a duplicate cluster id
+    int done = 0;
+    int unread = 0;                  // read_ch == 0
+    std::vector<PluginCount> plugins; // first-seen order, one row per plugin
+};
+
+/**
+ * \brief Fold GET /api/library rows into the sidebar counters.
+ */
+[[nodiscard]] inline LibrarySummary library_summary(const std::vector<LibraryItem>& items) {
+    LibrarySummary s;
+    s.total = static_cast<int>(items.size());
+    for (const auto& it : items) {
+        s.pinned += it.pinned ? 1 : 0;
+        s.duplicates += it.dup_group > 0 ? 1 : 0;
+        s.done += it.is_done() ? 1 : 0;
+        s.unread += it.read_ch == 0 ? 1 : 0;
+        const auto row = std::find_if(s.plugins.begin(), s.plugins.end(),
+                                      [&](const PluginCount& p) { return p.plugin == it.plugin; });
+        if (row == s.plugins.end()) {
+            s.plugins.push_back({it.plugin, 1});
+        } else {
+            ++row->titles;
+        }
+    }
+    return s;
+}
+
+/**
+ * \brief Library grid view backed by GET /api/library: one paged grid whose row
+ *  set follows the active page (Pinned vs Library), Web-parity filter/sort
+ *  toolbar, and the sidebar summary the desktop sidebar renders.
  */
 class LibraryView {
 public:
@@ -160,9 +203,27 @@ public:
     void refresh(const HttpClient& client);
 
     /**
-     * \brief Render the toolbar, the Pinned section, and the paged Library grid.
+     * \brief Render the toolbar and the paged grid for the active page.
      */
     void render(AppState& state);
+
+    /**
+     * \brief Sidebar snapshot of the last payload (zeroed before the first load).
+     */
+    [[nodiscard]] LibrarySummary summary() const;
+
+    /**
+     * \brief Active plugin filter ('' = every plugin).
+     */
+    [[nodiscard]] std::string plugin_filter() const { return filter_.plugin; }
+
+    /**
+     * \brief Sidebar handoffs, UI thread only: filter to one plugin, toggle the
+     *  duplicate filter, or reset every control.
+     */
+    void filter_plugin(std::string plugin);
+    void toggle_duplicates();
+    void reset_filters();
 
 private:
     void render_card(AppState& state, const LibraryItem& item, const GridMetrics& grid);

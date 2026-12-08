@@ -982,6 +982,34 @@ TEST_CASE("library grid: sort direction, unknown progress, and tie-break") {
     CHECK_FALSE(dgui::library_less(a, c, dgui::LibrarySort::Read, true));
 }
 
+TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
+    std::vector<dgui::LibraryItem> items(3);
+    items[0].plugin = "atsumaru";
+    items[0].total_ch = 10;
+    items[0].read_ch = 10; // done by progress
+    items[0].pinned = true;
+    items[0].dup_group = 2;
+    items[1].plugin = "atsumaru";
+    items[1].read_ch = 0; // unread
+    items[1].status_flags = 2; // done by flag
+    items[2].plugin = "odin";
+    items[2].total_ch = 5;
+    items[2].read_ch = 1;
+
+    const dgui::LibrarySummary s = dgui::library_summary(items);
+    CHECK(s.total == 3);
+    CHECK(s.pinned == 1);
+    CHECK(s.duplicates == 1);
+    CHECK(s.done == 2);
+    CHECK(s.unread == 1);
+    REQUIRE(s.plugins.size() == 2); // first-seen order, one row per plugin
+    CHECK(s.plugins[0].plugin == "atsumaru");
+    CHECK(s.plugins[0].titles == 2);
+    CHECK(s.plugins[1].plugin == "odin");
+    CHECK(s.plugins[1].titles == 1);
+    CHECK(dgui::library_summary({}).total == 0);
+}
+
 TEST_CASE("library grid: pagination math") {
     CHECK(dgui::library_page_count(0, 30) == 1);
     CHECK(dgui::library_page_count(1, 30) == 1);

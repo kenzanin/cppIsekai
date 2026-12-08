@@ -28,6 +28,7 @@ namespace dgui {
  */
 enum class View {
     Library,
+    Pinned,
     Search,
     Detail,
     Reader,
