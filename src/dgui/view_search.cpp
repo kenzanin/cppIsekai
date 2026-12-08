@@ -164,6 +164,24 @@ void SearchView::refresh_plugins(const HttpClient& client) {
 }
 
 void SearchView::search(const HttpClient& client, const std::string& plugin_key, const std::string& query) {
+    fetch(client, plugin_key, query, 1, false);
+}
+
+void SearchView::load_more(const HttpClient& client) {
+    std::string plugin_key;
+    std::string query;
+    int page = 1;
+    {
+        std::lock_guard lock(mutex_);
+        plugin_key = active_result_plugin_;
+        query = active_query_;
+        page = page_;
+    }
+    fetch(client, plugin_key, query, page + 1, true);
+}
+
+void SearchView::fetch(const HttpClient& client, const std::string& plugin_key, const std::string& query, int page,
+                       bool append) {
     if (plugin_key.empty()) {
         return;
     }
@@ -176,9 +194,9 @@ void SearchView::search(const HttpClient& client, const std::string& plugin_key,
         error_.clear();
     }
 
-    worker_.post([this, client, plugin_key, query]() {
-        const std::string path =
-            "/plugin/" + url_encode(plugin_key) + "/search?title=" + url_encode(query) + "&page=1&limit=24";
+    worker_.post([this, client, plugin_key, query, page, append]() {
+        const std::string path = "/plugin/" + url_encode(plugin_key) + "/search?title=" + url_encode(query) +
+                                 "&page=" + std::to_string(page) + "&limit=24";
         const HttpResponse resp = client.get(path);
         std::vector<SearchItem> items;
         int total = -1;
@@ -195,8 +213,17 @@ void SearchView::search(const HttpClient& client, const std::string& plugin_key,
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (err.empty()) {
+            // REQ-DGUI-33 / D2: append only onto the set the page was requested
+            // for; anything else lands as a fresh page-1 result set.
+            const bool onto_same_set = append && plugin_key == active_result_plugin_ && query == active_query_;
             active_result_plugin_ = plugin_key;
-            results_ = std::move(items);
+            if (onto_same_set) {
+                results_.insert(results_.end(), items.begin(), items.end());
+            } else {
+                results_ = std::move(items);
+            }
+            active_query_ = query;
+            page_ = page;
             total_results_ = total;
             error_.clear();
         } else {
@@ -493,6 +520,17 @@ void SearchView::render(AppState& state) {
 
         ImGui::EndChild();
         ImGui::PopID();
+    }
+
+    // REQ-DGUI-33: the site lazy-loads the next page on scroll; a button at the
+    // end of the grid is the same affordance without a scroll-end hook.
+    if (search_has_more(results.size(), total_results) && !searching) {
+        const std::string label =
+            "Load more (" + std::to_string(results.size()) + " of " + std::to_string(total_results) + ")";
+        if (ImGui::Button(label.c_str())) {
+            load_more(state.client);
+            state.request_redraw = true;
+        }
     }
 
     ImGui::EndChild();

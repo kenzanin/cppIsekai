@@ -1,0 +1,3 @@
+The DGUI Search page fires one request with page=1&limit=24 and keeps whatever comes back, so a plugin that pages (atsumaru: 922 hits for "hero", 20 per page) shows 20 of 922 with no way to reach the rest. The web UI pages; the desktop client does not.
+
+Add a Load more control at the end of the results grid that fetches the next page and appends, matching the site's lazy loading. Results reset to page 1 on a new search, so pages never mix plugins or queries.
