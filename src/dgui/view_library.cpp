@@ -203,18 +203,19 @@ void LibraryView::render(AppState& state) {
     ImGui::EndDisabled();
 
     // --- filter + sort (single ordering shared by the page, Web cmpFn) ------
-    // Pinned and Library are separate pages (nav split), so the row set is one
-    // predicate away: the Pinned page keeps only pinned titles, Library the rest.
+    // Library renders every saved title (pinned first) so a duplicate cluster
+    // with mixed pinned/non-pinned members stays on one page; Pinned narrows the
+    // same row set to pinned rows only.
     const bool pinned_page = state.active_view == View::Pinned;
     std::vector<const LibraryItem*> rows;
     for (const auto& item : items_snapshot) {
-        if (item.pinned != pinned_page || !library_matches(item, filter_)) {
+        if (!library_on_page(item, pinned_page) || !library_matches(item, filter_)) {
             continue;
         }
         rows.push_back(&item);
     }
     const auto cmp = [this](const LibraryItem* a, const LibraryItem* b) {
-        return library_less(*a, *b, filter_.sort, filter_.desc);
+        return library_ordered(*a, *b, filter_.sort, filter_.desc);
     };
     std::stable_sort(rows.begin(), rows.end(), cmp);
 

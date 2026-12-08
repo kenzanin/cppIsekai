@@ -73,20 +73,6 @@ Each chapter row MUST offer a CBZ export that requests GET /export/cbz with slug
 - **WHEN** the user hovers the row CBZ control for a chapter with cached=18, total=56
 - **THEN** the control is disabled and the tooltip reads `Chapter not fully cached yet`
 
-### Requirement: REQ-DGUI-17
-
-The Library view MUST render the saved entries in two sections: Pinned and Library. The Pinned section MUST render every matching pinned entry in full; only the Library section MUST be paginated. Both sections MUST use one shared ordering.
-
-#### Scenario: pinned entries are never paged
-
-- **WHEN** 41 pinned entries and 300 library entries match the filter
-- **THEN** the Pinned section shows all 41 and the pagination bar only counts the 300 library entries
-
-#### Scenario: no pinned entries
-
-- **WHEN** no saved entry has the pinned bit
-- **THEN** the Pinned heading is not drawn and the Library section starts at the top of the grid
-
 ### Requirement: REQ-DGUI-18
 
 The Library toolbar MUST expose the Web grid controls: a text search over title and plugin, an all-plugins selector, seven 3-state badge filters (New, Done, Ongoing, Hiatus, Canceled, Completed, Dup) cycling off -> show -> hide -> off, a sort key selector (added, title, progress, recent read, recent update, dup), a direction toggle, and a Reset action. Any change to the search text, plugin, badge, sort, or direction MUST reset the page to 1.
@@ -212,18 +198,22 @@ The sidebar SHALL show a library summary (total titles, pinned, duplicates, done
 
 ### Requirement: REQ-DGUI-25
 
-Pinned titles SHALL render on their own page (nav entry Pinned), separate from the Library page, which SHALL render only non-pinned titles; both pages SHALL keep the shared filter/sort toolbar and pagination.
+The Library page SHALL render every saved title, pinned or not, in one grid with pinned titles ordered above the active sort key and marked by their PIN chip; the Pinned page SHALL render only pinned titles. Both pages SHALL keep the shared filter/sort toolbar and pagination, and the Library page SHALL page its whole row set so a duplicate cluster is never split across pages.
+
+#### Scenario: library page includes pinned
+
+- **WHEN** the user opens Library with 43 pinned and 367 non-pinned titles
+- **THEN** the grid shows all 410, the pinned ones first, each carrying the PIN chip
 
 #### Scenario: pinned page lists only pinned
 
 - **WHEN** the user opens Pinned
 - **THEN** every rendered card is a pinned title and the toolbar filters/sort still apply
 
-#### Scenario: library page excludes pinned
+#### Scenario: duplicate cluster stays on one page
 
-- **WHEN** the user opens Library
-- **THEN** no pinned title appears in the grid
-
+- **WHEN** a dup cluster has one pinned and one non-pinned member and the Dup filter is on
+- **THEN** both members render on the Library page together
 ### Requirement: REQ-DGUI-26
 
 Every sidebar row SHALL start its icon at the same left x with the label immediately after it, and a row carrying a count SHALL right-align that count inside the row; the active row keeps the emerald bar and tinted background.
@@ -256,3 +246,45 @@ Plugin navigator rows SHALL use the plugin logo as their icon when the daemon se
 
 - **WHEN** the navigator scrolls a row out of view
 - **THEN** no logo fetch is scheduled for that row
+
+### Requirement: REQ-DGUI-28
+
+In the Search view a result card MUST open the Detail page when its cover or its title is clicked, exactly like a Library card, and the Open button MUST remain.
+
+#### Scenario: cover click opens detail
+
+- **WHEN** the user clicks the cover of a search result
+- **THEN** Detail opens for that plugin and manga id
+
+#### Scenario: title click opens detail
+
+- **WHEN** the user clicks the title of a search result
+- **THEN** Detail opens for that plugin and manga id
+
+### Requirement: REQ-DGUI-29
+
+The Detail view MUST remember the view it was opened from and its back control MUST return there: the label reads `< Search` when opened from Search and `< Library` otherwise.
+
+#### Scenario: opened from search
+
+- **WHEN** Detail was opened from a search result
+- **THEN** the back control reads `< Search` and returns to the Search page with its results intact
+
+#### Scenario: opened from library
+
+- **WHEN** Detail was opened from a library card
+- **THEN** the back control reads `< Library` and returns to the Library page
+
+### Requirement: REQ-DGUI-30
+
+When the title is not in the library the Detail view MUST offer an Add to Library control that POSTs /api/library with {plugin, slug, name, cover}; on success the page MUST treat the title as saved (pin, dim, migrate and enrich become enabled) and the library grid MUST refresh. Remove and Migrate MUST NOT be shown for an unsaved title.
+
+#### Scenario: add a search result
+
+- **WHEN** the user clicks Add to Library on a title that is not saved
+- **THEN** POST /api/library stores the row, the status line reports the add, and the saved-only controls become enabled
+
+#### Scenario: already saved
+
+- **WHEN** the title is already in the library
+- **THEN** the Add control is absent and Remove/Migrate are shown instead

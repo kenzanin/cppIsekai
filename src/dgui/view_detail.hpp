@@ -512,6 +512,8 @@ private:
     void export_cbz(const HttpClient& client, const std::string& plugin, const std::string& id,
                     const std::string& chapter_slug, std::uint64_t gen);
     void remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id, std::uint64_t gen);
+    void add_to_library(const HttpClient& client, const std::string& plugin, const std::string& id,
+                        const std::string& name, const std::string& cover, std::uint64_t gen);
     void toggle_skip(const HttpClient& client, const std::string& plugin, const std::string& id,
                      const std::string& chapter_id, bool next_skipped, std::uint64_t gen);
     void toggle_read(const HttpClient& client, const std::string& plugin, const std::string& id,
@@ -538,6 +540,7 @@ private:
     bool exporting_ = false;
     std::string exporting_chapter_;
     bool removing_ = false;
+    bool adding_ = false;
     bool bulk_flag_pending_ = false;
     bool has_online_update_ = false;
     bool last_online_ = false;

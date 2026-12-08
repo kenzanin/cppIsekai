@@ -396,6 +396,28 @@ TEST_CASE("detail reload: a pending reader save reloads the header once, a clear
     CHECK_FALSE(detail_needs_reload(true, false, false));
 }
 
+TEST_CASE("detail origin: back label follows the view Detail was opened from") {
+    using dgui::detail_back_label;
+    CHECK(std::string(detail_back_label(dgui::View::Search)) == "< Search");
+    CHECK(std::string(detail_back_label(dgui::View::Library)) == "< Library");
+    // Anything else (a title reached from the reader's Detail fallback) still
+    // returns to the grid, never to a page that cannot show it.
+    CHECK(std::string(detail_back_label(dgui::View::Pinned)) == "< Library");
+}
+
+TEST_CASE("open_detail: remembers the origin and survives a reader round trip") {
+    dgui::AppState state;
+    state.open_detail("kappabeast", "abc", "Title", dgui::View::Search);
+    CHECK(state.detail_origin == dgui::View::Search);
+    state.open_reader("kappabeast", "abc", 3.0, "ch3", "Title");
+    CHECK(state.active_view == dgui::View::Reader);
+    CHECK(state.detail_origin == dgui::View::Search); // the reader reuses the selection, keeps the origin
+    state.active_view = dgui::View::Detail;           // the reader's "< Detail" path
+    CHECK(std::string(dgui::detail_back_label(state.detail_origin)) == "< Search");
+    state.open_detail("kappabeast", "abc", "Title"); // a library card: default origin
+    CHECK(state.detail_origin == dgui::View::Library);
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));
@@ -1015,6 +1037,35 @@ TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     CHECK(s.plugins[1].plugin == "odin");
     CHECK(s.plugins[1].titles == 1);
     CHECK(dgui::library_summary({}).total == 0);
+}
+
+TEST_CASE("library page includes pinned: one row set, pinned first, dup cluster together") {
+    dgui::LibraryItem pinned_member;
+    pinned_member.plugin = "a";
+    pinned_member.name = "Cluster";
+    pinned_member.pinned = true;
+    pinned_member.dup_group = 2;
+    pinned_member.last_read_at = 10;
+    dgui::LibraryItem plain_member = pinned_member;
+    plain_member.pinned = false;
+    plain_member.last_read_at = 99; // sorts ahead of the pinned member on recent read
+    dgui::LibraryItem other;
+    other.plugin = "b";
+    other.name = "Other";
+    other.last_read_at = 50;
+
+    // Library keeps every title (pinned included); Pinned narrows to pinned only.
+    CHECK(dgui::library_on_page(pinned_member, false));
+    CHECK(dgui::library_on_page(plain_member, false));
+    CHECK(dgui::library_on_page(pinned_member, true));
+    CHECK_FALSE(dgui::library_on_page(plain_member, true));
+
+    // Pinned floats above the active sort key, so the dup cluster lands together.
+    CHECK(dgui::library_ordered(pinned_member, plain_member, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_ordered(pinned_member, other, dgui::LibrarySort::Read, true));
+    // Within a group the active key still decides (recent read desc: 99 > 50).
+    CHECK(dgui::library_ordered(plain_member, other, dgui::LibrarySort::Read, true));
+    CHECK_FALSE(dgui::library_ordered(other, plain_member, dgui::LibrarySort::Read, true));
 }
 
 TEST_CASE("library grid: pagination math") {

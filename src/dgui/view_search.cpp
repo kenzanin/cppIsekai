@@ -409,8 +409,28 @@ void SearchView::render(AppState& state) {
         ImGui::BeginChild("SearchCard", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollbar);
 
+        // REQ-DGUI-28: a result card behaves like a library card -- cover and
+        // title open Detail -- and Detail remembers it came from Search.
+        const ImVec2 cover_min = ImGui::GetCursorScreenPos();
         render_cover_box(state.textures, item.cover_path, ImVec2(grid.cover_w, grid.cover_h));
+        const ImVec2 cover_max(cover_min.x + grid.cover_w, cover_min.y + grid.cover_h);
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+            ImGui::IsMouseHoveringRect(cover_min, cover_max)) {
+            ImGui::GetWindowDrawList()->AddRect(cover_min, cover_max,
+                                               ImGui::ColorConvertFloat4ToU32(dgui::colors::kAccent), 4.0f, 0, 2.0f);
+            ImGui::SetTooltip("Open %s", item.title.c_str());
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                state.open_detail(item_plugin, item.id, item.title, View::Search);
+            }
+        }
+
         render_card_title(item.title);
+        const ImVec2 title_min = ImGui::GetItemRectMin();
+        const ImVec2 title_max = ImGui::GetItemRectMax();
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+            ImGui::IsMouseHoveringRect(title_min, title_max) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            state.open_detail(item_plugin, item.id, item.title, View::Search);
+        }
 
         if (!item.status.empty()) {
             ImGui::TextDisabled("%s", item.status.c_str());
@@ -421,7 +441,7 @@ void SearchView::render(AppState& state) {
         const float btn_avail = ImGui::GetContentRegionAvail().x;
         const float half_w = std::max(40.0f, (btn_avail - grid.spacing_x) * 0.5f);
         if (ImGui::Button("Open", ImVec2(half_w, 0.0f))) {
-            state.open_detail(item_plugin, item.id, item.title);
+            state.open_detail(item_plugin, item.id, item.title, View::Search);
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(item.saving || item.saved);

@@ -119,8 +119,20 @@ struct LibraryFilter {
 }
 
 /**
- * \brief Web-parity ordering: the active key with the chosen direction, newest-added tie-break.
+ * \brief Row-set predicate: Library keeps every match, Pinned keeps pinned only.
  */
+[[nodiscard]] inline bool library_on_page(const LibraryItem& it, bool pinned_page) noexcept {
+    return !pinned_page || it.pinned;
+}
+
+/**
+ * \brief Web-parity ordering: pinned rows first, then the active key with the
+ *  chosen direction and newest-added tie-break. Keeping pinned above the sort
+ *  key (not inside it) is what lets a mixed duplicate cluster read as one group
+ *  on a single page instead of splitting across Library and Pinned.
+ */
+[[nodiscard]] inline bool library_ordered(const LibraryItem& a, const LibraryItem& b, LibrarySort key, bool desc);
+
 [[nodiscard]] inline bool library_less(const LibraryItem& a, const LibraryItem& b, LibrarySort key, bool desc) {
     if (key == LibrarySort::Title) {
         const int c = a.name.compare(b.name);
@@ -135,6 +147,13 @@ struct LibraryFilter {
         }
     }
     return a.added_at > b.added_at; // equal keys: newest added first (Web tie-break)
+}
+
+inline bool library_ordered(const LibraryItem& a, const LibraryItem& b, LibrarySort key, bool desc) {
+    if (a.pinned != b.pinned) {
+        return a.pinned;
+    }
+    return library_less(a, b, key, desc);
 }
 
 /**

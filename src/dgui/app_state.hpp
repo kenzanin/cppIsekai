@@ -145,6 +145,10 @@ struct AppState {
     // (the loop is event driven, so an unrequested frame would wait for input).
     bool request_redraw = false;
     SelectedManga selected_manga;
+    // View Detail was opened from, so its back control returns there instead of
+    // always assuming Library. Survives Detail -> Reader -> Detail (the reader
+    // reuses selected_manga and never rewrites this).
+    View detail_origin = View::Library;
     ReaderTarget reader_target;
 
     /**
@@ -155,9 +159,11 @@ struct AppState {
 
     /**
      * \brief Select a manga and switch the active view to Detail.
+     * \param origin view Detail's back control returns to.
      */
-    void open_detail(std::string plugin, std::string id, std::string title) {
+    void open_detail(std::string plugin, std::string id, std::string title, View origin = View::Library) {
         selected_manga = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
+        detail_origin = origin;
         active_view = View::Detail;
     }
 
@@ -171,6 +177,13 @@ struct AppState {
         active_view = View::Reader;
     }
 };
+
+/**
+ * \brief Detail back-control label for the view Detail was opened from.
+ */
+[[nodiscard]] inline const char* detail_back_label(View origin) {
+    return origin == View::Search ? "< Search" : "< Library";
+}
 
 /**
  * \brief Percent-encode a string for use in URL query parameters.

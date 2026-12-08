@@ -81,6 +81,15 @@ struct ResetEnrichRequest {
     std::string mode;
 };
 
+// Same envelope SearchView::save_manga posts: POST /api/library keys the row on
+// plugin+slug and uses name/cover as the pre-materialization display fields.
+struct AddLibraryRequest {
+    std::string plugin;
+    std::string slug;
+    std::string name;
+    std::string cover;
+};
+
 } // namespace detail
 
 namespace {
@@ -898,6 +907,73 @@ void DetailView::export_cbz(const HttpClient& client, const std::string& plugin,
     });
 }
 
+// REQ-DGUI-30: add an unsaved search result from the Detail page itself.
+void DetailView::add_to_library(const HttpClient& client, const std::string& plugin, const std::string& id,
+                                const std::string& name, const std::string& cover, std::uint64_t gen) {
+    {
+        std::lock_guard lock(mutex_);
+        if (adding_) {
+            return;
+        }
+        adding_ = true;
+        error_.clear();
+        status_msg_ = "Adding to library...";
+    }
+
+    worker_.post([this, client, plugin, id, name, cover, gen]() {
+        std::string payload;
+        if (glz::write_json(detail::AddLibraryRequest{plugin, id, name, cover}, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            if (gen == request_gen_) {
+                adding_ = false;
+                error_ = "Failed to serialize add request";
+                status_msg_.clear();
+            }
+            return;
+        }
+
+        const HttpResponse resp = client.post_json("/api/library", payload);
+        bool saved = false;
+        std::string err;
+        if (!resp.ok()) {
+            err = resp.status == 0 ? "Cannot reach daemon to add manga"
+                                   : "HTTP " + std::to_string(resp.status) + " from POST /api/library";
+        } else {
+            glz::generic parsed;
+            if (glz::read_json(parsed, resp.body) == glz::error_code::none && parsed.is_object()) {
+                const auto& root = parsed.get_object();
+                if (json_bool(root, "ok", false)) {
+                    saved = true;
+                } else {
+                    err = json_str(root, "error", "Failed to add manga");
+                }
+            } else {
+                err = "Invalid JSON response from POST /api/library";
+            }
+        }
+
+        std::lock_guard lock(mutex_);
+        if (gen != request_gen_) {
+            return;
+        }
+        adding_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
+        if (saved) {
+            // The chapters and the detail payload were already fetched for the
+            // unsaved title, so the page itself needs no reload -- only the
+            // saved-only controls and the library grid change.
+            in_library_ = true;
+            mark_library_dirty_ = true;
+            status_msg_ = "Added to library";
+            error_.clear();
+        } else if (!err.empty()) {
+            error_ = std::move(err);
+            status_msg_.clear();
+        }
+    });
+}
+
 void DetailView::remove_manga(const HttpClient& client, const std::string& plugin, const std::string& id,
                               std::uint64_t gen) {
     {
@@ -1182,6 +1258,7 @@ void DetailView::render(AppState& state) {
     bool is_exporting = false;
     std::string exporting_chapter;
     bool is_removing = false;
+    bool is_adding = false;
     bool is_bulk_pending = false;
     bool in_library = false;
     bool pinned = false;
@@ -1263,6 +1340,7 @@ void DetailView::render(AppState& state) {
         is_exporting = exporting_;
         exporting_chapter = exporting_chapter_;
         is_removing = removing_;
+        is_adding = adding_;
         is_bulk_pending = bulk_flag_pending_;
         in_library = in_library_;
         pinned = pinned_;
@@ -1285,8 +1363,8 @@ void DetailView::render(AppState& state) {
     }
 
     if (state.selected_manga.plugin.empty() || state.selected_manga.id.empty()) {
-        if (ImGui::Button("< Back to Library")) {
-            state.active_view = View::Library;
+        if (ImGui::Button(detail_back_label(state.detail_origin))) {
+            state.active_view = state.detail_origin;
         }
         ImGui::Separator();
         ImGui::TextDisabled("No manga selected.");
@@ -1304,17 +1382,24 @@ void DetailView::render(AppState& state) {
     // Top bar: back navigation left, icon-only actions right. The title is NOT repeated
     // here -- it already heads the metadata card below, and a long title pushed the
     // right-aligned action cluster into the buttons.
-    if (ImGui::Button("< Library")) {
-        state.active_view = View::Library;
+    // REQ-DGUI-29: back returns to whatever view opened Detail (Search keeps its
+    // results, Library keeps its filters) instead of always assuming the grid.
+    if (ImGui::Button(detail_back_label(state.detail_origin))) {
+        state.active_view = state.detail_origin;
         return;
     }
 
     // Right-aligned action cluster, computed from label widths so it stays on the
     // right edge regardless of the title length. The "|" separator before Remove
     // costs its own text width plus one item spacing -- miss that and Remove clips.
-    const float actions_w = button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser,
-                                              icons::kExchange, icons::kTrash}) +
-                            ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x;
+    // Migrate/Remove only exist for a saved row; an unsaved title gets one Add
+    // control in their place rather than two icons whose tooltips say "save first".
+    const float actions_w =
+        in_library ? button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kExchange,
+                                       icons::kTrash}) +
+                         ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x
+                   : button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser}) +
+                         ImGui::CalcTextSize("Add to Library").x + ImGui::GetStyle().ItemSpacing.x * 2.0f;
     right_align(actions_w);
 
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
@@ -1337,24 +1422,33 @@ void DetailView::render(AppState& state) {
     }
     ImGui::EndDisabled();
 
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!in_library || is_removing);
-    if (icon_button(icons::kExchange, in_library ? "Migrate this title to another plugin"
-                                                : "save to library to migrate")) {
-        migrate_open = true;
-    }
-    ImGui::EndDisabled();
+    if (in_library) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(is_removing);
+        if (icon_button(icons::kExchange, "Migrate this title to another plugin")) {
+            migrate_open = true;
+        }
+        ImGui::EndDisabled();
 
-    ImGui::SameLine();
-    ImGui::TextDisabled("|");
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kDanger);
-    ImGui::BeginDisabled(is_removing);
-    if (icon_button(icons::kTrash, is_removing ? "Removing..." : "Remove this title from the library")) {
-        remove_manga(state.client, plugin, manga_id, active_gen);
+        ImGui::SameLine();
+        ImGui::TextDisabled("|");
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kDanger);
+        ImGui::BeginDisabled(is_removing);
+        if (icon_button(icons::kTrash, is_removing ? "Removing..." : "Remove this title from the library")) {
+            remove_manga(state.client, plugin, manga_id, active_gen);
+        }
+        ImGui::EndDisabled();
+        ImGui::PopStyleColor();
+    } else {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(is_adding || is_loading);
+        if (ImGui::Button(is_adding ? "Adding..." : "Add to Library")) {
+            add_to_library(state.client, plugin, manga_id, display_title, detail_snap.cover, active_gen);
+            state.request_redraw = true; // the status line was already painted above
+        }
+        ImGui::EndDisabled();
     }
-    ImGui::EndDisabled();
-    ImGui::PopStyleColor();
 
     if (is_loading) {
         ImGui::SameLine();
