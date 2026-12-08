@@ -22,10 +22,13 @@ return function(params)
   if type(poster) == "table" then
     poster = poster.image or poster.id
   end
-  local authors = {}
+  -- authors[] carries both credits, tagged type = Author|Artist; one person can
+  -- hold both (ONE PIECE lists Eiichirou Oda twice), so split by the tag.
+  local authors, artists = {}, {}
   for _, a in ipairs(page.authors or {}) do
     if type(a) == "table" and a.name then
-      authors[#authors + 1] = a.name
+      local credit = (tostring(a.type or "author"):lower() == "artist") and artists or authors
+      credit[#credit + 1] = a.name
     end
   end
   local genres = {}
@@ -48,10 +51,10 @@ return function(params)
       cover = image_url(poster),
       status = normalize_status(page.status),
       tags = genres,
-      release_at = 0,
+      release_at = epoch_ms(page.released), -- site ships epoch ms, 0 when unset
       description = strip_html(page.synopsis),
       authors = authors,
-      artists = {},
+      artists = artists,
       url = BASE .. "/manga/" .. tostring(id),
       is_novel = is_novel,
     },

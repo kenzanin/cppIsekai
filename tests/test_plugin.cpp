@@ -803,6 +803,33 @@ TEST_CASE("pages: number field is authoritative page order (atsumaru pattern)") 
     std::filesystem::remove("test_pagesort.db", ec);
 }
 
+// atsumaru: authors[] carries both credits tagged type=Author|Artist, and one
+// person can hold both (ONE PIECE lists Eiichirou Oda twice) -- so the detail
+// envelope splits instead of duplicating, while a plain name still lands in
+// authors. released ships as epoch ms (0 when the site leaves it null).
+TEST_CASE("atsumaru credits: typed authors split, untyped default to author") {
+    LogSetup ls;
+    Store store("test_authorcredits.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const std::string both = host.call(
+        "authorcredits", "detail",
+        R"({"authors":[{"name":"Eiichirou Oda","type":"Author"},{"name":"Hotshoe","type":"Artist"}],"released":852076800000})");
+    CHECK_MESSAGE(both.find(R"("ok":true)") != std::string::npos, both);
+    CHECK(both.find(R"("authors":["Eiichirou Oda"])") != std::string::npos);
+    CHECK(both.find(R"("artists":["Hotshoe"])") != std::string::npos);
+    CHECK(both.find(R"("release_at":852076800)") != std::string::npos);
+
+    const std::string untyped =
+        host.call("authorcredits", "detail", R"({"authors":[{"name":"A-Hi Yu"}],"released":null})");
+    CHECK(untyped.find(R"("authors":["A-Hi Yu"])") != std::string::npos);
+    CHECK(untyped.find(R"("release_at":0)") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_authorcredits.db", ec);
+}
+
 // mangamikan: status lives in the credit line, not in a dt/span field. Real
 // captured page (<p class="book__credit">Ongoing · 18+ · By Author</p>) must
 // yield a canonical status; the age gate and byline must not be mistaken for
