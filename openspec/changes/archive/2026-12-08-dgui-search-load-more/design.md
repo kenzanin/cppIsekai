@@ -1,0 +1,4 @@
+D1: append, do not replace. One fetch path grows an append flag; the worker builds the new list locally (appended or fresh) and swaps under the mutex, so the render thread never sees a half-page.
+D2: paging state lives with the accepted result set (page_, active_query_), updated only when a response is accepted -- a late page from an abandoned query cannot move the cursor.
+D3: the control is a button after the grid inside the scroll child ("Load more (N of M)"), not an infinite-scroll sentinel: ImGui has no native scroll-end callback and a button costs one widget.
+D4: no Load more while a request is in flight (searching_), so a double click cannot request the same page twice.

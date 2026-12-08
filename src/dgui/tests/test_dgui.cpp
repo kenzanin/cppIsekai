@@ -13,6 +13,7 @@
 #include "view_detail.hpp"
 #include "view_library.hpp"
 #include "view_reader.hpp"
+#include "view_search.hpp"
 #include "view_tools.hpp"
 
 #include <imgui.h>
@@ -1219,6 +1220,18 @@ TEST_CASE("settings: save body only carries real edits, integers stay numbers") 
     const auto* n = std::get_if<double>(&it->second.data);
     REQUIRE(n != nullptr); // number, not the string "2048": server validates integers
     CHECK(*n == 2048.0);
+}
+
+TEST_CASE("search: Load more only when the plugin reports hits past the cards shown") {
+    // REQ-DGUI-33: atsumaru answers "hero" with 20 items and total 922.
+    CHECK(dgui::search_has_more(20, 922));
+    CHECK(dgui::search_has_more(0, 1));
+    // Last page: nothing left to fetch.
+    CHECK_FALSE(dgui::search_has_more(922, 922));
+    CHECK_FALSE(dgui::search_has_more(20, 20));
+    // Unknown total (-1) and empty results never offer an unconfirmable page.
+    CHECK_FALSE(dgui::search_has_more(20, -1));
+    CHECK_FALSE(dgui::search_has_more(0, 0));
 }
 
 TEST_CASE("settings: a non-numeric edit is forwarded so the server rejects it") {

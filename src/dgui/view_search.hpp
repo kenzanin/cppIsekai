@@ -2,6 +2,7 @@
 
 #include "app_state.hpp"
 
+#include <cstddef>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -32,6 +33,14 @@ struct SearchItem {
 };
 
 /**
+ * \brief REQ-DGUI-33: true while the plugin reports more hits than the cards shown.
+ *        An unreported total (-1) never offers a page the plugin cannot confirm.
+ */
+inline bool search_has_more(std::size_t shown, int total) {
+    return total > 0 && shown < static_cast<std::size_t>(total);
+}
+
+/**
  * \brief Plugin search view backed by /api/plugins, /plugin/<site>/search, and POST /api/library.
  */
 class SearchView {
@@ -47,11 +56,18 @@ public:
     void search(const HttpClient& client, const std::string& plugin_key, const std::string& query);
 
     /**
+     * \brief REQ-DGUI-33: append the next page of the accepted result set.
+     */
+    void load_more(const HttpClient& client);
+
+    /**
      * \brief Render the plugin picker, search bar, and search results grid.
      */
     void render(AppState& state);
 
 private:
+    void fetch(const HttpClient& client, const std::string& plugin_key, const std::string& query, int page,
+               bool append);
     void save_manga(const HttpClient& client, const std::string& plugin_key, const SearchItem& item);
 
     BackgroundWorker worker_;
@@ -69,6 +85,10 @@ private:
     std::vector<PluginInfo> plugins_;
     std::string selected_plugin_;
     std::string active_result_plugin_;
+    // Paging state of the accepted result set: a late page from an abandoned
+    // query cannot move the cursor because both are written under the mutex.
+    std::string active_query_;
+    int page_ = 1;
     std::vector<SearchItem> results_;
     int total_results_ = -1;
     char query_buf_[256] = {};
