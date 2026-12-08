@@ -833,3 +833,55 @@ TEST_CASE("credit line: first status segment wins, age gate and byline ignored")
     std::error_code ec;
     std::filesystem::remove("test_creditstatus.db", ec);
 }
+
+// kappabeast: the site keys titles by slug but its content API filters on
+// documentId, so a saved id of either shape must normalize to the slug. The
+// reader rewrites blogger's /s<w>/ to /s0/ for full resolution; stored page
+// urls must already be the rewritten ones (verbatim blocks from the plugin).
+TEST_CASE("kappabeast: slug normalization and page-url rewrite") {
+    LogSetup ls;
+    Store store("test_kappabeast.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto slug = [&](const std::string& id) {
+        const std::string res =
+            host.call("kappabeast", "slug_of", "{\"id\":\"" + id + "\"}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // A pasted series url, a bare slug and a documentId all name the title.
+    CHECK(slug("https://kappabeast.com/series/Animagami").find("\"slug\":\"Animagami\"") != std::string::npos);
+    CHECK(slug("Animagami").find("\"slug\":\"Animagami\"") != std::string::npos);
+    CHECK(slug("w141wurye1ujai56vz6epdob").find("\"slug\":\"w141wurye1ujai56vz6epdob\"") != std::string::npos);
+    CHECK(slug("/series/Animagami/").find("\"slug\":\"Animagami\"") != std::string::npos);
+    CHECK(slug("https://kappabeast.com/series/Animagami?x=1").find("\"slug\":\"Animagami\"") != std::string::npos);
+
+    // Real captured chapter markup: two blogger pages, one /s2540/ one /s400/.
+    // Quotes inside the html must be escaped for the JSON params envelope.
+    const std::string html =
+        "<div><a href=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhp/s2540/01.png\">"
+        "<img src=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhp/s400/01.png\"/></a></div>"
+        "<div><a href=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhc/s2540/02.png\">"
+        "<img src=\"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhc/s400/02.png\"/></a></div>";
+    std::string escaped;
+    for (const char c : html) {
+        if (c == '"') {
+            escaped += "\\\"";
+        } else {
+            escaped += c;
+        }
+    }
+    const std::string res =
+        host.call("kappabeast", "page_urls", "{\"html\":\"" + escaped + "\"}");
+    CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+    CHECK(res.find("/s400/") == std::string::npos);
+    CHECK(res.find("/s2540/") == std::string::npos);
+    CHECK(res.find("/s0/01.png") != std::string::npos);
+    CHECK(res.find("/s0/02.png") != std::string::npos);
+    CHECK(res.find("/s0/01.png") < res.find("/s0/02.png")); // document order kept
+
+    std::error_code ec;
+    std::filesystem::remove("test_kappabeast.db", ec);
+}

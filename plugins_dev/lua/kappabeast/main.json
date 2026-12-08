@@ -1,0 +1,22 @@
+{
+  "id": "kappabeast",
+  "name": "KappaBeast",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://kappabeast.com",
+  "verify_url": "https://kappabeast.com/series",
+  "image_referer": "https://kappabeast.com/",
+  "contract_version": 1,
+  "thumb_ratio": 0.72,
+  "paginates": true,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": {
+    "site_url": "https://kappabeast.com",
+    "api": "https://api.kappabeast.com/api/content",
+    "cdn": "https://strapi.kappabeast.com",
+    "api_key": "d3cb8e38cd5dab862cf772d7912a57281b9d99cdae297372e21376d95fc5b956"
+  },
+  "timeout": 45,
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+}

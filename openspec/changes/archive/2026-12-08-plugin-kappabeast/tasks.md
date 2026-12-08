@@ -1,0 +1,21 @@
+# Tasks
+
+- [x] 1.1 Map the HAR and identify the Strapi content API plus its X-API-Key header
+- [x] 1.2 Verify search shape, pagination and meta.pagination totals
+- [x] 1.3 Verify detail by slug and by documentId
+- [x] 1.4 Verify chapters filtered on documentId with ascending sort
+- [x] 1.5 Verify pages come from htmlContent and /s<w>/ rewrites to /s0/
+- [x] 1.6 Verify the /s0/ url serves the full-size image and /s400/ the thumbnail
+- [x] 1.7 Verify genres derived from the category union
+- [x] 1.8 Verify genre filters compose with the title filter
+- [x] 1.9 Write main.json with the API key as a param and thumb_ratio 0.72
+- [x] 1.10 Write main.lua with the five methods
+- [x] 1.11 Fetch the site icon as logo.png
+- [x] 1.12 Link data/plugins/kappabeast and reload the runtime
+- [x] 1.13 Live check search, detail by slug and by documentId
+- [x] 1.14 Live check chapters ascending and integer chapter urls
+- [x] 1.15 Live check pages for chapters 1 and 70
+- [x] 1.16 Live check /cache/img cover with ratio header and a page image
+- [x] 1.17 Live check /api/pages reader route with prev/next ids
+- [x] 1.18 Live check save, refresh and the library row
+- [x] 1.19 Add the verbatim-block fixture and the rule test
