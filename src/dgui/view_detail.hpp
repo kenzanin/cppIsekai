@@ -3,6 +3,7 @@
 #include "app_state.hpp"
 #include "view_tools.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -143,6 +144,15 @@ struct ChapterItem {
 }
 
 /**
+ * \brief One alt-title candidate from a source (`alt_titles` entry, or the source's main title).
+ */
+struct AltTitle {
+    std::string title;
+    std::string lang;
+    bool main = false;
+};
+
+/**
  * \brief One enrichment source's candidate payload: detail fields or candidate cover URLs.
  */
 struct EnrichCandidate {
@@ -153,9 +163,11 @@ struct EnrichCandidate {
     std::string error;
     std::string title;
     std::string synopsis;
+    std::string cover;
     std::vector<std::string> authors;
     std::vector<std::string> artists;
     std::vector<std::string> tags;
+    std::vector<AltTitle> alt_titles;
     std::vector<std::string> covers;
 };
 
@@ -165,7 +177,168 @@ struct EnrichCandidate {
 struct ChosenPatch {
     std::vector<std::pair<std::string, std::string>> fields;             // title, synopsis, cover
     std::vector<std::pair<std::string, std::vector<std::string>>> lists; // author, artist, tags_add
+    std::vector<std::string> remove;                                     // keys to drop (empty toggle -> undefined)
 };
+
+/**
+ * \brief The stored `chosen` overlay, parsed for chip highlighting in the picker.
+ */
+struct ChosenNow {
+    std::string title;
+    std::string synopsis;
+    std::vector<std::string> author;
+    std::vector<std::string> artist;
+    std::vector<std::string> tags_add;
+};
+
+/**
+ * \brief Read the stored overlay's scalar/list fields ("{}" and junk yield an empty ChosenNow).
+ */
+[[nodiscard]] inline ChosenNow parse_chosen(const std::string& json) {
+    ChosenNow out;
+    glz::generic parsed;
+    if (json.empty() || glz::read_json(parsed, json) != glz::error_code::none || !parsed.is_object()) {
+        return out;
+    }
+    const auto& obj = parsed.get_object();
+    out.title = json_str(obj, "title");
+    out.synopsis = json_str(obj, "synopsis");
+    out.author = json_string_list(obj, "author");
+    out.artist = json_string_list(obj, "artist");
+    out.tags_add = json_string_list(obj, "tags_add");
+    return out;
+}
+
+/**
+ * \brief The overlay list behind a chip key ("author", "artist", "tags_add"); null for unknown keys.
+ */
+[[nodiscard]] inline const std::vector<std::string>* chosen_list(const ChosenNow& now, const std::string& key) {
+    if (key == "author") {
+        return &now.author;
+    }
+    if (key == "artist") {
+        return &now.artist;
+    }
+    if (key == "tags_add") {
+        return &now.tags_add;
+    }
+    return nullptr;
+}
+
+/**
+ * \brief Dedupe key for merged wizard rows (ASCII lowercase alnum words).
+ *        ponytail: no Unicode folding -- the Web uses \\p{L}; plugin names are ASCII enough.
+ */
+[[nodiscard]] inline std::string wizard_key(std::string_view text) {
+    std::string out;
+    bool pending_space = false;
+    for (const unsigned char c : text) {
+        if (std::isalnum(c) != 0) {
+            if (pending_space && !out.empty()) {
+                out.push_back(' ');
+            }
+            pending_space = false;
+            out.push_back(static_cast<char>(std::tolower(c)));
+        } else {
+            pending_space = true;
+        }
+    }
+    return out;
+}
+
+/**
+ * \brief One merged wizard row: the value plus the source it came from ("source" = website default).
+ */
+struct WizardItem {
+    std::string text;
+    std::string source;
+};
+
+/**
+ * \brief One merged alt-title row (main titles sort first, as in the Web wizard).
+ */
+struct WizardTitle {
+    std::string title;
+    std::string lang;
+    std::string source;
+    bool main = false;
+};
+
+/**
+ * \brief Merge every source's alt titles (main title included) in source order, normalized dedupe.
+ */
+[[nodiscard]] inline std::vector<WizardTitle> merged_titles(const std::vector<EnrichCandidate>& cands) {
+    std::vector<WizardTitle> out;
+    std::vector<std::string> seen;
+    const auto push = [&out, &seen](const std::string& raw, const std::string& lang, bool main,
+                                    const std::string& source) {
+        const std::string key = wizard_key(raw);
+        if (key.empty() || std::find(seen.begin(), seen.end(), key) != seen.end()) {
+            return;
+        }
+        seen.push_back(key);
+        out.push_back(WizardTitle{raw, lang, source, main});
+    };
+    for (const auto& cand : cands) {
+        if (!cand.ok) {
+            continue;
+        }
+        if (!cand.title.empty()) {
+            push(cand.title, {}, true, cand.source);
+        }
+        for (const auto& alt : cand.alt_titles) {
+            push(alt.title, alt.lang, alt.main, cand.source);
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [](const WizardTitle& a, const WizardTitle& b) {
+        return a.main && !b.main;
+    });
+    return out;
+}
+
+/**
+ * \brief Merge one name list field across sources, normalized dedupe, source order kept.
+ */
+[[nodiscard]] inline std::vector<WizardItem> merged_names(const std::vector<EnrichCandidate>& cands, bool artists,
+                                                          bool tags) {
+    std::vector<WizardItem> out;
+    std::vector<std::string> seen;
+    for (const auto& cand : cands) {
+        if (!cand.ok) {
+            continue;
+        }
+        const auto& list = tags ? cand.tags : (artists ? cand.artists : cand.authors);
+        for (const auto& name : list) {
+            const std::string key = wizard_key(name);
+            if (key.empty() || std::find(seen.begin(), seen.end(), key) != seen.end()) {
+                continue;
+            }
+            seen.push_back(key);
+            out.push_back(WizardItem{name, cand.source});
+        }
+    }
+    return out;
+}
+
+/**
+ * \brief Every distinct synopsis text across sources, source order kept.
+ */
+[[nodiscard]] inline std::vector<WizardItem> merged_synopses(const std::vector<EnrichCandidate>& cands) {
+    std::vector<WizardItem> out;
+    std::vector<std::string> seen;
+    for (const auto& cand : cands) {
+        if (!cand.ok || cand.synopsis.empty()) {
+            continue;
+        }
+        const std::string key = wizard_key(cand.synopsis);
+        if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
+            continue;
+        }
+        seen.push_back(key);
+        out.push_back(WizardItem{cand.synopsis, cand.source});
+    }
+    return out;
+}
 
 /**
  * \brief Parse one GET /api/enrichment/<id>/<kind> envelope into a candidate; false fills err.
@@ -196,6 +369,7 @@ struct ChosenPatch {
         return false;
     }
     const auto& d = data_it->second.get_object();
+    out.cover = json_str(d, "cover");
     if (covers_kind) {
         const auto covers_it = d.find("covers");
         if (covers_it != d.end() && covers_it->second.is_array()) {
@@ -212,6 +386,9 @@ struct ChosenPatch {
         }
     } else {
         out.title = json_str(d, "title");
+        if (out.title.empty()) {
+            out.title = json_str(d, "name"); // scraper envelope spelling
+        }
         out.synopsis = json_str(d, "synopsis");
         if (out.synopsis.empty()) {
             out.synopsis = json_str(d, "description"); // site envelope spelling
@@ -219,7 +396,24 @@ struct ChosenPatch {
         out.authors = json_string_list(d, "authors");
         out.artists = json_string_list(d, "artists");
         out.tags = json_string_list(d, "tags");
-        if (out.title.empty() && out.synopsis.empty() && out.tags.empty()) {
+        // alt_titles: plain strings or {title, lang, main} entries (both plugin shapes)
+        if (const auto alts = d.find("alt_titles"); alts != d.end() && alts->second.is_array()) {
+            for (const auto& el : alts->second.get_array()) {
+                AltTitle t;
+                if (const auto* s = std::get_if<std::string>(&el.data); s != nullptr) {
+                    t.title = *s;
+                } else if (el.is_object()) {
+                    const auto& eo = el.get_object();
+                    t.title = json_str(eo, "title");
+                    t.lang = json_str(eo, "lang");
+                    t.main = json_bool(eo, "main", false);
+                }
+                if (!t.title.empty()) {
+                    out.alt_titles.push_back(std::move(t));
+                }
+            }
+        }
+        if (out.title.empty() && out.synopsis.empty() && out.tags.empty() && out.cover.empty()) {
             err = "Empty detail candidate";
             out.error = err;
             return false;
@@ -273,6 +467,9 @@ struct ChosenPatch {
             arr.push_back(std::move(el));
         }
         obj[key].data = std::move(arr);
+    }
+    for (const auto& key : patch.remove) {
+        obj.erase(key); // full-overwrite POST: an empty toggle drops the key like the Web wizard
     }
     glz::generic out;
     out.data = std::move(obj);
@@ -356,6 +553,7 @@ private:
     MigrateView migrate_view_;
     int enrich_kind_ = 0; // 0 closed, 1 alt detail, 2 alt cover
     bool enrich_busy_ = false;
+    bool focus_picker_ = false; // SetNextWindowFocus once, on the open frame
     std::string enrich_error_;
     std::string chosen_json_ = "{}"; // stored overlay, merged into every POST (it is full-overwrite)
     std::vector<EnrichCandidate> enrich_cands_;

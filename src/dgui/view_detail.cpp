@@ -538,6 +538,7 @@ void DetailView::open_enrich(const HttpClient& client, const std::string& plugin
         enrich_kind_ = kind;
         enrich_error_.clear();
         enrich_cands_.clear();
+        focus_picker_ = true; // the picker opens behind the focused Detail window otherwise
     }
 
     worker_.post([this, client, plugin, id, kind, gen]() {
@@ -547,6 +548,29 @@ void DetailView::open_enrich(const HttpClient& client, const std::string& plugin
         std::string err;
         const std::string query = "?plugin=" + url_encode(plugin) + "&slug=" + url_encode(id) + "&force=0";
         const std::string kind_name = kind == 2 ? "covers" : "detail";
+        // Website default first: the Web wizard shows the scraper's own detail as the
+        // SRC source, so every field the site emits is pickable/restorable there too.
+        {
+            EnrichCandidate src;
+            std::string one_err;
+            // SRC carries one `cover` (no `covers` list); a failed parse leaves the
+            // error in src so the picker can show it like any other source.
+            const bool parsed =
+                parse_enrichment_candidate(client.get("/plugin/" + url_encode(plugin) + "/detail?id=" + url_encode(id)).body,
+                                           "source", "SRC", false, src, one_err);
+            src.source = "source";
+            src.name = "SRC";
+            if (kind == 2) { // detail carries one `cover`; the wizard wants the covers list
+                if (parsed && src.covers.empty() && !src.cover.empty()) {
+                    src.covers.push_back(src.cover);
+                }
+                src.ok = !src.covers.empty();
+                if (!src.ok) {
+                    src.error = parsed ? "No website cover" : one_err;
+                }
+            }
+            cands.push_back(std::move(src));
+        }
         const HttpResponse src_resp = client.get("/api/enrichment");
         glz::generic env;
         if (!src_resp.ok()) {
@@ -578,9 +602,6 @@ void DetailView::open_enrich(const HttpClient& client, const std::string& plugin
                         // cand.error carries the per-source reason; the modal shows it
                     }
                     cands.push_back(std::move(cand));
-                }
-                if (cands.empty()) {
-                    err = "No enrichment sources loaded";
                 }
             }
         }
@@ -641,7 +662,8 @@ void DetailView::apply_chosen(const HttpClient& client, const std::string& plugi
                 return;
             }
             enrich_busy_ = false;
-            enrich_kind_ = 0;
+            // keep the picker open: per-chip toggling is the point, and the reload
+            // below refreshes the chosen highlight from the new detail envelope.
             if (ok) {
                 chosen_json_ = chosen;
                 status_msg_ = "Applied " + label;
@@ -1174,6 +1196,7 @@ void DetailView::render(AppState& state) {
     bool enrich_busy = false;
     std::string enrich_error;
     std::vector<EnrichCandidate> enrich_snap;
+    std::string chosen_json_snap;
 
     {
         std::lock_guard lock(mutex_);
@@ -1211,6 +1234,7 @@ void DetailView::render(AppState& state) {
             bulk_flag_pending_ = false;
             enrich_kind_ = 0;
             enrich_busy_ = false;
+            focus_picker_ = false;
             enrich_error_.clear();
             enrich_cands_.clear();
             chosen_json_ = "{}";
@@ -1253,6 +1277,7 @@ void DetailView::render(AppState& state) {
         enrich_busy = enrich_busy_;
         enrich_error = enrich_error_;
         enrich_snap = enrich_cands_;
+        chosen_json_snap = chosen_json_;
     }
 
     if (trigger_load) {
@@ -1525,6 +1550,10 @@ void DetailView::render(AppState& state) {
     // field POSTs the merged `chosen` overlay and reloads the detail page.
     if (enrich_kind != 0) {
         bool open = true;
+        if (focus_picker_) {
+            ImGui::SetNextWindowFocus(); // a click on the Detail icon focuses Detail, not the picker
+            focus_picker_ = false;
+        }
         ImGui::SetNextWindowSize(ImVec2(900.0f, 640.0f), ImGuiCond_Appearing);
         if (ImGui::Begin(enrich_kind == 2 ? "Alt cover candidates" : "Alt detail candidates", &open,
                          ImGuiWindowFlags_NoCollapse)) {
@@ -1535,23 +1564,39 @@ void DetailView::render(AppState& state) {
                 ImGui::TextColored(dgui::colors::kDanger, "%s", enrich_error.c_str());
             }
             const auto run_patch = [&](ChosenPatch patch, const char* what) {
-                if (patch.fields.empty() && patch.lists.empty()) {
+                if (patch.fields.empty() && patch.lists.empty() && patch.remove.empty()) {
                     return;
                 }
                 apply_chosen(state.client, plugin, manga_id, std::move(patch), what, active_gen);
             };
-            for (std::size_t ci = 0; ci < enrich_snap.size(); ++ci) {
-                const EnrichCandidate& cand = enrich_snap[ci];
-                ImGui::PushID(static_cast<int>(ci));
-                ImGui::Separator();
-                ImGui::Text("%s%s", cand.name.c_str(), cand.cached ? "  (cached)" : "");
-                if (!cand.ok) {
-                    ImGui::TextColored(dgui::colors::kDanger, "%s", cand.error.c_str());
-                    ImGui::PopID();
-                    continue;
+            const ChosenNow now = parse_chosen(chosen_json_snap);
+            const auto badge = [](const std::string& src) -> const char* {
+                return src == "source" ? "SRC" : (src == "mangadex-enrichment" ? "MD" : "MU");
+            };
+            // Chip row wrapping: SameLine only when the chip still fits after the
+            // previous item (the cursor already sits on the next row when queried).
+            const auto same_line_if_fits = [](const std::string& label) {
+                const ImGuiStyle& st = ImGui::GetStyle();
+                const float w = ImGui::CalcTextSize(label.c_str()).x + st.FramePadding.x * 2.0f;
+                if (ImGui::GetItemRectMax().x + st.ItemSpacing.x + w <= ImGui::GetWindowContentRegionMax().x +
+                                                                       ImGui::GetWindowPos().x) {
+                    ImGui::SameLine();
                 }
-                ImGui::BeginDisabled(enrich_busy);
-                if (enrich_kind == 2) {
+            };
+            if (enrich_kind == 2) {
+                // Covers stay grouped per source (each source's grid is its own
+                // referer); picking one POSTs the url exactly as before.
+                for (std::size_t ci = 0; ci < enrich_snap.size(); ++ci) {
+                    const EnrichCandidate& cand = enrich_snap[ci];
+                    ImGui::PushID(static_cast<int>(ci));
+                    ImGui::Separator();
+                    ImGui::Text("%s%s", cand.name.c_str(), cand.cached ? "  (cached)" : "");
+                    if (!cand.ok) {
+                        ImGui::TextColored(dgui::colors::kDanger, "%s", cand.error.c_str());
+                        ImGui::PopID();
+                        continue;
+                    }
+                    ImGui::BeginDisabled(enrich_busy);
                     constexpr float kThumbW = 96.0f;
                     constexpr float kThumbH = 140.0f;
                     for (std::size_t k = 0; k < cand.covers.size(); ++k) {
@@ -1593,83 +1638,104 @@ void DetailView::render(AppState& state) {
                         }
                         ImGui::PopID();
                     }
-                } else {
-                    const bool use_all = ImGui::Button("Use all");
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(cand.title.empty());
-                    const bool use_title = ImGui::Button("Use title");
                     ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(cand.synopsis.empty());
-                    const bool use_syn = ImGui::Button("Use synopsis");
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(cand.authors.empty());
-                    const bool use_author = ImGui::Button("Use authors");
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(cand.artists.empty());
-                    const bool use_artist = ImGui::Button("Use artists");
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(cand.tags.empty());
-                    const bool use_tags = ImGui::Button("Use tags");
-                    ImGui::EndDisabled();
-                    if (use_all) {
-                        ChosenPatch patch;
-                        if (!cand.title.empty()) {
-                            patch.fields.emplace_back("title", cand.title);
+                    ImGui::PopID();
+                }
+            } else {
+                // Merged picker, same shape as the Web wizard: every source's
+                // candidate is one chip; picking replaces the field, toggling a
+                // name/tag unions it, clicking a selected chip drops the key.
+                ImGui::BeginDisabled(enrich_busy);
+                const auto titles = merged_titles(enrich_snap);
+                if (!titles.empty()) {
+                    ImGui::TextDisabled("TITLE");
+                    for (std::size_t i = 0; i < titles.size(); ++i) {
+                        const WizardTitle& t = titles[i];
+                        ImGui::PushID(static_cast<int>(i));
+                        const std::string label = (t.lang.empty() ? std::string{} : t.lang + " ") + t.title + " " +
+                                                  badge(t.source);
+                        if (i > 0) {
+                            same_line_if_fits(label);
                         }
-                        if (!cand.synopsis.empty()) {
-                            patch.fields.emplace_back("synopsis", cand.synopsis);
+                        if (chip_button(label.c_str(), now.title == t.title)) {
+                            ChosenPatch patch;
+                            if (now.title == t.title) {
+                                patch.remove.emplace_back("title");
+                            } else {
+                                patch.fields.emplace_back("title", t.title);
+                            }
+                            run_patch(std::move(patch), "title");
                         }
-                        if (!cand.authors.empty()) {
-                            patch.lists.emplace_back("author", cand.authors);
-                        }
-                        if (!cand.artists.empty()) {
-                            patch.lists.emplace_back("artist", cand.artists);
-                        }
-                        if (!cand.tags.empty()) {
-                            patch.lists.emplace_back("tags_add", cand.tags);
-                        }
-                        run_patch(std::move(patch), "all detail fields");
-                    } else if (use_title || use_syn || use_author || use_artist || use_tags) {
-                        ChosenPatch patch;
-                        std::string what;
-                        if (use_title) {
-                            patch.fields.emplace_back("title", cand.title);
-                            what = "title";
-                        } else if (use_syn) {
-                            patch.fields.emplace_back("synopsis", cand.synopsis);
-                            what = "synopsis";
-                        } else if (use_author) {
-                            patch.lists.emplace_back("author", cand.authors);
-                            what = "authors";
-                        } else if (use_artist) {
-                            patch.lists.emplace_back("artist", cand.artists);
-                            what = "artists";
-                        } else {
-                            patch.lists.emplace_back("tags_add", cand.tags);
-                            what = "tags";
-                        }
-                        run_patch(std::move(patch), what.c_str());
-                    }
-                    if (!cand.title.empty()) {
-                        ImGui::TextWrapped("Title: %s", cand.title.c_str());
-                    }
-                    if (!cand.authors.empty() || !cand.artists.empty() || !cand.tags.empty()) {
-                        ImGui::TextDisabled("Author: %s   Artist: %s", join_names(cand.authors).c_str(),
-                                            join_names(cand.artists).c_str());
-                        ImGui::TextWrapped("Tags: %s", join_names(cand.tags).c_str());
-                    }
-                    if (!cand.synopsis.empty()) {
-                        ImGui::BeginChild("##syn", ImVec2(0.0f, 90.0f), false);
-                        ImGui::TextWrapped("%s", cand.synopsis.c_str());
-                        ImGui::EndChild();
+                        ImGui::PopID();
                     }
                 }
+                const auto synopses = merged_synopses(enrich_snap);
+                for (std::size_t i = 0; i < synopses.size(); ++i) {
+                    const WizardItem& s = synopses[i];
+                    ImGui::PushID(static_cast<int>(1000 + i));
+                    std::string label = "use synopsis ";
+                    label += badge(s.source);
+                    if (chip_button(label.c_str(), now.synopsis == s.text)) {
+                        ChosenPatch patch;
+                        if (now.synopsis == s.text) {
+                            patch.remove.emplace_back("synopsis");
+                        } else {
+                            patch.fields.emplace_back("synopsis", s.text);
+                        }
+                        run_patch(std::move(patch), "synopsis");
+                    }
+                    ImGui::SameLine();
+                    // One row per candidate like the Web wizard: long synopses are
+                    // previewed, the full text is what gets stored on pick.
+                    constexpr std::size_t kPreview = 160;
+                    const std::string preview = s.text.size() > kPreview ? s.text.substr(0, kPreview) + "..." : s.text;
+                    ImGui::TextWrapped("%s", preview.c_str());
+                    ImGui::PopID();
+                }
+                const auto name_row = [&](const char* header, std::vector<WizardItem> items, const char* key,
+                                          const std::vector<std::string>& selected) {
+                    if (items.empty()) {
+                        return;
+                    }
+                    ImGui::TextDisabled("%s", header);
+                    ImGui::PushID(key); // rows restart at i=0: without this the author/artist/tag
+                                        // chips share IDs with the title chips and clicks get eaten
+                    for (std::size_t i = 0; i < items.size(); ++i) {
+                        ImGui::PushID(static_cast<int>(i));
+                        const bool on = std::find(selected.begin(), selected.end(), items[i].text) != selected.end();
+                        const std::string label = items[i].text + " " + badge(items[i].source);
+                        if (i > 0) {
+                            same_line_if_fits(label);
+                        }
+                        if (chip_button(label.c_str(), on)) {
+                            std::vector<std::string> next = selected;
+                            if (on) {
+                                next.erase(std::remove(next.begin(), next.end(), items[i].text), next.end());
+                            } else {
+                                next.push_back(items[i].text);
+                            }
+                            ChosenPatch patch;
+                            if (next.empty()) {
+                                patch.remove.emplace_back(key);
+                            } else {
+                                patch.lists.emplace_back(key, std::move(next));
+                            }
+                            run_patch(std::move(patch), key);
+                        }
+                        ImGui::PopID();
+                    }
+                    ImGui::PopID();
+                };
+                name_row("AUTHORS", merged_names(enrich_snap, false, false), "author", now.author);
+                name_row("ARTISTS", merged_names(enrich_snap, true, false), "artist", now.artist);
+                name_row("TAGS", merged_names(enrich_snap, false, true), "tags_add", now.tags_add);
                 ImGui::EndDisabled();
-                ImGui::PopID();
+                // per-source errors only: covers keep their own grid above
+                for (const auto& cand : enrich_snap) {
+                    if (!cand.ok && cand.source != "source") {
+                        ImGui::TextColored(dgui::colors::kDanger, "%s: %s", cand.name.c_str(), cand.error.c_str());
+                    }
+                }
             }
             ImGui::Separator();
             ImGui::BeginDisabled(enrich_busy);

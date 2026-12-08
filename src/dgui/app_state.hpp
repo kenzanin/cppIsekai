@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -341,19 +342,34 @@ inline void render_cover_box(TextureCache& textures, const std::string& cache_pa
             const float pad_y = (box_size.y - draw_h) * 0.5f;
             const ImVec2 img_min(top_left.x + pad_x, top_left.y + pad_y);
             const ImVec2 img_max(img_min.x + draw_w, img_min.y + draw_h);
-            draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
-            if (dim) {
-                // ponytail: 9-tap offset redraw fakes a gaussian blur -- ImGui has no
-                // backdrop blur; a shader pass over the frame buffer is the upgrade path.
+            if (!dim) {
+                draw->AddImage(static_cast<ImTextureID>(tex.id), img_min, img_max);
+            } else {
+                // ponytail: 25 offset redraws arranged in a disk fake a gaussian blur -- ImGui
+                // has no backdrop blur; a shader pass over the frame buffer is the upgrade path.
+                // Every tap is a ghost so the stack averages to a full-opacity blurred image
+                // instead of tinting a sharp base draw. Rings (not a square grid) avoid the
+                // axis-aligned plaid a grid kernel leaves behind.
                 const ImTextureID id = static_cast<ImTextureID>(tex.id);
-                for (int oy = -1; oy <= 1; ++oy) {
-                    for (int ox = -1; ox <= 1; ++ox) {
-                        draw->AddImage(id, ImVec2(img_min.x + 2.0f * ox, img_min.y + 2.0f * oy),
-                                       ImVec2(img_max.x + 2.0f * ox, img_max.y + 2.0f * oy),
-                                       ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 26));
+                const float radius = std::max(2.0f, draw_w * 0.035f);
+                constexpr float kTau = 6.28318530718f;
+                constexpr ImU32 kTap = IM_COL32(255, 255, 255, 36);
+                draw->PushClipRect(img_min, img_max, true);
+                for (int ring = 0; ring < 3; ++ring) {
+                    const int count = ring == 0 ? 1 : (ring == 1 ? 8 : 16);
+                    const float r = radius * static_cast<float>(ring) * 0.5f;
+                    for (int i = 0; i < count; ++i) {
+                        const float a = kTau * static_cast<float>(i) / static_cast<float>(count) +
+                                        static_cast<float>(ring) * 0.21f;
+                        const float dx = r * std::cos(a);
+                        const float dy = r * std::sin(a);
+                        draw->AddImage(id, ImVec2(img_min.x + dx, img_min.y + dy),
+                                       ImVec2(img_max.x + dx, img_max.y + dy),
+                                       ImVec2(0, 0), ImVec2(1, 1), kTap);
                     }
                 }
-                draw->AddRectFilled(img_min, img_max, IM_COL32(0, 0, 0, 115));
+                draw->AddRectFilled(img_min, img_max, IM_COL32(0, 0, 0, 120));
+                draw->PopClipRect();
             }
             ImGui::Dummy(box_size);
             return;

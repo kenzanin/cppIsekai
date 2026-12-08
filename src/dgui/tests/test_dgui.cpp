@@ -589,6 +589,86 @@ TEST_CASE("join_names: display join and empty list") {
     CHECK(dgui::join_names({"A", "B"}) == "A, B");
 }
 
+TEST_CASE("parse_enrichment_candidate: alt titles, cover and scraper name") {
+    dgui::EnrichCandidate cand;
+    std::string err;
+    const std::string src = R"({"ok":true,"data":{"name":"Kikori","cover":"https://x/c.jpg",
+        "alt_titles":[{"title":"Kikori no Isekai Tan","lang":"en","main":true},"Kikori Alt"]}})";
+    CHECK(dgui::parse_enrichment_candidate(src, "source", "SRC", false, cand, err));
+    CHECK(cand.title == "Kikori"); // scraper envelope spells the title `name`
+    CHECK(cand.cover == "https://x/c.jpg");
+    REQUIRE(cand.alt_titles.size() == 2);
+    CHECK(cand.alt_titles[0].title == "Kikori no Isekai Tan");
+    CHECK(cand.alt_titles[0].lang == "en");
+    CHECK(cand.alt_titles[0].main);
+    CHECK(cand.alt_titles[1].title == "Kikori Alt");
+    CHECK_FALSE(cand.alt_titles[1].main);
+}
+
+TEST_CASE("merged wizard rows: source order, normalized dedupe, main titles first") {
+    using dgui::EnrichCandidate;
+    EnrichCandidate src;
+    src.source = "source";
+    src.ok = true;
+    src.title = "Kikori";
+    src.synopsis = "A boy with an axe.";
+    src.authors = {"Amano Hazama"};
+    src.tags = {"Action", "Fantasy"};
+    EnrichCandidate md;
+    md.source = "mangadex-enrichment";
+    md.ok = true;
+    md.title = "Kikori no Isekai Tan";
+    md.synopsis = "A boy with an axe."; // duplicate of SRC: one row
+    md.authors = {"amano  hazama", "Second Author"}; // normalized duplicate of SRC
+    md.tags = {"Fantasy", "Isekai"};
+    md.alt_titles = {{.title = "Kikori", .lang = {}, .main = false}}; // duplicate of SRC title
+    const std::vector<EnrichCandidate> cands{src, md};
+
+    const auto titles = dgui::merged_titles(cands);
+    REQUIRE(titles.size() == 2); // Kikori + Kikori no Isekai Tan, dup alt dropped
+    CHECK(titles[0].title == "Kikori"); // SRC main title sorts first
+    CHECK(titles[0].main);
+    CHECK(titles[1].source == "mangadex-enrichment");
+
+    const auto syn = dgui::merged_synopses(cands);
+    REQUIRE(syn.size() == 1);
+    CHECK(syn[0].source == "source");
+
+    const auto authors = dgui::merged_names(cands, false, false);
+    REQUIRE(authors.size() == 2);
+    CHECK(authors[1].text == "Second Author");
+    CHECK(authors[1].source == "mangadex-enrichment");
+
+    const auto tags = dgui::merged_names(cands, false, true);
+    REQUIRE(tags.size() == 3); // Action, Fantasy, Isekai
+    CHECK(tags[2].text == "Isekai");
+
+    CHECK(dgui::wizard_key("Amano  Hazama!") == "amano hazama");
+}
+
+TEST_CASE("parse_chosen: chip highlight state from the stored overlay") {
+    const auto now = dgui::parse_chosen(R"({"title":"T","synopsis":"S","author":["A"],
+        "artist":"B","tags_add":["Action"]})");
+    CHECK(now.title == "T");
+    CHECK(now.synopsis == "S");
+    CHECK(now.author == std::vector<std::string>{"A"});
+    CHECK(now.artist == std::vector<std::string>{"B"}); // bare string accepted
+    CHECK(now.tags_add == std::vector<std::string>{"Action"});
+    CHECK(dgui::parse_chosen("{}").title.empty());
+    CHECK(dgui::parse_chosen("junk").author.empty());
+}
+
+TEST_CASE("chosen_json_merged: remove drops keys (unselected chip)") {
+    dgui::ChosenPatch patch;
+    patch.remove.emplace_back("title");
+    const std::string merged = dgui::chosen_json_merged(R"({"title":"Old","cover":"c"})", patch);
+    glz::generic g;
+    REQUIRE(glz::read_json(g, merged) == glz::error_code::none);
+    const auto& obj = g.get_object();
+    CHECK_FALSE(obj.contains("title"));
+    CHECK(dgui::json_str(obj, "cover") == "c");
+}
+
 TEST_CASE("admin extras: migrate plugin picker parsing") {
     std::vector<dgui::MigratePlugin> plugins;
     std::string err;

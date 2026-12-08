@@ -1,0 +1,23 @@
+# Tasks
+
+- [x] 1.1 view_detail.hpp: EnrichCandidate gains cover and alt_titles fields
+- [x] 1.2 view_detail.hpp: add AltTitle struct with title/lang/main
+- [x] 1.3 view_detail.hpp: add ChosenNow plus parse_chosen for chip highlights
+- [x] 1.4 view_detail.hpp: add wizard_key dedupe normalizer
+- [x] 1.5 view_detail.hpp: add merged_titles with main-first sort
+- [x] 1.6 view_detail.hpp: add merged_names for author/artist/tag rows
+- [x] 1.7 view_detail.hpp: add merged_synopses for distinct synopsis texts
+- [x] 1.8 view_detail.hpp: ChosenPatch gains a remove list
+- [x] 1.9 view_detail.cpp: load the scraper detail as the SRC candidate
+- [x] 1.10 view_detail.cpp: render merged title chips in Alt detail
+- [x] 1.11 view_detail.cpp: render merged synopsis chips
+- [x] 1.12 view_detail.cpp: render author artist tag toggle chips
+- [x] 1.13 view_detail.cpp: keep the picker open after a save
+- [x] 1.14 view_detail.cpp: snapshot chosen_json_ for chip highlights
+- [x] 1.15 view_detail.cpp: add the SRC cover grid for Alt cover
+- [x] 1.16 test_dgui: parser alt_titles and cover case
+- [x] 1.17 test_dgui: merged_titles dedupe and main-first case
+- [x] 1.18 test_dgui: merged_names and merged_synopses dedupe case
+- [x] 1.19 test_dgui: parse_chosen highlight case
+- [x] 1.20 test_dgui: ChosenPatch remove case
+- [x] 1.21 verify live under Xvfb that the merged chips render and a toggle persists

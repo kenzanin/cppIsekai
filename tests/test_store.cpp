@@ -1007,6 +1007,39 @@ TEST_CASE("Store: read_max master progress + bump threshold (library-promote-on-
         CHECK(store.chapter_read_max_list(plugin, slug).empty());
     }
 }
+
+TEST_CASE("Store: reader-side read flip rolls read_ch + Done up (no detail open needed)") {
+    Store store("test_store.db");
+    const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string plugin = "md", slug = "reader-done-" + run;
+    store.save_manga({plugin, slug, "Reader Done", "", 0});
+    store.chapters_upsert(plugin, slug, {ChapterSeed{"c1", 1, "t", "u", ""}, ChapterSeed{"c2", 2, "t", "u", ""}});
+    store.chapter_pages_replace(plugin, slug, "c1", {"p1", "p2"});
+    store.chapter_pages_replace(plugin, slug, "c2", {"p1", "p2"});
+    store.saved_stats_update(plugin, slug, "", 2);
+
+    SUBCASE("last page of every chapter lights Done without a detail open") {
+        store.chapter_read_max_bump(plugin, slug, "c1", 2);
+        auto row = store.saved_get(plugin, slug);
+        REQUIRE(row.has_value());
+        CHECK(row->read_ch == 1);
+        CHECK((row->status_flags & 2) == 0); // 1/2: not done yet
+
+        store.chapter_read_max_bump(plugin, slug, "c2", 2);
+        row = store.saved_get(plugin, slug);
+        REQUIRE(row.has_value());
+        CHECK(row->read_ch == 2);
+        CHECK((row->status_flags & 2) != 0); // 2/2: Done
+    }
+
+    SUBCASE("a mid-chapter page turn does not rewrite the row") {
+        store.chapter_read_max_bump(plugin, slug, "c1", 1); // 1/2 pages: no flip
+        const auto row = store.saved_get(plugin, slug);
+        REQUIRE(row.has_value());
+        CHECK(row->read_ch == 0);
+        CHECK((row->status_flags & 2) == 0);
+    }
+}
 TEST_CASE("Store: unsave purges every pair-keyed row (library-promote-on-save 4.1)") {
     Store store("test_store.db");
     const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());

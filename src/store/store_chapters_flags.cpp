@@ -177,13 +177,30 @@ int Store::chapter_read_max_bump(const std::string& plugin, const std::string& s
     e.read_max = now;
     // chapter-store 3.3/D5: last page turned == read, no client flagging.
     // count==0 = pages never parsed; no threshold to reach yet.
+    bool just_read = false;
     if ((e.flags & std::to_underlying(ChapterFlag::kRead)) == 0) {
         if (const int total = chapter_pages_count(plugin, slug, chapter_id); total > 0 && now >= total) {
             e.flags |= std::to_underlying(ChapterFlag::kRead);
+            just_read = true;
         }
     }
     e.updated_at = std::time(nullptr);
     impl_->storage.update(e);
+    // Reading the last page flips bit0 HERE, and only the detail open used to
+    // roll the count up: a title read entirely in the reader kept read_ch (and
+    // the DONE badge) stale until its detail page was opened. Recompute on the
+    // flip only -- once per chapter, not per page turn.
+    if (just_read) {
+        const auto all_flags = chapter_flags_list(plugin, slug);
+        int read = 0;
+        for (const auto& [cid, f] : all_flags) {
+            if ((f & std::to_underlying(ChapterFlag::kRead)) != 0) {
+                ++read;
+            }
+        }
+        saved_stats_update(plugin, slug, "", static_cast<int>(all_flags.size()));
+        saved_read_rollup(plugin, slug, read, 0);
+    }
     return now;
 }
 
