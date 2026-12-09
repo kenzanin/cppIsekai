@@ -5,3 +5,13 @@
 @source "../templates";
 @source "./detail.js";
 @source "./reader.js";
+
+/* Detail-page toggles carry aria-pressed (paintDim sets it for the dim button,
+   the template binds it for the enrichment buttons). One rule lights every one
+   of them, so a toggle state is visible without hover and without a second
+   :class branch per control. */
+.detail-toggle[aria-pressed="true"] {
+  border-color: var(--color-emerald-700);
+  background-color: color-mix(in oklab, var(--color-emerald-900) 40%, transparent);
+  color: var(--color-emerald-300);
+}
