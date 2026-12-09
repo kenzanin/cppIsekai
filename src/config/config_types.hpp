@@ -56,6 +56,8 @@ struct Config {
     std::string tray_open_label;    // [tray] open_label: open-reader entry
     std::string tray_restart_label; // [tray] restart_label: restart entry
     std::string tray_stop_label;    // [tray] stop_label: stop entry
+    std::string tray_dgui_path;     // [tray] dgui_path: desktop UI binary, empty = no entry
+    std::string tray_dgui_label;    // [tray] dgui_label: launch-desktop-UI entry
     std::string assets_path;        // [assets] path: zip archive or folder root, empty = repo layout
     std::string fetch_lib;         // [fetch] lib: isekai-req engine library, empty = error at use
     std::string fetch_engine;      // [fetch] engine: wreq | curl | rci

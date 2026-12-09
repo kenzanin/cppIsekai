@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "config/config.hpp"
+#include "tray.hpp" // resolve_dgui: the tray entry is skipped when the binary is gone
 
 using namespace config;
 
@@ -145,19 +146,40 @@ TEST_CASE("config: layered resolve default < ini < env < flag") {
     }
 
     SUBCASE("tray knobs resolve from ini and env") {
-        auto ini = tmp_ini("[tray]\nenabled = 0\nicon = assets/crimson.png\nlabel = lib :{port}\n");
+        auto ini = tmp_ini(
+            "[tray]\nenabled = 0\nicon = assets/crimson.png\nlabel = lib :{port}\ndgui_path = /opt/x/cppIsekai-dgui\n");
         Config a = resolve(none, ini, fake_env({}));
         CHECK(a.tray_enabled == "0");
         CHECK(a.tray_icon == "assets/crimson.png");
         CHECK(a.tray_label == "lib :{port}");
         CHECK(a.tray_title == "cppIsekai");      // registry default
         CHECK(a.tray_open_label == "Open Reader"); // registry default
+        CHECK(a.tray_dgui_path == "/opt/x/cppIsekai-dgui");
+        CHECK(a.tray_dgui_label == "Open Desktop UI"); // registry default
+        // Index-shift guard: the knobs registered after [tray] still read themselves.
+        CHECK(a.assets_path.empty());
+        CHECK(a.fetch_engine == "wreq");
 
         Config b = resolve(none, "no-such-cfg.ini",
                            fake_env({{"CPPISEKAI_TRAY_ENABLED", "1"}, {"CPPISEKAI_TRAY_STOP_LABEL", "Halt"}}));
         CHECK(b.tray_enabled == "1");
         CHECK(b.tray_stop_label == "Halt");
     }
+}
+
+TEST_CASE("tray: dgui entry disappears when the binary is missing") {
+    // Empty knob and a path that is not there both mean "no menu entry".
+    CHECK(tray::resolve_dgui("").empty());
+    CHECK(tray::resolve_dgui("no/such/cppIsekai-dgui").empty());
+
+    const auto exe = std::filesystem::temp_directory_path() /
+                     ("cppisekai_dgui_test_" + std::to_string(++tmp_seq));
+    { std::ofstream{exe} << "#!/bin/sh\n"; }
+    std::filesystem::permissions(exe, std::filesystem::perms::owner_all);
+    const std::string resolved = tray::resolve_dgui(exe.string());
+    CHECK(std::filesystem::path{resolved}.is_absolute());
+    CHECK(std::filesystem::equivalent(resolved, exe));
+    std::filesystem::remove(exe);
 }
 
 TEST_CASE("config: dump projects registry as commented ini template (D4)") {

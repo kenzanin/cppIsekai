@@ -27,7 +27,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 33> kEntries{
+inline constexpr std::array<Entry, 35> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -335,6 +335,26 @@ inline constexpr std::array<Entry, 33> kEntries{
             .env = "CPPISEKAI_TRAY_STOP_LABEL",
             .def = "Stop server",
             .doc = "Menu entry that stops the daemon",
+            .type = Type::Str,
+        },
+        {
+            .section = "tray",
+            .key = "dgui_path",
+            .flag = "",
+            .alias = "",
+            .env = "CPPISEKAI_TRAY_DGUI_PATH",
+            .def = "build/linux/x86_64/release/cppIsekai-dgui",
+            .doc = "Desktop UI binary the tray launches; empty = no entry, relative paths resolve against the cwd",
+            .type = Type::Str,
+        },
+        {
+            .section = "tray",
+            .key = "dgui_label",
+            .flag = "",
+            .alias = "",
+            .env = "CPPISEKAI_TRAY_DGUI_LABEL",
+            .def = "Open Desktop UI",
+            .doc = "Menu entry that launches the desktop UI against this daemon",
             .type = Type::Str,
         },
         {

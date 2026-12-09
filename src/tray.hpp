@@ -5,11 +5,13 @@
  * Spawns one detached UI thread owning the gtk/appindicator loop. Every string
  * and toggle (icon, title, status row, the three menu entries) comes from the
  * config registry's [tray] section; nothing user-visible is hardcoded here.
- * Menu: status label, Open Reader (xdg-open), Quit (raise SIGTERM -> the same
- * graceful path crow's handler already runs: serve() returns, scheduler and
- * browser shut down in main). No DISPLAY / no appindicator => warn + no tray,
- * the daemon runs exactly as before. ponytail: no stop/join -- the process
- * teardown reaps it; a hot restart of the tray needs a quit flag + join.
+ * Menu: status label, Open Reader (xdg-open), Open Desktop UI (execs [tray]
+ * dgui_path, skipped when empty or missing), Restart, Quit (raise SIGTERM ->
+ * the same graceful path crow's handler already runs: serve() returns,
+ * scheduler and browser shut down in main). No DISPLAY / no appindicator =>
+ * warn + no tray, the daemon runs exactly as before. ponytail: no stop/join --
+ * the process teardown reaps it; a hot restart of the tray needs a quit flag
+ * + join.
  */
 
 #ifndef CPP_ISEKAI_TRAY_HPP
@@ -60,6 +62,22 @@ inline void spawn(const std::string& cmd) {
 
 } // namespace detail
 
+/** \brief Absolute, existing path for [tray] dgui_path, or "" when the knob is
+ *  empty or the file is not there (relative paths resolve against the cwd, which
+ *  is the repo root for `./run-cppIsekai.sh`). */
+inline std::string resolve_dgui(const std::string& path) {
+    if (path.empty()) {
+        return {};
+    }
+    std::error_code ec;
+    std::filesystem::path p = std::filesystem::absolute(path, ec);
+    if (ec || !std::filesystem::exists(p, ec)) {
+        spdlog::warn("tray: [tray] dgui_path={} not found, no Desktop UI entry", path);
+        return {};
+    }
+    return p.string();
+}
+
 inline void start(const config::Config& cfg) {
 #if defined(CPP_ISEKAI_TRAY)
     // "1" (or unset via the registry default) shows the tray; anything else
@@ -78,8 +96,10 @@ inline void start(const config::Config& cfg) {
     std::string icon = assets::icon_path(cfg.tray_icon).string();
     std::thread([port = cfg.port, icon, title = cfg.tray_title, label = cfg.tray_label,
                  open_label = cfg.tray_open_label, restart_label = cfg.tray_restart_label,
-                 stop_label = cfg.tray_stop_label] {
+                 stop_label = cfg.tray_stop_label, dgui_label = cfg.tray_dgui_label,
+                 dgui = resolve_dgui(cfg.tray_dgui_path)] {
         try {
+            const std::string base = "http://127.0.0.1:" + std::to_string(port);
             // {port} in the status row is the only place the port is formatted.
             const std::string port_s = std::to_string(port);
             std::string status = label;
@@ -90,14 +110,23 @@ inline void start(const config::Config& cfg) {
             Tray::Tray t{title, icon};
             t.addEntry(Tray::Label(status));
             t.addEntry(Tray::Separator());
-            t.addEntry(Tray::Button(open_label, [port] {
-                const std::string url = "http://127.0.0.1:" + std::to_string(port);
+            t.addEntry(Tray::Button(open_label, [base] {
                 if (pid_t pid = fork(); pid == 0) {
                     setsid();
-                    execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
+                    execlp("xdg-open", "xdg-open", base.c_str(), static_cast<char*>(nullptr));
                     _exit(127); // exec failed
                 }
             }));
+            if (!dgui.empty()) {
+                // execl (not sh): the path is config text, so no shell quoting to get wrong.
+                t.addEntry(Tray::Button(dgui_label, [dgui, base] {
+                    if (pid_t pid = fork(); pid == 0) {
+                        setsid();
+                        execl(dgui.c_str(), dgui.c_str(), base.c_str(), static_cast<char*>(nullptr));
+                        _exit(127);
+                    }
+                }));
+            }
             t.addEntry(Tray::Button(restart_label, [] {
                 // flag + graceful TERM; main spawns the respawn after teardown
                 // (fork from the gtk thread raced the exit and flaked)
@@ -112,6 +141,8 @@ inline void start(const config::Config& cfg) {
         }
     }).detach();
     spdlog::info("tray: started");
+#else
+    static_cast<void>(cfg); // built without tray support: nothing reads it
 #endif
 }
 

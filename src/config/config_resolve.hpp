@@ -103,9 +103,11 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.tray_open_label = v[27];
     c.tray_restart_label = v[28];
     c.tray_stop_label = v[29];
-    c.assets_path = v[30];
-    c.fetch_lib = v[31];
-    c.fetch_engine = v[32];
+    c.tray_dgui_path = v[30];
+    c.tray_dgui_label = v[31];
+    c.assets_path = v[32];
+    c.fetch_lib = v[33];
+    c.fetch_engine = v[34];
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

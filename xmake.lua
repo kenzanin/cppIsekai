@@ -280,7 +280,8 @@ cxx_bin("test_vrf", {
 cxx_bin("test_config", {
     files = {"tests/test_config.cpp"},
     incs = {"src"},
-    reqs = {"cli11", "simpleini", "glaze"},
+    reqs = {"cli11", "simpleini", "glaze", "spdlog"},
+    defs = {"CPP_ISEKAI_NO_TRAY"}, -- gtk/appindicator headers stay out; resolve_dgui is plain fs
     test = true,
 })
 

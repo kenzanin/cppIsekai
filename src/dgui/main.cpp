@@ -192,7 +192,7 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
 
 } // namespace
 
-int main(int /*argc*/, char** /*argv*/) {
+int main(int argc, char** argv) {
     glfwSetErrorCallback(glfw_error_callback);
     if (!glfwInit()) {
         return 1;
@@ -224,7 +224,9 @@ int main(int /*argc*/, char** /*argv*/) {
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     {
-        dgui::AppState state;
+        // argv[1] is the daemon base URL (the tray passes its own listen port);
+        // otherwise the default 8090 daemon.
+        dgui::AppState state{argc > 1 ? argv[1] : "http://127.0.0.1:8090"};
         dgui::LibraryView library_view;
         dgui::SearchView search_view;
         dgui::DetailView detail_view;
