@@ -392,6 +392,17 @@ struct ViewRange {
 [[nodiscard]] inline bool chapter_end(int page_count, int view_last) { return page_count > 0 && view_last >= page_count; }
 
 /**
+ * \brief True when the reader canvas should offer its own way back to Detail.
+ *
+ * The chrome exit and the finished-title notice both sit at the window bottom, where a full-page
+ * image or a long webtoon strip hides them. The canvas pill covers the one screen the reader
+ * actually reaches: the last page of a chapter, plus the finished-title overlay.
+ */
+[[nodiscard]] inline bool shows_chapter_exit(int page_count, int view_last, bool done) {
+    return done || chapter_end(page_count, view_last);
+}
+
+/**
  * \brief True when stepping past the visible screen ends the title: chapter end and no next chapter.
  */
 [[nodiscard]] inline bool at_title_end(int page_count, int view_last, bool has_next_chapter) {

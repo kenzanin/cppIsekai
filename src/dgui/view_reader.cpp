@@ -290,6 +290,21 @@ void ReaderView::render(AppState& state) {
     const std::string title = target.title.empty() ? target.id : target.title;
     const std::string chapter_label = chapter_text(target.chapter_num);
 
+    // One exit for every place the reader offers it (chrome row, Escape, canvas pill): coming
+    // from the library grid skips Detail, so select this manga before switching. Clearing done_
+    // here keeps a finished title from re-showing its overlay when the chapter is reopened.
+    auto back_to_detail = [&] {
+        {
+            std::lock_guard lock(mutex_);
+            done_ = false;
+        }
+        if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
+            state.open_detail(target.plugin, target.id, target.title);
+        } else {
+            state.active_view = View::Detail;
+        }
+    };
+
     // Screens of the chapter: one page per view, or pairs anchored where spread was entered.
     const std::vector<ViewRange> views = view_ranges(page_count, mode_, pair_anchor);
     const ViewRange view = views.empty() ? ViewRange{1, 1} : views[static_cast<std::size_t>(view_of(views, page))];
@@ -324,13 +339,7 @@ void ReaderView::render(AppState& state) {
         const float exit_w = button_run_width({"< Detail"});
         right_align(exit_w);
         if (ImGui::Button("< Detail")) {
-            // Coming from the library grid skips Detail, so select this manga before switching:
-            // Detail keys its load on selected_manga and would otherwise say "No manga selected".
-            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
-                state.open_detail(target.plugin, target.id, target.title);
-            } else {
-                state.active_view = View::Detail;
-            }
+            back_to_detail();
         }
 
         // ---- chrome row 2: view settings (left) | progress (center) | chapter nav (right) ----
@@ -455,6 +464,20 @@ void ReaderView::render(AppState& state) {
         draw->AddText(ImVec2(origin.x + (avail.x - size.x) * 0.5f, origin.y + (avail.y - size.y) * 0.5f),
                       IM_COL32(150, 150, 165, 255), text);
     };
+
+    // REQ-DGUI-34: the chrome exit sits at the window bottom and a full-page image pushes it out
+    // of view, so at the last page of a chapter the canvas carries its own exit on top of the page.
+    const bool show_exit = shows_chapter_exit(page_count, view.last, done);
+    ImVec2 exit_min(0.0f, 0.0f);
+    ImVec2 exit_max(0.0f, 0.0f);
+    if (show_exit) {
+        const ImVec2 text_sz = ImGui::CalcTextSize("Back to Detail");
+        const ImVec2 size(text_sz.x + 28.0f, text_sz.y + 16.0f);
+        // Bottom-right: the chrome-hidden page indicator owns the bottom centre, and a pill
+        // there would be drawn under it.
+        exit_min = ImVec2(origin.x + avail.x - size.x - 12.0f, origin.y + avail.y - size.y - 12.0f);
+        exit_max = ImVec2(exit_min.x + size.x, exit_min.y + size.y);
+    }
 
     bool page_changed = false;
     bool strip_scrolled = false; // a webtoon scroll moved the position, not a page jump
@@ -633,7 +656,9 @@ void ReaderView::render(AppState& state) {
             ImGui::Dummy(avail);
 
             // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
+            // A click on the exit pill must not also turn the page or toggle the chrome.
             if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                !(show_exit && ImGui::IsMouseHoveringRect(exit_min, exit_max)) &&
                 is_tap(io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left], ImGui::GetIO().MouseDragThreshold)) {
                 const int zone = page_third(io.MousePos.x - origin.x, avail.x);
                 if (zone == 0) {
@@ -643,6 +668,20 @@ void ReaderView::render(AppState& state) {
                     turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
                 }
             }
+        }
+    }
+
+    if (show_exit) {
+        draw->AddRectFilled(exit_min, exit_max, IM_COL32(24, 24, 30, 205), 8.0f);
+        draw->AddRect(exit_min, exit_max, IM_COL32(52, 211, 153, 200), 8.0f, 0, 1.5f);
+        const ImVec2 text_sz = ImGui::CalcTextSize("Back to Detail");
+        draw->AddText(ImVec2((exit_min.x + exit_max.x - text_sz.x) * 0.5f,
+                             (exit_min.y + exit_max.y - text_sz.y) * 0.5f),
+                      IM_COL32(245, 245, 245, 255), "Back to Detail");
+        ImGui::SetCursorScreenPos(exit_min);
+        ImGui::InvisibleButton("##back_to_detail", ImVec2(exit_max.x - exit_min.x, exit_max.y - exit_min.y));
+        if (ImGui::IsItemClicked()) {
+            back_to_detail();
         }
     }
 
@@ -680,11 +719,7 @@ void ReaderView::render(AppState& state) {
     }
     // Escape leaves the reader (same as the Back button).
     if (!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-        if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
-            state.open_detail(target.plugin, target.id, target.title);
-        } else {
-            state.active_view = View::Detail;
-        }
+        back_to_detail();
     }
     ImGui::EndChild();
 
@@ -781,15 +816,7 @@ void ReaderView::render(AppState& state) {
         ImGui::TextColored(dgui::colors::kAccent, "Done - you finished the last chapter.");
         ImGui::SameLine();
         if (ImGui::Button("Back to Detail")) {
-            {
-                std::lock_guard lock(mutex_);
-                done_ = false;
-            }
-            if (state.selected_manga.plugin != target.plugin || state.selected_manga.id != target.id) {
-                state.open_detail(target.plugin, target.id, target.title);
-            } else {
-                state.active_view = View::Detail;
-            }
+            back_to_detail();
         }
     }
 

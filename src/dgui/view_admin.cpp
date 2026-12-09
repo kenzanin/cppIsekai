@@ -248,7 +248,9 @@ void SettingsView::render(AppState& state) {
     // layer that owns the value. Read-only / env / flag rows show why they cannot be edited
     // here instead of a dead input.
     if (!page_.knobs.empty()) {
-        ImGui::BeginChild("ConfigForm", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 2.2f), false);
+        // Fill the content area: nothing was ever drawn under the form, so the reserved
+        // 2.2 frame heights only left a blank band at the bottom (REQ-DGUI-35).
+        ImGui::BeginChild("ConfigForm", ImVec2(0, 0), false);
         std::string section;
         for (const auto& k : page_.knobs) {
             if (k.section != section) {
