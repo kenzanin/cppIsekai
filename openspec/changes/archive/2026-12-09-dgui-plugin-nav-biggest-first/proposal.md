@@ -1,0 +1,1 @@
+The desktop Library sidebar lists plugins in whatever order the /api/library payload first mentioned them, so the biggest libraries sit anywhere in a 48-row scrolling navigator. Order the rows by title count instead, descending, with the plugin key as tie-break.

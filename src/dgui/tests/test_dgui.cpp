@@ -1083,7 +1083,7 @@ TEST_CASE("library grid: sort direction, unknown progress, and tie-break") {
 
 TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     std::vector<dgui::LibraryItem> items(3);
-    items[0].plugin = "atsumaru";
+    items[0].plugin = "odin"; // seen first but owns fewer titles
     items[0].total_ch = 10;
     items[0].read_ch = 10; // done by progress
     items[0].pinned = true;
@@ -1091,7 +1091,7 @@ TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     items[1].plugin = "atsumaru";
     items[1].read_ch = 0; // unread
     items[1].status_flags = 2; // done by flag
-    items[2].plugin = "odin";
+    items[2].plugin = "atsumaru";
     items[2].total_ch = 5;
     items[2].read_ch = 1;
 
@@ -1101,11 +1101,20 @@ TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     CHECK(s.duplicates == 1);
     CHECK(s.done == 2);
     CHECK(s.unread == 1);
-    REQUIRE(s.plugins.size() == 2); // first-seen order, one row per plugin
-    CHECK(s.plugins[0].plugin == "atsumaru");
+    REQUIRE(s.plugins.size() == 2); // one row per plugin, most titles first
+    CHECK(s.plugins[0].plugin == "atsumaru"); // 2 titles beats odin's 1 despite being seen later
     CHECK(s.plugins[0].titles == 2);
     CHECK(s.plugins[1].plugin == "odin");
     CHECK(s.plugins[1].titles == 1);
+
+    // equal counts fall back to plugin name so the navigator does not reshuffle per refresh
+    std::vector<dgui::LibraryItem> tied(2);
+    tied[0].plugin = "zeta";
+    tied[1].plugin = "alpha";
+    const dgui::LibrarySummary t = dgui::library_summary(tied);
+    REQUIRE(t.plugins.size() == 2);
+    CHECK(t.plugins[0].plugin == "alpha");
+    CHECK(t.plugins[1].plugin == "zeta");
     CHECK(dgui::library_summary({}).total == 0);
 }
 

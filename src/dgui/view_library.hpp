@@ -174,7 +174,7 @@ struct LibrarySummary {
     int duplicates = 0; // titles carrying a duplicate cluster id
     int done = 0;
     int unread = 0;                  // read_ch == 0
-    std::vector<PluginCount> plugins; // first-seen order, one row per plugin
+    std::vector<PluginCount> plugins; // one row per plugin, most titles first
 };
 
 /**
@@ -196,6 +196,10 @@ struct LibrarySummary {
             ++row->titles;
         }
     }
+    // Biggest library first, name as tie-break so equal counts keep a stable order.
+    std::sort(s.plugins.begin(), s.plugins.end(), [](const PluginCount& a, const PluginCount& b) {
+        return a.titles != b.titles ? a.titles > b.titles : a.plugin < b.plugin;
+    });
     return s;
 }
 
