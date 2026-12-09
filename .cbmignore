@@ -1,0 +1,3 @@
+# Large vendored libraries: thousands of nodes that drown symbol search in the project own code.
+third_party/cdp-cpp/
+third_party/wasm3/
