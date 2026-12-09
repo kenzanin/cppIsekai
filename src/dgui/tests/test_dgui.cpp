@@ -1109,7 +1109,7 @@ TEST_CASE("library summary: sidebar counters and plugin navigator rows") {
     CHECK(dgui::library_summary({}).total == 0);
 }
 
-TEST_CASE("library page includes pinned: one row set, pinned first, dup cluster together") {
+TEST_CASE("library page includes pinned: one row set, natural sort order") {
     dgui::LibraryItem pinned_member;
     pinned_member.plugin = "a";
     pinned_member.name = "Cluster";
@@ -1130,12 +1130,13 @@ TEST_CASE("library page includes pinned: one row set, pinned first, dup cluster 
     CHECK(dgui::library_on_page(pinned_member, true));
     CHECK_FALSE(dgui::library_on_page(plain_member, true));
 
-    // Pinned floats above the active sort key, so the dup cluster lands together.
-    CHECK(dgui::library_ordered(pinned_member, plain_member, dgui::LibrarySort::Read, true));
-    CHECK(dgui::library_ordered(pinned_member, other, dgui::LibrarySort::Read, true));
-    // Within a group the active key still decides (recent read desc: 99 > 50).
-    CHECK(dgui::library_ordered(plain_member, other, dgui::LibrarySort::Read, true));
-    CHECK_FALSE(dgui::library_ordered(other, plain_member, dgui::LibrarySort::Read, true));
+    // Pin state does not touch the order: the active key alone decides, so a
+    // pinned member sits wherever its own value puts it (recent read desc).
+    CHECK_FALSE(dgui::library_less(pinned_member, plain_member, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_less(plain_member, pinned_member, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_less(plain_member, other, dgui::LibrarySort::Read, true));
+    CHECK(dgui::library_less(other, pinned_member, dgui::LibrarySort::Read, true));
+    CHECK_FALSE(dgui::library_less(other, plain_member, dgui::LibrarySort::Read, true));
 }
 
 TEST_CASE("library grid: pagination math") {

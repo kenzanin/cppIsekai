@@ -1,0 +1,1 @@
+D1: delete library_ordered and call library_less from the grid comparator; pinned rows stay in place and keep their PIN chip. D2: REQ-DGUI-25 is narrowed to 'ordered by the active sort key' and the duplicate-cluster scenario keeps its guarantee because ordering no longer splits by pin state.

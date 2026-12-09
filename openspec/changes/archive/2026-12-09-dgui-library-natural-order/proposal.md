@@ -1,0 +1,1 @@
+Drop the pinned-first float from the DGUI Library grid: pins already have their own Pinned page, so the Library page sorts purely by the active key.
