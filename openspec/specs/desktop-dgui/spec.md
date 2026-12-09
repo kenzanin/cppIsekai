@@ -198,12 +198,12 @@ The sidebar SHALL show a library summary (total titles, pinned, duplicates, done
 
 ### Requirement: REQ-DGUI-25
 
-The Library page SHALL render every saved title, pinned or not, in one grid with pinned titles ordered above the active sort key and marked by their PIN chip; the Pinned page SHALL render only pinned titles. Both pages SHALL keep the shared filter/sort toolbar and pagination, and the Library page SHALL page its whole row set so a duplicate cluster is never split across pages.
+The Library page SHALL render every saved title, pinned or not, in one grid ordered by the active sort key only, with pinned titles marked by their PIN chip; the Pinned page SHALL render only pinned titles. Both pages SHALL keep the shared filter/sort toolbar and pagination, and the Library page SHALL page its whole row set so a duplicate cluster is never split across pages.
 
 #### Scenario: library page includes pinned
 
 - **WHEN** the user opens Library with 43 pinned and 367 non-pinned titles
-- **THEN** the grid shows all 410, the pinned ones first, each carrying the PIN chip
+- **THEN** the grid shows all 410 in the active sort order, the pinned ones carrying the PIN chip
 
 #### Scenario: pinned page lists only pinned
 
