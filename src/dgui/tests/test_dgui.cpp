@@ -419,6 +419,25 @@ TEST_CASE("open_detail: remembers the origin and survives a reader round trip") 
     CHECK(state.detail_origin == dgui::View::Library);
 }
 
+TEST_CASE("icon_button: an engaged toggle tints without leaking its style stack") {
+    // PushStyleColor imbalance asserts inside End(); a headless frame is enough
+    // to prove the on=true branch pops exactly what it pushed.
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(800.0f, 600.0f);
+    io.DeltaTime = 1.0f / 60.0f;
+    // No GL backend here: claim texture support so the font atlas builds lazily
+    // instead of Render() walking a null atlas.
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    ImGui::NewFrame();
+    ImGui::Begin("icon_button");
+    CHECK_FALSE(dgui::icon_button("X", "off"));
+    CHECK_FALSE(dgui::icon_button("X", "on", true));
+    ImGui::End();
+    ImGui::Render();
+    ImGui::DestroyContext();
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));

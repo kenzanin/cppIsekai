@@ -1706,7 +1706,7 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
     const bool pin_busy = is_pin_pending;
     ImGui::BeginDisabled(!in_library || pin_busy);
-    if (icon_button(icons::kPin, !in_library ? "save to library to pin" : (pinned ? "Unpin this title" : "Pin this title"))) {
+    if (icon_button(icons::kPin, !in_library ? "save to library to pin" : (pinned ? "Unpin this title" : "Pin this title"), pinned)) {
         set_pinned(state.client, plugin, manga_id, !pinned, active_gen);
     }
     ImGui::EndDisabled();
@@ -1716,7 +1716,7 @@ void DetailView::render(AppState& state) {
     // Dim Cover is the merged hide+dim toggle: hides the cover image and paints
     // the translucent black + blur overlay. Persisted per-title (saved row kDim
     // bit, status_flags bit6) -- the same flag the web UI reads.
-    if (icon_button(icons::kEyeSlash, !in_library ? "save to library to dim" : (dimmed ? "Remove the dim cover overlay" : "Dim the cover"))) {
+    if (icon_button(icons::kEyeSlash, !in_library ? "save to library to dim" : (dimmed ? "Remove the dim cover overlay" : "Dim the cover"), dimmed)) {
         set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
         state.request_redraw = true; // off-screen POST lands later, but flip the label now
     }
@@ -1727,11 +1727,13 @@ void DetailView::render(AppState& state) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!in_library || enrich_busy);
     if (icon_button(icons::kPencil, !in_library ? "save to library to enrich"
-                                               : "Alt detail: enrich title, synopsis, authors, artists, tags")) {
+                                               : "Alt detail: enrich title, synopsis, authors, artists, tags",
+                    enrich_kind == 1)) {
         open_enrich(state.client, plugin, manga_id, 1, active_gen);
     }
     ImGui::SameLine();
-    if (icon_button(icons::kPicture, !in_library ? "save to library to enrich" : "Alt cover: candidate covers")) {
+    if (icon_button(icons::kPicture, !in_library ? "save to library to enrich" : "Alt cover: candidate covers",
+                    enrich_kind == 2)) {
         open_enrich(state.client, plugin, manga_id, 2, active_gen);
     }
     ImGui::EndDisabled();

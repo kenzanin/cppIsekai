@@ -1,0 +1,3 @@
+On the manga detail page only some toggles show their state: Add-to-library, Pin and Start/Continue reading light up, but the Dim + blur toggle and the two enrichment fetch buttons look identical whether they are on or off. The user cannot tell which state a control is in without clicking it.
+
+Change: give every toggle on the detail page a visible on-state. The dim toggle already carries `aria-pressed` from `paintDim()`, so one CSS rule in `static/input.css` lights it (no template churn). The two enrichment buttons gain `:aria-pressed` bound to their panel being open, which the same rule picks up.

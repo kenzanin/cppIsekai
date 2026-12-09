@@ -210,10 +210,22 @@ inline bool chip_button(const char* label, bool on) {
  * \brief Icon-only action button: one glyph, full text in the hover tooltip.
  *
  * Uses the shared FramePadding so button_run_width() keeps measuring a run of
- * icons correctly for right alignment.
+ * icons correctly for right alignment. \p on lights a toggle that is currently
+ * engaged (pin, dim, the open enrichment picker) with the same emerald tint
+ * chip_button uses, so on/off reads without a hover tooltip.
  */
-inline bool icon_button(const char* glyph, const char* tooltip) {
+inline bool icon_button(const char* glyph, const char* tooltip, bool on = false) {
+    if (on) {
+        ImGui::PushStyleColor(ImGuiCol_Button,
+                              ImVec4(colors::kAccent.x, colors::kAccent.y, colors::kAccent.z, 0.22f));
+        ImGui::PushStyleColor(ImGuiCol_Text, colors::kAccent);
+        ImGui::PushStyleColor(ImGuiCol_Border,
+                              ImVec4(colors::kAccent.x, colors::kAccent.y, colors::kAccent.z, 0.55f));
+    }
     const bool clicked = ImGui::Button(glyph);
+    if (on) {
+        ImGui::PopStyleColor(3);
+    }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", tooltip);
     }
