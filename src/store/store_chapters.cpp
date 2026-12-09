@@ -276,5 +276,11 @@ void Store::chapter_pages_replace(const std::string& plugin, const std::string& 
                                                   .url = urls[i]});
     }
     tx.commit();
+    // A re-parse can move the completion threshold under an already-recorded
+    // read_max (dedupe shrinks the list, a late parse adds pages). Nothing
+    // bumps progress at that point, so the read bit stayed stale. Re-check it
+    // here: bump with page=0 only re-evaluates max(read_max, 0) against the
+    // fresh count, and returns early when the chapter is already read.
+    chapter_read_max_bump(plugin, slug, chapter_id, 0);
 }
 

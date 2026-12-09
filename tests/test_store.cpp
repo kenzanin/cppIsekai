@@ -1039,6 +1039,25 @@ TEST_CASE("Store: reader-side read flip rolls read_ch + Done up (no detail open 
         CHECK(row->read_ch == 0);
         CHECK((row->status_flags & 2) == 0);
     }
+
+    SUBCASE("a re-parse that moves the threshold re-checks the read bit (no new bump)") {
+        // 2/3 pages: short of the threshold, so no flip at bump time.
+        store.chapter_pages_replace(plugin, slug, "c1", {"p1", "p2", "p3"});
+        CHECK(store.chapter_read_max_bump(plugin, slug, "c1", 2) == 2);
+        CHECK(store.saved_get(plugin, slug)->read_ch == 0);
+
+        // Dedupe shrinks the list under the stored read_max: 2/2 is now complete.
+        store.chapter_pages_replace(plugin, slug, "c1", {"p1", "p2"});
+        auto row = store.saved_get(plugin, slug);
+        REQUIRE(row.has_value());
+        CHECK(row->read_ch == 1);
+        CHECK((row->status_flags & 2) == 0); // 1/2 chapters: not Done yet
+
+        // Growing the list again must not silently keep the bit: the row is
+        // already read, and a later parse cannot un-read it (one-way flag).
+        store.chapter_pages_replace(plugin, slug, "c1", {"p1", "p2", "p3"});
+        CHECK(store.saved_get(plugin, slug)->read_ch == 1);
+    }
 }
 TEST_CASE("Store: unsave purges every pair-keyed row (library-promote-on-save 4.1)") {
     Store store("test_store.db");
