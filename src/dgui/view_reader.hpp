@@ -81,6 +81,17 @@ enum class FitMode {
 }
 
 /**
+ * \brief True when the reader canvas must handle mouse taps.
+ *
+ * A chapter *load* failure leaves no page list to turn, so taps stay off. A failed *image* still
+ * has its pages, so the canvas must stay navigable with the mouse (REQ-DGUI-35) instead of falling
+ * back to keyboard-only, which is what happened when the tap handler lived inside the draw branch.
+ */
+[[nodiscard]] inline bool canvas_tap_enabled(bool loading, const std::string& error, int page_count) {
+    return !loading && error.empty() && page_count > 0;
+}
+
+/**
  * \brief Pan offset that keeps the point under the cursor fixed across a zoom step.
  *
  * \param cursor_from_anchor Cursor offset from the canvas centre in x and from the page top in y
@@ -560,6 +571,8 @@ private:
     float zoom_target_ = 1.0f;
     ImVec2 pan_target_{};
     bool chrome_ = true;
+    // Last failed page whose failure already forced the chrome open, so the reveal runs once.
+    std::string failed_shown_;
     BackgroundWorker worker_;
 };
 

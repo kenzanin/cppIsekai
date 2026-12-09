@@ -1236,6 +1236,21 @@ TEST_CASE("take_reply: a superseded reply still frees the one-shot latch") {
     CHECK_FALSE(in_flight);
 }
 
+TEST_CASE("reader canvas taps: a failed page image keeps mouse navigation live") {
+    // REQ-DGUI-35: the tap handler used to live inside the all_ready draw branch, so one failed
+    // image left the canvas with no mouse handler at all (keyboard only).
+    CHECK(dgui::canvas_tap_enabled(false, "", 30));      // rendered page
+    CHECK(dgui::canvas_tap_enabled(false, "", 30));      // failed image: pages still exist
+    CHECK_FALSE(dgui::canvas_tap_enabled(true, "", 0));  // chapter still loading
+    CHECK_FALSE(dgui::canvas_tap_enabled(false, "boom", 0)); // /api/pages failed: nothing to turn
+    CHECK_FALSE(dgui::canvas_tap_enabled(false, "", 0));     // empty chapter
+
+    // The zone maths is unchanged, so a failed page turns exactly like a rendered one.
+    CHECK(dgui::page_third(10.0f, 900.0f) == -1);
+    CHECK(dgui::page_third(890.0f, 900.0f) == 1);
+    CHECK(dgui::page_third(450.0f, 900.0f) == 0);
+}
+
 TEST_CASE("reader: the canvas exit shows only on the finished-title overlay") {
     // REQ-DGUI-34: the chrome exit is at the window bottom; the canvas pill is the one
     // affordance a full-page image cannot push out of view. A chapter end with a next

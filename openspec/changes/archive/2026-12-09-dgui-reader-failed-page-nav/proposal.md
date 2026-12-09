@@ -1,0 +1,3 @@
+When a reader page image fails to load, the canvas stops handling mouse input entirely: the tap-zone handler (page turn + chrome toggle) lives inside the all_ready branch, so the reader cannot be navigated with the mouse until the image succeeds. The keyboard stays live because its gate only checks loading/error, which is why the bug looks mouse-only.
+
+Change: move the mouse tap handler out of the draw branch so it runs whenever the chapter has pages and the load did not fail, whether or not the visible image decoded. Also expose the chrome while a page is failed: the reader must always be able to reach the toolbar (mode, chapter nav, page bar) even when the canvas cannot draw.

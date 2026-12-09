@@ -242,6 +242,7 @@ void ReaderView::render(AppState& state) {
             loading_ = true;
             error_.clear();
             pages_.clear();
+            failed_shown_.clear();
             ch_id_.clear();
             prev_ch_id_.clear();
             next_ch_id_.clear();
@@ -507,6 +508,24 @@ void ReaderView::render(AppState& state) {
         }
     };
 
+    // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
+    // This runs whether or not the visible image decoded: a failed page used to leave the
+    // canvas with no mouse handler at all, so the reader could only be driven by keyboard.
+    // A click on the exit pill must not also turn the page or toggle the chrome.
+    ImGuiIO& io = ImGui::GetIO();
+    if (canvas_tap_enabled(is_loading, error, page_count) && ImGui::IsWindowHovered() &&
+        ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+        !(show_exit && ImGui::IsMouseHoveringRect(exit_min, exit_max)) &&
+        is_tap(io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left], io.MouseDragThreshold)) {
+        const int zone = page_third(io.MousePos.x - origin.x, avail.x);
+        if (zone == 0) {
+            chrome_ = !chrome_;
+            glfwPostEmptyEvent(); // the toolbar was already drawn this frame
+        } else {
+            turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
+        }
+    }
+
     if (done) {
         draw_centered_text("Done - this was the last page of the last chapter.");
     } else if (is_loading) {
@@ -544,9 +563,21 @@ void ReaderView::render(AppState& state) {
         }
         if (!all_ready) {
             const std::string& first = pages[static_cast<std::size_t>(view.first - 1)];
-            draw_centered_text(state.textures.is_failed(first) ? "Page image failed to load" : "Loading page...");
+            const bool failed = state.textures.is_failed(first);
+            // A failed page cannot draw, so announce the failure once per page by opening the chrome:
+            // the page bar and chapter nav are then reachable without the user having to guess that
+            // a centre tap still works. The latch marks the announcement, not the reveal, so a later
+            // centre tap can hide the chrome again and stay hidden.
+            if (failed && failed_shown_ != first) {
+                failed_shown_ = first;
+                if (!chrome_) {
+                    chrome_ = true;
+                    glfwPostEmptyEvent();
+                }
+            }
+            draw_centered_text(failed ? "Page image failed to load" : "Loading page...");
+            ImGui::Dummy(avail);
         } else {
-            ImGuiIO& io = ImGui::GetIO();
             const bool hovered = ImGui::IsWindowHovered();
             const float k = ease_step(io.DeltaTime);
 
@@ -654,20 +685,6 @@ void ReaderView::render(AppState& state) {
                 }
             }
             ImGui::Dummy(avail);
-
-            // Click without drag = the web reader's tap zones (a drag is a pan, not a page turn).
-            // A click on the exit pill must not also turn the page or toggle the chrome.
-            if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
-                !(show_exit && ImGui::IsMouseHoveringRect(exit_min, exit_max)) &&
-                is_tap(io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left], ImGui::GetIO().MouseDragThreshold)) {
-                const int zone = page_third(io.MousePos.x - origin.x, avail.x);
-                if (zone == 0) {
-                    chrome_ = !chrome_;
-                    glfwPostEmptyEvent(); // the toolbar was already drawn this frame
-                } else {
-                    turn(direction_ == Direction::Rtl ? -zone : zone); // rtl mirrors tap zones
-                }
-            }
         }
     }
 
