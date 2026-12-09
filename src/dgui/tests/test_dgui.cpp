@@ -1222,14 +1222,12 @@ TEST_CASE("settings: save body only carries real edits, integers stay numbers") 
     CHECK(*n == 2048.0);
 }
 
-TEST_CASE("reader: the canvas exit shows at chapter end and on the finished-title overlay") {
+TEST_CASE("reader: the canvas exit shows only on the finished-title overlay") {
     // REQ-DGUI-34: the chrome exit is at the window bottom; the canvas pill is the one
-    // affordance a full-page image cannot push out of view.
-    CHECK(dgui::shows_chapter_exit(20, 20, false));
-    CHECK(dgui::shows_chapter_exit(20, 21, false)); // a spread's last screen covers the end
-    CHECK_FALSE(dgui::shows_chapter_exit(20, 10, false));
-    CHECK(dgui::shows_chapter_exit(20, 10, true)); // finished-title overlay
-    CHECK_FALSE(dgui::shows_chapter_exit(0, 0, false)); // empty chapter: nothing to leave from
+    // affordance a full-page image cannot push out of view. A chapter end with a next
+    // chapter keeps the flow (chrome "Next Chapter" covers it), so the pill stays off.
+    CHECK_FALSE(dgui::shows_chapter_exit(false)); // mid-chapter and mid-title chapter ends
+    CHECK(dgui::shows_chapter_exit(true));        // stepped past the last page of the last chapter
 }
 
 TEST_CASE("search: Load more only when the plugin reports hits past the cards shown") {

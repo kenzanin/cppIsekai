@@ -466,8 +466,9 @@ void ReaderView::render(AppState& state) {
     };
 
     // REQ-DGUI-34: the chrome exit sits at the window bottom and a full-page image pushes it out
-    // of view, so at the last page of a chapter the canvas carries its own exit on top of the page.
-    const bool show_exit = shows_chapter_exit(page_count, view.last, done);
+    // of view, so once the reader steps past the last page of the last chapter the canvas carries
+    // its own exit on top of the finished-title overlay.
+    const bool show_exit = shows_chapter_exit(done);
     ImVec2 exit_min(0.0f, 0.0f);
     ImVec2 exit_max(0.0f, 0.0f);
     if (show_exit) {
