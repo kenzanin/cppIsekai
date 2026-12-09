@@ -1,0 +1,14 @@
+{
+  "id": "mangago",
+  "name": "Mangago",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://www.mangago.me",
+  "verify_url": "https://www.mangago.me",
+  "image_referer": "none",
+  "contract_version": 1,
+  "paginates": false,
+  "capabilities": ["search", "detail", "chapters", "pages"],
+  "timeout": 45
+}
