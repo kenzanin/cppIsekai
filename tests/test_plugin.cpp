@@ -773,23 +773,31 @@ TEST_CASE("lua fetch_body pair: err on transport / 4xx, body on 200") {
     std::filesystem::remove("test_fbpair.db", ec);
 }
 
-TEST_CASE("pages: number field is authoritative page order (atsumaru pattern)") {
+TEST_CASE("pages: file stem is authoritative page order, number only a fallback") {
     LogSetup ls;
     Store store("test_pagesort.db");
     plugin::Host host(test_conf());
     host.load_all(store);
 
-    // Scrambled payload like atsumaru's readChapter.pages: numbers 2,0,1 out of order.
+    // Scrambled payload like atsumaru's readChapter.pages: `number` is the
+    // payload index (0,1,2) while the file stem carries reading order.
     const std::string res = host.call(
         "pagesort", "pages",
-        R"({"pages":[{"number":2,"image":"u2"},{"number":0,"image":"u0"},{"number":1,"image":"u1"}]})");
+        R"({"pages":[{"number":0,"image":"27.webp"},{"number":1,"image":"8.webp"},{"number":2,"image":"19.webp"}]})");
     CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
-    const auto p0 = res.find("u0");
-    const auto p1 = res.find("u1");
-    const auto p2 = res.find("u2");
-    CHECK(p0 != std::string::npos);
-    CHECK(p0 < p1);
-    CHECK(p1 < p2);
+    const auto p8 = res.find("8.webp");
+    const auto p19 = res.find("19.webp");
+    const auto p27 = res.find("27.webp");
+    CHECK(p8 != std::string::npos);
+    CHECK(p8 < p19);
+    CHECK(p19 < p27);
+
+    // Hash-named releases have no stem to read: payload order is kept.
+    const std::string hashed = host.call(
+        "pagesort", "pages",
+        R"({"pages":[{"number":0,"image":"b.avif"},{"number":1,"image":"a.avif"}]})");
+    CHECK_MESSAGE(hashed.find("\"ok\":true") != std::string::npos, hashed);
+    CHECK(hashed.find("b.avif") < hashed.find("a.avif"));
 
     // Missing number falls back to array index, mixed with numbered rows.
     const std::string fb = host.call(
@@ -798,6 +806,24 @@ TEST_CASE("pages: number field is authoritative page order (atsumaru pattern)") 
     CHECK(fb.find(R"("b")") != std::string::npos);
     CHECK(fb.find(R"("a")") != std::string::npos);
     CHECK(fb.find(R"("b")") < fb.find(R"("a")")); // number 0 sorts before index fallback 1
+
+    // Equal keys must keep payload order: table.sort is not stable, so
+    // without the index tie-break the same payload answers differently on
+    // every call.
+    std::string tie;
+    for (int i = 0; i < 8; ++i) {
+        tie += (i ? "," : "") + std::string("{\"number\":0,\"image\":\"t") + std::to_string(i) + "\"}";
+    }
+    const std::string ties = host.call("pagesort", "pages", R"({"pages":[)" + tie + "]})");
+    CHECK_MESSAGE(ties.find("\"ok\":true") != std::string::npos, ties);
+    for (int i = 0; i < 8; ++i) {
+        const auto here = ties.find("\"t" + std::to_string(i) + "\"");
+        CHECK_MESSAGE(here != std::string::npos, ties);
+        if (i > 0) {
+            const auto prev = ties.find("\"t" + std::to_string(i - 1) + "\"");
+            CHECK(prev < here); // payload order preserved across equal keys
+        }
+    }
 
     std::error_code ec;
     std::filesystem::remove("test_pagesort.db", ec);

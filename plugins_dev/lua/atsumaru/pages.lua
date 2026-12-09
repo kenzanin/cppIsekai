@@ -21,18 +21,36 @@ return function(params)
   end
   local read = type(data) == "table" and data.readChapter
   local list = type(read) == "table" and read.pages or nil
-  -- p.number is authoritative: the payload order is not guaranteed to be page
-  -- order, and page rows are stored once and served back verbatim.
+  -- Page order: the file stem, not `number`. atsu.moe names pages 0.webp,
+  -- 1.webp, ... in reading order but assigns `number` from the payload index,
+  -- so a payload whose array is shuffled still carries number = 0,1,2,... and
+  -- sorting by it scrambles the chapter (rows are stored once and served
+  -- verbatim). Hash-named releases (avif) have no stem to read, so those keep
+  -- the payload order the site itself renders.
   local rows = {}
+  local all_numbered = true
   for i, p in ipairs(type(list) == "table" and list or {}) do
     local url = image_url(type(p) == "table" and p.image or nil)
     if url ~= "" then
       local n = type(p) == "table" and tonumber(p.number)
-      rows[#rows + 1] = { n = n or i, url = url }
+      -- Basename only: a hash name that ends in a digit must not read as a page
+      -- stem, and bare file names carry no slash.
+      local stem = url:match("([^/]+)$"):match("^(%d+)%.[%w]+$")
+      if stem == nil then
+        all_numbered = false
+      end
+      rows[#rows + 1] = { n = n or i, i = i, stem = tonumber(stem), url = url }
     end
   end
+  -- table.sort is not stable: the payload index breaks ties so the same
+  -- payload always answers the same order.
   table.sort(rows, function(a, b)
-    return a.n < b.n
+    local ka = all_numbered and a.stem or a.n
+    local kb = all_numbered and b.stem or b.n
+    if ka == kb then
+      return a.i < b.i
+    end
+    return ka < kb
   end)
   local out = {}
   for i, r in ipairs(rows) do
