@@ -478,10 +478,9 @@ void DetailView::set_pinned(const HttpClient& client, const std::string& plugin,
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(pin_pending_, gen, request_gen_)) {
             return;
         }
-        pin_pending_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (applied) {
@@ -518,10 +517,9 @@ void DetailView::set_dim(const HttpClient& client, const std::string& plugin, co
 
         const HttpResponse resp = client.post_json("/api/display/dim-blur", payload);
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(dim_pending_, gen, request_gen_)) {
             return;
         }
-        dim_pending_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (resp.ok()) {
@@ -617,10 +615,9 @@ void DetailView::open_enrich(const HttpClient& client, const std::string& plugin
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(enrich_busy_, gen, request_gen_)) {
             return;
         }
-        enrich_busy_ = false;
         enrich_cands_ = std::move(cands);
         enrich_error_ = err.empty() ? std::string{} : std::move(err);
     });
@@ -668,10 +665,9 @@ void DetailView::apply_chosen(const HttpClient& client, const std::string& plugi
         bool reload = false;
         {
             std::lock_guard lock(mutex_);
-            if (gen != request_gen_) {
+            if (!take_reply(enrich_busy_, gen, request_gen_)) {
                 return;
             }
-            enrich_busy_ = false;
             // keep the picker open: per-chip toggling is the point, and the reload
             // below refreshes the chosen highlight from the new detail envelope.
             if (ok) {
@@ -727,10 +723,9 @@ void DetailView::reset_cover(const HttpClient& client, const std::string& plugin
         bool reload = false;
         {
             std::lock_guard lock(mutex_);
-            if (gen != request_gen_) {
+            if (!take_reply(enrich_busy_, gen, request_gen_)) {
                 return;
             }
-            enrich_busy_ = false;
             enrich_kind_ = 0;
             if (ok) {
                 chosen_json_ = "{}";
@@ -790,10 +785,9 @@ void DetailView::refresh_manga(const HttpClient& client, const std::string& plug
         std::string title_hint;
         {
             std::lock_guard lock(mutex_);
-            if (gen != request_gen_) {
+            if (!take_reply(refreshing_, gen, request_gen_)) {
                 return;
             }
-            refreshing_ = false;
             has_online_update_ = true;
             last_online_ = resp.status > 0;
             if (!ok) {
@@ -831,10 +825,9 @@ void DetailView::clear_image_cache(const HttpClient& client, const std::string& 
         const HttpResponse resp = client.post_json("/api/cache/clear-images", payload);
         const bool ok = resp.ok();
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(refreshing_, gen, request_gen_)) {
             return;
         }
-        refreshing_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (!ok) {
@@ -892,10 +885,9 @@ void DetailView::export_cbz(const HttpClient& client, const std::string& plugin,
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(exporting_, gen, request_gen_)) {
             return;
         }
-        exporting_ = false;
         exporting_chapter_.clear();
         has_online_update_ = true;
         last_online_ = resp.status > 0;
@@ -954,10 +946,9 @@ void DetailView::add_to_library(const HttpClient& client, const std::string& plu
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(adding_, gen, request_gen_)) {
             return;
         }
-        adding_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (saved) {
@@ -1087,10 +1078,9 @@ void DetailView::remove_manga(const HttpClient& client, const std::string& plugi
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(removing_, gen, request_gen_)) {
             return;
         }
-        removing_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (ok) {
@@ -1297,10 +1287,9 @@ void DetailView::set_all_read(const HttpClient& client, const std::string& plugi
         }
 
         std::lock_guard lock(mutex_);
-        if (gen != request_gen_) {
+        if (!take_reply(bulk_flag_pending_, gen, request_gen_)) {
             return;
         }
-        bulk_flag_pending_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
         if (applied) {

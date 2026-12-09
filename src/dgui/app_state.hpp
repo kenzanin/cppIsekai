@@ -365,6 +365,24 @@ struct AppState {
 }
 
 /**
+ * \brief Clear a one-shot request latch on its reply, then say whether the reply is still live.
+ *
+ * Every view keeps a bool latch ("a request is in flight") beside a generation counter. The latch
+ * MUST clear for a superseded reply too: when a chapter/title switch bumps the generation while a
+ * request is in flight, clearing only on a live reply left the latch set for good and the view
+ * never issued another request -- the reader stopped saving positions, so no chapter ever flipped
+ * to read. Routing every reply through this helper makes that order non-negotiable.
+ * \param in_flight The view's latch; always cleared.
+ * \param reply_gen Generation the reply belongs to.
+ * \param live_gen The view's current generation.
+ * \return true when the caller may apply the reply's payload.
+ */
+[[nodiscard]] inline bool take_reply(bool& in_flight, std::uint64_t reply_gen, std::uint64_t live_gen) {
+    in_flight = false;
+    return reply_gen == live_gen;
+}
+
+/**
  * \brief Locate one saved title in a GET /api/library envelope.
  */
 /// library-pin: `/api/library` is the only endpoint that carries the saved-row

@@ -1,0 +1,4 @@
+D1: `take_reply(latch, reply_gen, live_gen)` clears the latch unconditionally and returns whether the payload still belongs to the live generation. Every background reply in the views goes through it, so clearing is part of taking the reply instead of a line someone can move below the gate.
+D2: the latch is not reset on load/navigation: a stale reply always arrives (or the connection errors out), so the helper alone is enough; resetting on load would mask a genuinely lost reply.
+D3: `loading_` (chapter/detail fetch) is left on the old ordering. It is re-armed by every load, so a stale reply cannot wedge it, and clearing it early would flash 'loaded' while the new fetch is still running.
+D4: no new test harness for the views (they need a GL/ImGui context); the helper is the tested unit.

@@ -1223,6 +1223,19 @@ TEST_CASE("settings: save body only carries real edits, integers stay numbers") 
     CHECK(*n == 2048.0);
 }
 
+TEST_CASE("take_reply: a superseded reply still frees the one-shot latch") {
+    // The latch is "a request is in flight". A reply that lost the generation race carries
+    // nothing to apply, but it is still the reply: leaving the latch set made the reader stop
+    // POSTing positions (no chapter ever flipped to read) and dead-ended the detail buttons.
+    bool in_flight = true;
+    CHECK_FALSE(dgui::take_reply(in_flight, 7, 8));
+    CHECK_FALSE(in_flight);
+
+    in_flight = true;
+    CHECK(dgui::take_reply(in_flight, 8, 8));
+    CHECK_FALSE(in_flight);
+}
+
 TEST_CASE("reader: the canvas exit shows only on the finished-title overlay") {
     // REQ-DGUI-34: the chrome exit is at the window bottom; the canvas pill is the one
     // affordance a full-page image cannot push out of view. A chapter end with a next

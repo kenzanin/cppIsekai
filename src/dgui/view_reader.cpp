@@ -141,10 +141,9 @@ void ReaderView::save_position(const HttpClient& client, const ReaderTarget& tar
         }
         const HttpResponse resp = client.post_json("/reader/position", body);
         std::lock_guard lock(mutex_);
-        if (gen != gen_) {
+        if (!take_reply(saving_, gen, gen_)) {
             return;
         }
-        saving_ = false;
         if (resp.ok()) {
             saved_page_ = page;
             mark_library_dirty_ = true;
