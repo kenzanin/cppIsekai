@@ -1,0 +1,1 @@
+Search results from plugins are paged, but the mangadot plugin ignored the UI's page/limit params and reported total = #items (28), so both UIs (web pager, desktop Load-more) showed a single page even when the site had thousands of hits (query 'isekai': 1141). The site's /api/search is offset-paged via page=N and reports pagination.total_results; pass both through.

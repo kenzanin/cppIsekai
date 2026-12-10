@@ -1,0 +1,1 @@
+D1: plugin forwards page/limit (defaults 1/28) into the site query; clamp page >= 1. D2: total = pagination.total_results, falling back to #items when absent. D3: all bridge numbers are doubles, so page/limit are rendered with string.format('%d') -- bare concatenation yields '2.0'. UIs unchanged: they already send page+limit and derive page count from data.total.
