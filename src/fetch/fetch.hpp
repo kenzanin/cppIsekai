@@ -2,7 +2,7 @@
 
 /** \file fetch.hpp
  *  \brief The single synchronous fetch gate: one option block, one engine
- *  chosen by [fetch] engine (wreq | curl | rci, change fetch-engine-isekai-req). */
+ *  chosen by [fetch] engine (wreq | curl, change fetch-drop-rci). */
 
 #include <cstdint>
 

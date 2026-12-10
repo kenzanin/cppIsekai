@@ -2,9 +2,8 @@
 
 /** \file fetch_engine.hpp
  *  \brief The HTTP engines behind one C ABI: isekai-req (libisekai_req.so),
- *  dlopened at boot. `[fetch] engine` picks wreq (browser emulation), plain
- *  system libcurl, or rci (curl-impersonate on BoringSSL, dlopened by the
- *  library itself). Cookies stay host-owned (D3). */
+ *  dlopened at boot. `[fetch] engine` picks wreq (browser emulation) or plain
+ *  system libcurl; anything else falls back to wreq. Cookies stay host-owned (D3). */
 
 #include <string>
 #include <string_view>
@@ -13,8 +12,8 @@
 
 namespace fetch {
 
-/** \brief Boot wiring: library path + engine id ("wreq" | "curl" | "rci").
- *  An empty engine keeps wreq; an empty path fails every request loudly. */
+/** \brief Boot wiring: library path + engine id ("wreq" | "curl").
+ *  An empty or unknown engine keeps wreq; an empty path fails every request loudly. */
 void configure_engine(std::string lib_path, std::string engine);
 
 /** \brief Engine id in use ("wreq" by default). */

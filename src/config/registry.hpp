@@ -78,7 +78,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .alias = "",
             .env = "CPPISEKAI_FETCH_PROFILE",
             .def = "chrome116",
-            .doc = "curl-impersonate target; dropdown list from [plugin] fetch_profiles",
+            .doc = "Emulation profile (chrome116, firefox147, ...); dropdown list from [plugin] fetch_profiles",
             .type = Type::Str,
         },
         {
@@ -385,7 +385,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .alias = "",
             .env = "CPPISEKAI_FETCH_ENGINE",
             .def = "wreq",
-            .doc = "HTTP engine for every fetch: wreq (browser emulation) | curl (no fingerprint) | rci (curl-impersonate, needs librust_curl_impersonate_ffi.so)",
+            .doc = "HTTP engine for every fetch: wreq (browser emulation, default) | curl (no fingerprint); anything else runs wreq",
             .type = Type::Str,
         },
     },

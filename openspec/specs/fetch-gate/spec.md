@@ -61,7 +61,7 @@ The renderer branch and the plain-request path MUST keep their current behaviour
 
 ### Requirement: REQ-FETCH-001
 
-The fetch gate MUST route every plugin and image request through the engine library named by `[fetch] lib`, and `[fetch] engine` MUST select the transport: `wreq` (default, browser emulation), `curl` (plain system libcurl, no fingerprint) or `rci` (rust-curl-impersonate, dlopened by the library).
+The fetch gate MUST route every plugin and image request through the engine library named by `[fetch] lib`, and `[fetch] engine` MUST select the transport: `wreq` (default, browser emulation) or `curl` (plain system libcurl, no fingerprint). Any other value MUST log one warning and run `wreq`.
 
 #### Scenario: engine selection
 
@@ -72,6 +72,11 @@ The fetch gate MUST route every plugin and image request through the engine libr
 
 - **WHEN** `[fetch] lib` is empty or the library cannot be loaded
 - **THEN** every request fails with an error naming `fetch_lib` and no fallback engine runs
+
+#### Scenario: retired engine name
+
+- **WHEN** `[fetch] engine = rci` (a name from before the rci drop)
+- **THEN** the boot log warns once and every request runs on `wreq`
 ### Requirement: REQ-FETCH-002
 
 Profile names MUST be resolved by the engine library (`isekai_profile_canonical`); the host MUST NOT keep a profile mapping table. A name the engine cannot resolve MUST fall back to that family's newest profile for `ff*`/`tor*` spellings, and to the engine's newest profile otherwise, with the Chrome ceiling read from the library's own profile list.
