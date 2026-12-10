@@ -106,6 +106,22 @@ struct ChapterItem {
 }
 
 /**
+ * \brief Lowest-numbered chapter, i.e. where a fresh title starts (Web `startOrContinue`).
+ *
+ * Picks by number, not by row: the payload order is not a contract (a site may send
+ * newest-first, oldest-first, or out of order), so min() is the only stable answer.
+ */
+[[nodiscard]] inline const ChapterItem* first_chapter(const std::vector<ChapterItem>& chapters) {
+    const ChapterItem* first = nullptr;
+    for (const auto& ch : chapters) {
+        if (first == nullptr || ch.number < first->number) {
+            first = &ch;
+        }
+    }
+    return first;
+}
+
+/**
  * \brief Read a JSON string-list field (or a bare string) as a vector of names.
  */
 [[nodiscard]] inline std::vector<std::string> json_string_list(const glz::generic::object_t& obj, const char* key) {

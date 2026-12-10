@@ -511,6 +511,21 @@ TEST_CASE("chapter_cbz_ready: only a fully cached chapter exports") {
     CHECK_FALSE(dgui::chapter_cbz_ready(ch));
 }
 
+TEST_CASE("first_chapter: Start Read opens the lowest number, whatever the row order") {
+    const auto ch = [](double n) {
+        dgui::ChapterItem item;
+        item.number = n;
+        return item;
+    };
+    CHECK(dgui::first_chapter({}) == nullptr);
+    // newest-first (what most sites send), oldest-first, and out of order all agree
+    CHECK(dgui::first_chapter({ch(9.0), ch(5.0), ch(1.0)})->number == doctest::Approx(1.0));
+    CHECK(dgui::first_chapter({ch(1.0), ch(5.0), ch(9.0)})->number == doctest::Approx(1.0));
+    CHECK(dgui::first_chapter({ch(5.0), ch(1.0), ch(9.0)})->number == doctest::Approx(1.0));
+    CHECK(dgui::first_chapter({ch(0.0), ch(2.0)})->number == doctest::Approx(0.0)); // prologue counts
+    CHECK(dgui::first_chapter({ch(7.5)})->number == doctest::Approx(7.5));
+}
+
 TEST_CASE("smooth scroll/zoom: exponential easing converges without overshoot") {
     // One frame at 60 fps is a small step; a long frame covers more ground but never past the target.
     const float k60 = dgui::ease_factor(1.0f / 60.0f, 18.0f);

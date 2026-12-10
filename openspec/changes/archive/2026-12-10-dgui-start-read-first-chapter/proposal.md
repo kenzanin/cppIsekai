@@ -1,0 +1,3 @@
+The DGUI Detail view opened the NEWEST chapter for [Start Read], while the Web detail opens the first one. A reader starting a fresh title was dropped at the end of the series and had to page backwards.
+
+Change: [Start Read] targets the lowest-numbered chapter, picked by number (not by row) so the target does not depend on the plugin's payload order. [Continue Read] and the position resume are unchanged.

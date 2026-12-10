@@ -1572,13 +1572,9 @@ void DetailView::render(AppState& state) {
 
     ImGui::Separator();
 
-    // Pick highest-numbered chapter for [Read Latest]
-    const ChapterItem* latest_ch = nullptr;
-    for (const auto& ch : chapters_snap) {
-        if (latest_ch == nullptr || ch.number > latest_ch->number) {
-            latest_ch = &ch;
-        }
-    }
+    // Pick lowest-numbered chapter for [Start Read]: same target as the Web
+    // startOrContinue, so a fresh title reads in order instead of at the newest.
+    const ChapterItem* first_ch = dgui::first_chapter(chapters_snap);
 
     // Cover + Metadata card
     constexpr float kCoverW = 200.0f;
@@ -1654,7 +1650,7 @@ void DetailView::render(AppState& state) {
     ImGui::EndChild();
 
     // Primary read action: resume the stored position when it maps to a loaded
-    // chapter, otherwise start at the newest chapter.
+    // chapter, otherwise start at the first chapter (Web parity).
     const ChapterItem* resume_ch = nullptr;
     if (detail_snap.has_position) {
         for (const auto& ch : chapters_snap) {
@@ -1664,7 +1660,7 @@ void DetailView::render(AppState& state) {
             }
         }
     }
-    const ChapterItem* primary_ch = resume_ch != nullptr ? resume_ch : latest_ch;
+    const ChapterItem* primary_ch = resume_ch != nullptr ? resume_ch : first_ch;
     std::string primary_label = resume_ch != nullptr ? "Continue Read" : "Start Read";
     if (primary_ch != nullptr) {
         primary_label += " (Ch. " + primary_ch->number_text + ")";
