@@ -1,0 +1,5 @@
+Two independent defects, both reported by the user.
+
+1. DGUI chapter table: the Skip toggle sits far right (column 7), away from the chapter it belongs to. It MUST sit immediately after the chapter number so a row reads [number][skip][title].
+
+2. Cross-chapter prefetch dies on titles that publish the same chapter number twice (multi-language or duplicate uploads: mangafire v9792 has 85 rows for 59 distinct numbers). reader::window_parts walks the chapter list by number with ties broken by id, so a second release of the SAME number counts as the "next chapter". Reading release A of ch20 to its last page fills the whole 10-page budget with release B of ch20 instead of ch21 -- the user sees "cache does not spill into the next chapter". The window MUST treat one number as one chapter: after a number has contributed (or when it is the position chapter), later releases of that same number are skipped.

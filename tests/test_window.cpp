@@ -126,6 +126,52 @@ TEST_CASE("window: skipped chapter excluded, window reroutes past it") {
     CHECK(w == want); // no c2 anywhere: nothing to fetch from a skipped chapter
 }
 
+TEST_CASE("window: a duplicate chapter number is one chapter, not two") {
+    // mangafire v9792 publishes every number twice (85 rows, 59 numbers): release
+    // A and B of ch5 share the number but not the page urls. Reading A's last page
+    // must spill into ch6, never into B's pages.
+    const std::map<std::string, std::vector<std::string>> by_id{
+        {"c5a", pages("c5a", 3)}, {"c5b", pages("c5b", 3)}, {"c6", pages("c6", 5)}, {"c7", pages("c7", 5)}};
+    const PagesOf of = [&](const std::string& id) {
+        const auto it = by_id.find(id);
+        return it == by_id.end() ? std::vector<std::string>{} : it->second;
+    };
+    // id order puts c5a before c5b, matching the host's (number, id) sort
+    const std::vector<Chapter> dup{{{"c5a", 5}, {"c5b", 5}, {"c6", 6}, {"c7", 7}}};
+
+    // position = release A's last page: the whole window comes from c6/c7
+    const auto w = reader::next_window(dup, of, Position{"c5a", 3}, {});
+    CHECK(w.front() == "c6/p1");
+    CHECK(w.size() == 10);
+    CHECK(std::none_of(w.begin(), w.end(), [](const std::string& u) { return u.find("c5b/") == 0; }));
+
+    // position = release B (the id-max sibling): still anchored at number 5, and
+    // A sorts before it so it is never walked -- the window starts at c6
+    const auto from_b = reader::next_window(dup, of, Position{"c5b", 3}, {});
+    CHECK(from_b.front() == "c6/p1");
+    CHECK(std::none_of(from_b.begin(), from_b.end(), [](const std::string& u) { return u.find("c5a/") == 0; }));
+
+    // mid-chapter position on A keeps A's own remainder, then c6 (never B); the
+    // 2 + 5 budget leaves 3 slots for c7
+    const auto mid = reader::window_parts(dup, of, Position{"c5a", 1}, {});
+    REQUIRE(mid.size() == 3);
+    CHECK(mid[0].chapter_id == "c5a");
+    CHECK(mid[0].first_page == 2);
+    CHECK(mid[1].chapter_id == "c6");
+    CHECK(mid[2].chapter_id == "c7");
+    CHECK(mid[2].urls.size() == 3);
+
+    // a skipped anchor does not hand the number over to its sibling either
+    const auto skipped_anchor = reader::next_window(dup, of, Position{"c5a", 3}, Skipped{{"c5a", true}});
+    CHECK(skipped_anchor.front() == "c6/p1");
+    CHECK(std::none_of(skipped_anchor.begin(), skipped_anchor.end(),
+                       [](const std::string& u) { return u.find("c5b/") == 0; }));
+
+    // all-unique numbers keep the old behaviour (the guard never fires)
+    const Book unique;
+    CHECK(reader::next_window(unique.ordered, unique.of(), Position{"c1", 5}, {}).front() == "c2/p1");
+}
+
 TEST_CASE("window: position edge cases and the limit") {
     const Book book;
     const auto of = book.of();

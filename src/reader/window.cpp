@@ -1,6 +1,7 @@
 #include "reader/window.hpp"
 
 #include <algorithm>
+#include <optional>
 
 namespace reader {
 
@@ -29,12 +30,28 @@ std::vector<WindowPart> window_parts(const std::vector<Chapter>& chapters, const
         }
     }
 
+    // One chapter NUMBER is one chapter, however many releases carry it. A title
+    // that publishes ch5 twice (multi-language, re-upload) must not spend the
+    // window on the sibling release: reading release A's last page would fill the
+    // budget with release B of ch5 and never reach ch6. Seed with the anchor's
+    // number, then skip any later chapter repeating it.
+    std::optional<double> taken;
+    if (at < ordered.size()) {
+        taken = ordered[at].number;
+    }
+
     std::size_t total = 0;
     for (std::size_t i = at; i < ordered.size() && total < limit; ++i) {
         const Chapter& ch = ordered[i];
+        if (taken && ch.number == *taken && i != at) {
+            continue; // a later release of a number already consumed
+        }
         const auto flag = skipped.find(ch.id);
         if (flag != skipped.end() && flag->second) {
             continue; // skipped: no pages, keep walking
+        }
+        if (!taken) {
+            taken = ch.number;
         }
 
         const std::vector<std::string> pages = pages_of(ch.id);

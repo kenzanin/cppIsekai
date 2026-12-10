@@ -1995,16 +1995,14 @@ void DetailView::render(AppState& state) {
     const ChapterItem* open_chapter = nullptr;
     constexpr ImGuiTableFlags kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                             ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
-    if (ImGui::BeginTable("ChaptersTable", 8, kTableFlags, ImVec2(0.0f, 0.0f))) {
+    if (ImGui::BeginTable("ChaptersTable", static_cast<int>(detail::kChapterColumns.size()), kTableFlags,
+                          ImVec2(0.0f, 0.0f))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 60.0f);
-        ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, 95.0f);
-        ImGui::TableSetupColumn("Pages", ImGuiTableColumnFlags_WidthFixed, 95.0f);
-        ImGui::TableSetupColumn("Cached", ImGuiTableColumnFlags_WidthFixed, 75.0f);
-        ImGui::TableSetupColumn("Read", ImGuiTableColumnFlags_WidthFixed, 52.0f);
-        ImGui::TableSetupColumn("Skip", ImGuiTableColumnFlags_WidthFixed, 52.0f);
-        ImGui::TableSetupColumn("CBZ", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+        for (const auto& col : detail::kChapterColumns) {
+            ImGui::TableSetupColumn(col.label, col.width > 0.0f ? ImGuiTableColumnFlags_WidthFixed
+                                                               : ImGuiTableColumnFlags_WidthStretch,
+                                    col.width);
+        }
         ImGui::TableHeadersRow();
 
         for (std::size_t idx = 0; idx < visible.size(); ++idx) {
@@ -2013,57 +2011,10 @@ void DetailView::render(AppState& state) {
             ImGui::PushID(ch.id.c_str());
             const bool row_busy = ch.action_pending || is_bulk_pending;
 
-            ImGui::TableSetColumnIndex(0);
-            if (ImGui::Selectable(ch.number_text.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
-                                  ImVec2(0.0f, 0.0f)) &&
-                !detail_snap.is_novel) {
-                open_chapter = &ch;
-            }
-            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
-                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
-            }
-
-            ImGui::TableSetColumnIndex(1);
-            if (ImGui::Selectable(ch.title.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
-                                  ImVec2(0.0f, 0.0f)) &&
-                !detail_snap.is_novel) {
-                open_chapter = &ch;
-            }
-            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
-                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
-            }
-
-            ImGui::TableSetColumnIndex(2);
-            ImGui::TextDisabled("%s", ch.date_text.empty() ? "-" : ch.date_text.c_str());
-
-            ImGui::TableSetColumnIndex(3);
-            if (ch.total_pages > 0) {
-                ImGui::Text("%d/%d", ch.read_pages, ch.total_pages);
-            } else if (ch.read_pages > 0) {
-                ImGui::Text("p.%d", ch.read_pages);
-            } else {
-                ImGui::TextDisabled("-");
-            }
-
-            ImGui::TableSetColumnIndex(4);
-            if (ch.cached_pages > 0) {
-                ImGui::Text("%d", ch.cached_pages);
-            } else {
-                ImGui::TextDisabled("-");
-            }
-
-            // Toggle icons: checkbox is the whole control (no label text).
+            // Skip rides beside the number: it describes the chapter, so it belongs
+            // where the eye lands first, not at the far right of the row.
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kSkip));
             ImGui::BeginDisabled(row_busy || detail_snap.is_novel);
-            ImGui::TableSetColumnIndex(5);
-            bool read_checked = ch.is_read;
-            if (ImGui::Checkbox("##done", &read_checked)) {
-                toggle_read(state.client, plugin, manga_id, ch.id, read_checked, active_gen);
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip(ch.is_read ? "Mark unread" : "Mark read");
-            }
-
-            ImGui::TableSetColumnIndex(6);
             bool skip_checked = ch.is_skipped;
             if (ImGui::Checkbox("##skip", &skip_checked)) {
                 toggle_skip(state.client, plugin, manga_id, ch.id, skip_checked, active_gen);
@@ -2073,7 +2024,58 @@ void DetailView::render(AppState& state) {
             }
             ImGui::EndDisabled();
 
-            ImGui::TableSetColumnIndex(7);
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kNumber));
+            if (ImGui::Selectable(ch.number_text.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
+                                  ImVec2(0.0f, 0.0f)) &&
+                !detail_snap.is_novel) {
+                open_chapter = &ch;
+            }
+            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
+                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
+            }
+
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kTitle));
+            if (ImGui::Selectable(ch.title.c_str(), false, ImGuiSelectableFlags_DontClosePopups,
+                                  ImVec2(0.0f, 0.0f)) &&
+                !detail_snap.is_novel) {
+                open_chapter = &ch;
+            }
+            if (ImGui::IsItemHovered() && !detail_snap.is_novel) {
+                ImGui::SetTooltip("Read chapter %s", ch.number_text.c_str());
+            }
+
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kDate));
+            ImGui::TextDisabled("%s", ch.date_text.empty() ? "-" : ch.date_text.c_str());
+
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kPages));
+            if (ch.total_pages > 0) {
+                ImGui::Text("%d/%d", ch.read_pages, ch.total_pages);
+            } else if (ch.read_pages > 0) {
+                ImGui::Text("p.%d", ch.read_pages);
+            } else {
+                ImGui::TextDisabled("-");
+            }
+
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kCached));
+            if (ch.cached_pages > 0) {
+                ImGui::Text("%d", ch.cached_pages);
+            } else {
+                ImGui::TextDisabled("-");
+            }
+
+            // Toggle icons: checkbox is the whole control (no label text).
+            ImGui::BeginDisabled(row_busy || detail_snap.is_novel);
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kRead));
+            bool read_checked = ch.is_read;
+            if (ImGui::Checkbox("##done", &read_checked)) {
+                toggle_read(state.client, plugin, manga_id, ch.id, read_checked, active_gen);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip(ch.is_read ? "Mark unread" : "Mark read");
+            }
+            ImGui::EndDisabled();
+
+            ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kCbz));
             const std::string ch_slug = chapter_dir_slug(ch.number);
             const bool ready = chapter_cbz_ready(ch);
             ImGui::BeginDisabled(!ready || is_exporting);

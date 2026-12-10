@@ -3,11 +3,13 @@
 #include "app_state.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -120,6 +122,46 @@ struct ChapterItem {
     }
     return first;
 }
+
+namespace detail {
+
+/**
+ * \brief Detail chapter table column: label and fixed width (0 = stretch).
+ *
+ * One list drives both TableSetupColumn and TableSetColumnIndex, so moving a
+ * column is a one-line edit here instead of nine scattered indices.
+ */
+struct ChapterColumn {
+    const char* label;
+    float width; // 0 = stretch
+};
+
+/// Cell roles; the value IS the ImGui column index.
+enum class ChapterCell : std::size_t {
+    kNumber = 0,
+    kSkip,
+    kTitle,
+    kDate,
+    kPages,
+    kCached,
+    kRead,
+    kCbz,
+    kCount,
+};
+
+/// Row order: the number and its skip toggle first, then the descriptive cells.
+inline constexpr std::array<ChapterColumn, std::to_underlying(ChapterCell::kCount)> kChapterColumns{{
+    {"#", 60.0f},
+    {"Skip", 52.0f},
+    {"Title", 0.0f},
+    {"Date", 95.0f},
+    {"Pages", 95.0f},
+    {"Cached", 75.0f},
+    {"Read", 52.0f},
+    {"CBZ", 60.0f},
+}};
+
+} // namespace detail
 
 /**
  * \brief Read a JSON string-list field (or a bare string) as a vector of names.

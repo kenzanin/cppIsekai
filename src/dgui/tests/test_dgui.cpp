@@ -499,6 +499,32 @@ TEST_CASE("chapter_dir_slug: cache dir names for whole and fractional chapters")
     CHECK(dgui::chapter_dir_slug(10000.0) == "chx");
 }
 
+TEST_CASE("chapter table columns: skip sits right after the number") {
+    using dgui::detail::ChapterCell;
+    using dgui::detail::kChapterColumns;
+    REQUIRE(kChapterColumns.size() == std::to_underlying(ChapterCell::kCount));
+    // [number][skip][title] -- the reported order
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kNumber)].label) == "#");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kSkip)].label) == "Skip");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kTitle)].label) == "Title");
+    CHECK(std::to_underlying(ChapterCell::kSkip) == std::to_underlying(ChapterCell::kNumber) + 1);
+    // the rest keeps its order
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kDate)].label) == "Date");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kPages)].label) == "Pages");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kCached)].label) == "Cached");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kRead)].label) == "Read");
+    CHECK(std::string(kChapterColumns[std::to_underlying(ChapterCell::kCbz)].label) == "CBZ");
+    // exactly one stretch column (the title); the rest are fixed
+    int stretch = 0;
+    for (const auto& col : kChapterColumns) {
+        if (col.width <= 0.0f) {
+            ++stretch;
+        }
+    }
+    CHECK(stretch == 1);
+    CHECK(kChapterColumns[std::to_underlying(ChapterCell::kTitle)].width == 0.0f);
+}
+
 TEST_CASE("chapter_cbz_ready: only a fully cached chapter exports") {
     dgui::ChapterItem ch;
     ch.total_pages = 20;
