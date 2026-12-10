@@ -7,8 +7,10 @@
 -- which answers only a browser session standing on that chapter's reader page
 -- (reader cookie plus a server-side "opened" record); a plain fetch 403s even
 -- with the cookies, so the list is fetched in-page from the daemon's browser.
--- No genres capability: the browse taxonomy is client-rendered and the site
--- exposes no list endpoint. Envelope { ok, data | error }.
+-- No genres capability: the browse taxonomy is client-rendered, the site
+-- exposes no list endpoint, and it ignores genre params anyway (`?genre[0]=`
+-- and `?tags=` both return the plain first browse page). Envelope { ok, data |
+-- error }.
 local SITE = "https://webnex.cc"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local SITE_PAGE = 36 -- cover-grid cards per browse page
