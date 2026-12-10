@@ -115,8 +115,11 @@ void register_admin_system(Ctx& c) {
                 _exit(1);
             }
             std::string exe(exe_buf, static_cast<std::size_t>(n));
-            // Rebuilt binary since boot: kernel marks the old path " (deleted)".
-            // Strip it and re-exec the current file on disk instead.
+            // Rebuilt binary since boot: the kernel reports the link-time inode
+            // path, and xmake links to a temp name that it renames afterwards
+            // (".cppIsekai.123 (deleted)"). Stripping the marker then points at a
+            // file that never existed, so keep it only as the first try and fall
+            // back to argv[0] (cwd is unchanged since boot).
             const std::string deleted = " (deleted)";
             if (exe.size() > deleted.size() && exe.ends_with(deleted)) {
                 exe.erase(exe.size() - deleted.size());
@@ -133,6 +136,10 @@ void register_admin_system(Ctx& c) {
             }
             args.push_back(nullptr);
             execv(exe.c_str(), args.data());
+            char resolved[4096];
+            if (!raw.empty() && realpath(raw.data(), resolved) != nullptr) {
+                execv(resolved, args.data());
+            }
             _exit(127);
         }
         crow::json::wvalue out;

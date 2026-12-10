@@ -139,6 +139,6 @@ int main(int argc, char** argv) {
     browser::shutdown(); // app-owned child only; adopted externals survive (D12)
     assets::shutdown();  // drop in-memory assets + temp tray icon
     if (tray::restart_requested) // tray-initiated: respawn once teardown is done
-        tray::detail::spawn("exec ./run-cppIsekai.sh restart >>/tmp/cppisekai-restart.log 2>&1");
+        tray::detail::spawn("exec ./run-cppIsekai.sh --restart >>/tmp/cppisekai-restart.log 2>&1");
     running.store(false);
 }
