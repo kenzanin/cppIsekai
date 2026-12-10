@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -105,6 +106,60 @@ struct ChapterItem {
  */
 [[nodiscard]] inline bool chapter_cbz_ready(const ChapterItem& ch) {
     return ch.total_pages > 0 && ch.cached_pages >= ch.total_pages;
+}
+
+/**
+ * \brief Merge one /chapter/state entry into a chapter row.
+ *
+ *  A row with a toggle in flight keeps its optimistic flags: a poll that lands
+ *  between the click and the POST reply must not undo it. Counters always
+ *  merge -- they are a disk fact the user asked to watch.
+ */
+inline void merge_chapter_state(ChapterItem& ch, bool skipped, bool read, int read_pages, int total_pages,
+                                int cached_pages) {
+    if (!ch.action_pending) {
+        ch.is_skipped = skipped;
+        ch.is_read = read;
+        ch.read_pages = read_pages;
+    }
+    ch.total_pages = total_pages;
+    ch.cached_pages = cached_pages;
+}
+
+/**
+ * \brief True when the counters poll may start this frame (REQ-DGUI-36).
+ *
+ *  Armed by a reader position save, and only while the load has settled: the
+ *  ids a poll asks about must be the ones on screen. Detail is the only caller,
+ *  so "Detail is not the active view" needs no check here.
+ */
+[[nodiscard]] inline bool counters_poll_due(bool armed, bool in_flight, bool loading, bool has_chapters,
+                                            std::chrono::steady_clock::duration since_last) {
+    return armed && !in_flight && !loading && has_chapters && since_last >= std::chrono::seconds(2);
+}
+
+/** \brief How long the counters poll keeps asking after the last movement.
+ *
+ *  The prefetch worker walks its window sequentially, so a quiet sample proves
+ *  nothing: the reload's own /chapter/state lands before the worker writes
+ *  anything, and a slow site can stay quiet for tens of seconds between files.
+ *  The poll therefore disarms on elapsed time since the counters last moved,
+ *  not on the first quiet sample (REQ-DGUI-36). */
+inline constexpr std::chrono::seconds kCountersGrace{30};
+
+/** \brief True once the counters have sat still for the whole grace window. */
+[[nodiscard]] inline bool counters_settled(std::chrono::steady_clock::time_point last_move,
+                                           std::chrono::steady_clock::time_point now) {
+    return now - last_move >= kCountersGrace;
+}
+
+/** \brief Sum of the cached counters, the "did anything move?" signal for the poll. */
+[[nodiscard]] inline int total_cached_pages(const std::vector<ChapterItem>& chapters) {
+    int sum = 0;
+    for (const auto& ch : chapters) {
+        sum += ch.cached_pages;
+    }
+    return sum;
 }
 
 /**
@@ -598,6 +653,22 @@ private:
                      const std::string& chapter_id, bool next_read, std::uint64_t gen);
     void set_all_read(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_read,
                       std::uint64_t gen);
+    // REQ-DGUI-36: re-read the per-chapter counters while the prefetch worker is
+    // still filling them. One POST /chapter/state for the whole table.
+    void poll_counters(const HttpClient& client, const std::string& plugin, const std::string& id,
+                       std::uint64_t gen);
+
+public:
+    /** \brief True while the counters poll is still following the prefetch worker.
+     *
+     *  The event-driven loop sleeps on glfwWaitEvents, so the poll needs its own
+     *  wake-up: main.cpp asks for frames while this is true. */
+    [[nodiscard]] bool counters_polling() const {
+        std::lock_guard lock(mutex_);
+        return counters_armed_ || poll_in_flight_;
+    }
+
+private:
     void set_pinned(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_pinned,
                     std::uint64_t gen);
     void set_dim(const HttpClient& client, const std::string& plugin, const std::string& id, bool next_dim,
@@ -653,6 +724,13 @@ private:
     std::string status_msg_;
     DetailMetadata detail_;
     std::vector<ChapterItem> chapters_;
+    // REQ-DGUI-36: armed by a reader position save, cleared when Detail is left.
+    // The prefetch worker keeps writing after the save returns, so one reload
+    // cannot observe the files; this polls until the counters stop moving.
+    bool counters_armed_ = false;
+    bool poll_in_flight_ = false;
+    std::chrono::steady_clock::time_point last_move_{}; // last poll that saw the counters advance
+    std::chrono::steady_clock::time_point last_poll_{};
     char filter_buf_[256] = {};
     BackgroundWorker worker_;
 };

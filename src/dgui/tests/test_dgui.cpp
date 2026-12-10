@@ -552,6 +552,77 @@ TEST_CASE("first_chapter: Start Read opens the lowest number, whatever the row o
     CHECK(dgui::first_chapter({ch(7.5)})->number == doctest::Approx(7.5));
 }
 
+TEST_CASE("counters poll: armed by a position save, throttled, stops without chapters") {
+    using namespace std::chrono;
+    const auto due = [](bool armed, bool in_flight, bool loading, bool has_chapters, seconds since) {
+        return dgui::counters_poll_due(armed, in_flight, loading, has_chapters, since);
+    };
+    CHECK(due(true, false, false, true, seconds(2))); // armed and settled: poll
+    CHECK_FALSE(due(true, false, false, true, seconds(1))); // throttled
+    CHECK_FALSE(due(false, false, false, true, seconds(30))); // not armed: never
+    CHECK_FALSE(due(true, true, false, true, seconds(30))); // a poll is already out
+    CHECK_FALSE(due(true, false, true, true, seconds(30))); // the load has not landed
+    CHECK_FALSE(due(true, false, false, false, seconds(30))); // nothing to ask about
+}
+
+TEST_CASE("merge_chapter_state: counters follow, a pending toggle keeps its optimistic flags") {
+    dgui::ChapterItem ch;
+    ch.cached_pages = 3;
+    ch.total_pages = 20;
+
+    // The prefetch spill filled chapter N+1: cached advances even with no total yet.
+    dgui::merge_chapter_state(ch, false, false, 0, 0, 8);
+    CHECK(ch.cached_pages == 8);
+    CHECK(ch.total_pages == 0);
+
+    // A skip click in flight: the poll must not undo it, but counters still merge.
+    ch.action_pending = true;
+    ch.is_skipped = true;
+    ch.is_read = false;
+    ch.read_pages = 5;
+    dgui::merge_chapter_state(ch, false, true, 9, 20, 12);
+    CHECK(ch.is_skipped);
+    CHECK_FALSE(ch.is_read);
+    CHECK(ch.read_pages == 5);
+    CHECK(ch.cached_pages == 12);
+    CHECK(ch.total_pages == 20);
+
+    // No toggle pending: flags merge too.
+    ch.action_pending = false;
+    dgui::merge_chapter_state(ch, false, true, 9, 20, 20);
+    CHECK_FALSE(ch.is_skipped);
+    CHECK(ch.is_read);
+    CHECK(ch.read_pages == 9);
+    CHECK(dgui::chapter_cbz_ready(ch));
+}
+
+TEST_CASE("counters poll: grace runs from the last movement, not the first quiet sample") {
+    // The reload's own /chapter/state sample lands before the worker writes
+    // anything, so the first polls are quiet by construction (REQ-DGUI-36).
+    using clock = std::chrono::steady_clock;
+    const auto t0 = clock::time_point{};
+    CHECK_FALSE(dgui::counters_settled(t0, t0));
+    CHECK_FALSE(dgui::counters_settled(t0, t0 + std::chrono::seconds(2)));
+    CHECK_FALSE(dgui::counters_settled(t0, t0 + dgui::kCountersGrace - std::chrono::seconds(1)));
+    CHECK(dgui::counters_settled(t0, t0 + dgui::kCountersGrace));
+    // A slow site writes a file every few seconds: movement re-arms the grace.
+    const auto moved = t0 + std::chrono::seconds(20);
+    CHECK_FALSE(dgui::counters_settled(moved, moved + std::chrono::seconds(10)));
+    CHECK(dgui::counters_settled(moved, moved + dgui::kCountersGrace));
+    // Long enough to cover a 10-page window at the observed ~1 file / 2s.
+    CHECK(dgui::kCountersGrace >= std::chrono::seconds(20));
+}
+
+TEST_CASE("total_cached_pages: the poll's did-anything-move signal") {
+    const auto ch = [](int cached) {
+        dgui::ChapterItem item;
+        item.cached_pages = cached;
+        return item;
+    };
+    CHECK(dgui::total_cached_pages({}) == 0);
+    CHECK(dgui::total_cached_pages({ch(0), ch(3), ch(7)}) == 10);
+}
+
 TEST_CASE("smooth scroll/zoom: exponential easing converges without overshoot") {
     // One frame at 60 fps is a small step; a long frame covers more ground but never past the target.
     const float k60 = dgui::ease_factor(1.0f / 60.0f, 18.0f);

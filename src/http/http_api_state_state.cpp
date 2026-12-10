@@ -2,6 +2,7 @@
 
 #include "cache/slug.hpp"
 #include "plugin/url_codec.hpp"
+#include "state_fields.hpp"
 
 #include <filesystem>
 #include <map>
@@ -107,10 +108,14 @@ void register_state_state(Ctx& c) {
                     out[id]["read"] = r->second;
                 }
                 const int t = plugin.empty() ? 0 : store.chapter_pages_count(plugin, slug, id);
-                if (t > 0) {
-                    out[id]["total"] = t;
-                    // a cleared chapter reads 0 cached, not an absent field ('-')
-                    out[id]["cached"] = cached_for(id).value_or(0);
+                // cached is a disk fact, total a store fact: a chapter the prefetch
+                // worker filled but the reader never opened has files and no rows.
+                const ChapterCacheFields fields = chapter_cache_fields(t, cached_for(id));
+                if (fields.total) {
+                    out[id]["total"] = *fields.total;
+                }
+                if (fields.cached) {
+                    out[id]["cached"] = *fields.cached;
                 }
             }
             return 0;

@@ -292,11 +292,8 @@ void apply_chapter_state_payload(const std::string& body, std::vector<ChapterIte
         }
         ChapterItem& ch = chapters[idx_it->second];
         const auto& st = val.get_object();
-        ch.is_skipped = json_bool(st, "skip", ch.is_skipped);
-        ch.is_read = json_bool(st, "done", ch.is_read);
-        ch.read_pages = json_int(st, "read", 0);
-        ch.total_pages = json_int(st, "total", 0);
-        ch.cached_pages = json_int(st, "cached", 0);
+        merge_chapter_state(ch, json_bool(st, "skip", ch.is_skipped), json_bool(st, "done", ch.is_read),
+                            json_int(st, "read", 0), json_int(st, "total", 0), json_int(st, "cached", 0));
     }
 }
 
@@ -346,6 +343,51 @@ std::string format_bytes(std::size_t bytes) {
 }
 
 } // namespace
+
+void DetailView::poll_counters(const HttpClient& client, const std::string& plugin, const std::string& id,
+                               std::uint64_t gen) {
+    std::vector<std::string> ids;
+    {
+        std::lock_guard lock(mutex_);
+        ids.reserve(chapters_.size());
+        for (const auto& ch : chapters_) {
+            ids.push_back(ch.id);
+        }
+    }
+    if (ids.empty()) {
+        return;
+    }
+    detail::ChapterStateRequest req;
+    req.plugin = plugin;
+    req.slug = id;
+    req.ids = std::move(ids);
+    worker_.post([this, client, req = std::move(req), gen]() {
+        std::string payload;
+        if (glz::write_json(req, payload) != glz::error_code::none) {
+            std::lock_guard lock(mutex_);
+            poll_in_flight_ = false;
+            return;
+        }
+        const HttpResponse resp = client.post_json("/chapter/state", payload);
+        std::lock_guard lock(mutex_);
+        poll_in_flight_ = false;
+        // A stale poll (title switched) drops its body; a failed poll keeps the
+        // counters already on screen (REQ-DGUI-36).
+        if (gen != request_gen_ || !resp.ok()) {
+            return;
+        }
+        const int before = total_cached_pages(chapters_);
+        apply_chapter_state_payload(resp.body, chapters_);
+        // A quiet sample proves nothing -- the worker walks its window one fetch
+        // at a time and the reload's own sample lands before it writes. Keep
+        // asking until the counters have sat still for the grace window.
+        if (total_cached_pages(chapters_) != before) {
+            last_move_ = std::chrono::steady_clock::now();
+        } else if (counters_settled(last_move_, std::chrono::steady_clock::now())) {
+            counters_armed_ = false;
+        }
+    });
+}
 
 void DetailView::load_manga(const HttpClient& client, const SelectedManga& target, std::uint64_t gen) {
     worker_.post([this, client, target, gen]() {
@@ -1361,6 +1403,7 @@ void DetailView::render(AppState& state) {
     bool is_adding = false;
     bool is_migrating = false;
     bool is_bulk_pending = false;
+    bool poll_now = false;
     bool in_library = false;
     bool pinned = false;
     bool is_pin_pending = false;
@@ -1402,6 +1445,11 @@ void DetailView::render(AppState& state) {
             chosen_json_ = "{}";
         }
 
+        if (selection_changed) {
+            counters_armed_ = false; // the old title's prefetch is not this table's
+            poll_in_flight_ = false;
+            last_move_ = {};
+        }
         const bool has_selection = !state.selected_manga.id.empty();
         if (detail_needs_reload(selection_changed, state.position_dirty, has_selection)) {
             // The reader moved the position and the per-chapter read/cache counters
@@ -1410,6 +1458,12 @@ void DetailView::render(AppState& state) {
             // would then reopen -- and re-save -- the chapter the user already left.
             state.position_dirty = false;
             if (!selection_changed) {
+                // REQ-DGUI-36: the prefetch worker is still writing the window's
+                // spill into chapter N+1 when this reload lands, so one read cannot
+                // see those files. Arm the counters poll to follow them.
+                counters_armed_ = true;
+                last_move_ = std::chrono::steady_clock::now(); // grace runs from the save, not from a stale sample
+                last_poll_ = std::chrono::steady_clock::now();
                 ++request_gen_; // a same-title reload must invalidate the load already in flight
             }
             loading_ = true;
@@ -1417,6 +1471,14 @@ void DetailView::render(AppState& state) {
             target = state.selected_manga;
         } else if (!has_selection) {
             loading_ = false; // selection cleared: nothing is in flight
+        }
+        // Detail is the only caller, so leaving the view simply stops the poll;
+        // the arm survives and resumes when the user comes back.
+        if (counters_poll_due(counters_armed_, poll_in_flight_, loading_, !chapters_.empty(),
+                              std::chrono::steady_clock::now() - last_poll_)) {
+            poll_in_flight_ = true;
+            last_poll_ = std::chrono::steady_clock::now();
+            poll_now = true;
         }
 
         active_gen = request_gen_;
@@ -1446,6 +1508,9 @@ void DetailView::render(AppState& state) {
 
     if (trigger_load) {
         load_manga(state.client, target, active_gen);
+    }
+    if (poll_now) {
+        poll_counters(state.client, state.selected_manga.plugin, state.selected_manga.id, active_gen);
     }
 
     if (state.selected_manga.plugin.empty() || state.selected_manga.id.empty()) {

@@ -254,8 +254,13 @@ int main(int argc, char** argv) {
         while (!glfwWindowShouldClose(window)) {
             // Smooth scroll/zoom keeps asking for frames until the canvas settles; a timeout (not
             // glfwPostEmptyEvent) bounds the animation to ~120 fps instead of spinning flat out.
+            // REQ-DGUI-36: the counters poll follows a prefetch worker that keeps writing
+            // after the reader saved its position, so Detail asks for a slow wake-up (the poll
+            // runs every 2s) while it is armed.
             if (reader_view.animating()) {
                 glfwWaitEventsTimeout(1.0 / 120.0);
+            } else if (state.active_view == dgui::View::Detail && detail_view.counters_polling()) {
+                glfwWaitEventsTimeout(0.25);
             } else {
                 glfwWaitEvents();
             }

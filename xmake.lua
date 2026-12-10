@@ -373,6 +373,12 @@ cxx_bin("test_routes", {
     test = true,
 })
 
+cxx_bin("test_state_fields", {
+    files = {"tests/test_state_fields.cpp"},
+    incs = {"src"},
+    test = true,
+})
+
 cxx_bin("test_gridjs", {
     files = {"tests/test_gridjs.cpp"},
     defs = {'CPPISEKAI_GRID_SRC="$(projectdir)/templates/grid_body.mustache"'},
