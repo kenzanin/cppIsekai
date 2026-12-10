@@ -38,6 +38,18 @@ local chapters_of = function(rows)
   return out
 end
 
+-- search_params builds the site's query string; total_of picks total_results.
+local search_params = function(p)
+  local page = math.max(1, tonumber(p.page) or 1)
+  return "search=" .. host.url_encode(tostring(p.q or ""))
+      .. "&limit=" .. string.format("%d", tonumber(p.limit) or 28)
+      .. "&page=" .. string.format("%d", page)
+end
+
+local total_of = function(pg, n)
+  return (type(pg) == "table" and tonumber(pg.total_results)) or n
+end
+
 function handle(req)
   local p = req.params or {}
   if req.method == "names_of" then
@@ -45,6 +57,12 @@ function handle(req)
   end
   if req.method == "chapters_of" then
     return { ok = true, data = chapters_of(p.rows or {}) }
+  end
+  if req.method == "search_params" then
+    return { ok = true, data = { params = search_params(p) } }
+  end
+  if req.method == "total_of" then
+    return { ok = true, data = { total = total_of(p.pg, tonumber(p.n) or 0) } }
   end
   return { ok = false, error = "unknown method" }
 end

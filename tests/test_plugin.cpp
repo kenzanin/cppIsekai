@@ -986,6 +986,30 @@ TEST_CASE("mangadot: credited-name decode and group-upload dedupe") {
     CHECK(res.find("Chapter 1.0") != std::string::npos);       // title kept
     CHECK(res.find("Chapter 2") != std::string::npos);         // %g fallback
 
+    // Search paging pass-through: the UI sends page+limit and derives its
+    // pager from data.total, so the plugin must forward them (site API is
+    // offset-paged) and report the site's total_results. Numbers arrive as
+    // floats from the JSON bridge (2 -> 2.0) -- %d, never bare concatenation.
+    const auto sp = [&](const std::string& fields) {
+        const std::string res =
+            host.call("mangadot", "search_params", "{" + fields + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(sp("\"q\":\"isekai\",\"page\":2,\"limit\":24}")
+              .find("\"params\":\"search=isekai&limit=24&page=2\"") != std::string::npos);
+    CHECK(sp("\"q\":\"x\"}").find("\"params\":\"search=x&limit=28&page=1\"") != std::string::npos);
+    CHECK(sp("\"q\":\"x\",\"page\":0}").find("page=1") != std::string::npos);
+    CHECK(sp("\"q\":\"x\",\"page\":\"junk\"}").find("page=1") != std::string::npos);
+    CHECK(sp("\"q\":\"x\",\"page\":2}").find("page=2") != std::string::npos); // float 2.0 -> "2"
+
+    const auto total_of = [&](const std::string& pg, int n) {
+        return host.call("mangadot", "total_of",
+                         "{\"pg\":" + pg + ",\"n\":" + std::to_string(n) + "}");
+    };
+    CHECK(total_of("{\"total_results\":1141}", 28).find("\"total\":1141") != std::string::npos);
+    CHECK(total_of("{}", 28).find("\"total\":28") != std::string::npos); // #items fallback
+
     std::error_code ec;
     std::filesystem::remove("test_mangadot.db", ec);
 }

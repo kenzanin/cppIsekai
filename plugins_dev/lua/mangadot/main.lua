@@ -75,9 +75,15 @@ local function genre_param(p)
   return tostring(raw)
 end
 
+-- page/limit pass through: the site's API is offset-paged (page N + limit),
+-- and total comes from pagination.total_results, not #items -- the UI pager
+-- divides total by its own page size, so the site's total_pages (at a
+-- different page size) is never echoed back.
 local search = function(p)
   local q = host.url_encode(tostring(p.q or p.query or p.title or p.name or ""))
-  local parts = { "search=" .. q, "limit=28" }
+  local page = math.max(1, tonumber(p.page) or 1)
+  local parts = { "search=" .. q, "limit=" .. string.format("%d", tonumber(p.limit) or 28),
+                  "page=" .. string.format("%d", page) }
   local g = genre_param(p)
   if g ~= "" then
     parts[#parts + 1] = "genres=" .. host.url_encode(g)
@@ -92,7 +98,8 @@ local search = function(p)
       items[#items + 1] = manga_item(m)
     end
   end
-  return { ok = true, data = { items = items, total = #items } }
+  local pg = type(doc) == "table" and doc.pagination or {}
+  return { ok = true, data = { items = items, total = tonumber(pg.total_results) or #items } }
 end
 
 local detail = function(p)
