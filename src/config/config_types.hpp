@@ -60,7 +60,7 @@ struct Config {
     std::string tray_dgui_label;    // [tray] dgui_label: launch-desktop-UI entry
     std::string assets_path;        // [assets] path: zip archive or folder root, empty = repo layout
     std::string fetch_lib;         // [fetch] lib: isekai-req engine library, empty = error at use
-    std::string fetch_engine;      // [fetch] engine: wreq | curl | rci
+    std::string fetch_engine;      // [fetch] engine: wreq | curl
 };
 
 // Per-knob CLI state. Explicit = opt->count() > 0 (D7), never value comparison;
