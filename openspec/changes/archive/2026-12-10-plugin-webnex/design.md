@@ -1,0 +1,1 @@
+Four HTTP shapes and one browser call: browse for search, the manga page for detail, the same page paginated for chapters, and an in-page fetch of the reader pages endpoint. Every parse is an RE2 pattern anchored on a class attribute, which the escaped flight payload never contains.

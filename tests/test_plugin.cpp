@@ -252,7 +252,7 @@ TEST_CASE("host tools: log + now") {
     CHECK(t <= static_cast<long long>(after) + 2);
 }
 
-TEST_CASE("http.fetch via curl-impersonate") {
+TEST_CASE("http.fetch through the engine gate") {
     LogSetup ls;
     Store store("test_plugin_fetch.db");
     plugin::Config c = test_conf();
@@ -1012,4 +1012,106 @@ TEST_CASE("mangadot: credited-name decode and group-upload dedupe") {
 
     std::error_code ec;
     std::filesystem::remove("test_mangadot.db", ec);
+}
+
+// webnex: server-rendered Next.js HTML where the RSC flight payload repeats
+// every string escaped in <script>, series facts hide in a badge row, and the
+// chapter list pages 50 at a time with one row per uploading group (verbatim
+// blocks from the plugin; markup captured from webnex.cc).
+TEST_CASE("webnex: cover cards, badge facts, and group-upload dedupe") {
+    LogSetup ls;
+    Store store("test_webnex.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto ej = [](const std::string& s) {
+        std::string out;
+        for (const char c : s) {
+            if (c == '"') {
+                out += "\\\"";
+            } else if (c == '\n') {
+                out += "\\n";
+            } else {
+                out += c;
+            }
+        }
+        return out;
+    };
+    const auto call = [&](const char* method, const std::string& key, const std::string& val) {
+        const std::string res = host.call("webnex", method, "{\"" + key + "\":\"" + ej(val) + "\"}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Two real grid cards; the cover is absolute on the image host, the id is
+    // the /manga/ slug the detail and chapter calls take.
+    const std::string cards_html =
+        "<ol class=\"card-grid\"><li class=\"card-item\"><article class=\"card\">"
+        "<a class=\"card-link\" href=\"/manga/dungeon-l0k5mttgb8\"><span class=\"card-cover\">"
+        "<img src=\"https://images.webnex.cc/catalog/v1/covers/manga-dungeon-manga-224dd/87a8.png\""
+        " alt=\"DUNGEON cover\" class=\"cover-img\"/></span><h3 class=\"card-title\">DUNGEON</h3></a>"
+        "</article></li>"
+        "<li class=\"card-item\"><article class=\"card\">"
+        "<a class=\"card-link\" href=\"/manga/dungeon-lily-sux6rfopa9\"><span class=\"card-cover\">"
+        "<img src=\"https://images.webnex.cc/catalog/v1/covers/manga-dungeon-lily/725b.jpg\""
+        " alt=\"Dungeon Lily cover\" class=\"cover-img\"/></span>"
+        "<h3 class=\"card-title\">Dungeon Lily</h3></a></article></li></ol>";
+    const std::string items = call("cards", "html", cards_html);
+    CHECK(items.find("\"id\":\"dungeon-l0k5mttgb8\"") != std::string::npos);
+    CHECK(items.find("\"name\":\"Dungeon Lily\"") != std::string::npos);
+    CHECK(items.find("\"url\":\"https://webnex.cc/manga/dungeon-lily-sux6rfopa9\"") != std::string::npos);
+    CHECK(items.find("/covers/manga-dungeon-lily/725b.jpg") != std::string::npos);
+
+    // Series facts: the shared normalizer passes unknown words through, so a
+    // "Manga" badge must not win — only canonical statuses count.
+    const std::string badges =
+        "<ul class=\"series-badges\" aria-label=\"Series facts\"><li class=\"series-badge is-good\">"
+        "<span class=\"dot dot-good\"></span>Ongoing</li>"
+        "<li><a class=\"series-badge\" href=\"/browse?kind=manga\">Manga</a></li>"
+        "<li><a class=\"series-badge\" href=\"/browse?from=2023&amp;to=2023\">2023</a></li>"
+        "<li class=\"series-badge\">Japanese</li></ul>";
+    const std::string facts = call("badge_facts", "html", badges);
+    CHECK(facts.find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(facts.find("\"year\":2023") != std::string::npos);
+    CHECK(call("badge_facts", "html", "<ul class=\"series-badges\"><li>Manga</li>"
+                                        "<li>Completed</li></ul>")
+              .find("\"status\":\"Completed\"") != std::string::npos);
+    CHECK(call("badge_facts", "html", "<ul class=\"series-badges\"><li>Manga</li></ul>")
+              .find("\"status\":\"\"") != std::string::npos);
+
+    // Same chapter 47 uploaded by two groups, then 47.5: first row wins, the
+    // read path keeps its query string out of the id, output sorts ascending.
+    const std::string rows =
+        "<ol class=\"ch-list\">"
+        "<li class=\"ch-row\"><a class=\"ch-link\" href=\"/read/9s518e59kn-adr2h3wo?group=Yen%20Press\">"
+        "<span class=\"ch-num\"><span aria-hidden=\"true\">Ch. </span>"
+        "<span class=\"visually-hidden\">Chapter </span>47</span></a>"
+        "<div class=\"ch-meta\"><span class=\"ch-credit-group\">HAMASCANS</span>"
+        "<time class=\"ch-time\" dateTime=\"2026-10-18T17:12:32.000Z\">1mo ago</time></div></li>"
+        "<li class=\"ch-row\"><a class=\"ch-link\" href=\"/read/9s518e59kn-6okgqrfb?group=Other\">"
+        "<span class=\"ch-num\"><span aria-hidden=\"true\">Ch. </span>"
+        "<span class=\"visually-hidden\">Chapter </span>47</span></a></li>"
+        "<li class=\"ch-row\"><a class=\"ch-link\" href=\"/read/9s518e59kn-zzz\">"
+        "<span class=\"ch-num\"><span aria-hidden=\"true\">Ch. </span>"
+        "<span class=\"visually-hidden\">Chapter </span>47.5</span></a></li></ol>";
+    const std::string chapters = call("chapters_of", "html", rows);
+    CHECK(chapters.find("\"id\":\"9s518e59kn-adr2h3wo\"") != std::string::npos);
+    CHECK(chapters.find("6okgqrfb") == std::string::npos); // duplicate dropped
+    CHECK(chapters.find("\"title\":\"Chapter 47\"") != std::string::npos);
+    CHECK(chapters.find("\"number\":47.5") != std::string::npos);
+    CHECK(chapters.find("\"number\":47") < chapters.find("\"number\":47.5"));
+    CHECK(chapters.find("\"release_at\":1792") != std::string::npos); // 2026-10-18 UTC
+
+    // Pages JSON: relative /api/image/ entries resolve against the site, the
+    // absolute images.webnex.cc ones pass through unchanged.
+    const std::string pages = call("pages_of", "text",
+        "{\"pages\":[\"/api/image/official/AQAA/x/001.webp\","
+        "\"https://images.webnex.cc/catalog/v1/chapter-pages/dc/dcf9.jpg\"]}");
+    CHECK(pages.find("\"https://webnex.cc/api/image/official/AQAA/x/001.webp\"") != std::string::npos);
+    CHECK(pages.find("\"https://images.webnex.cc/catalog/v1/chapter-pages/dc/dcf9.jpg\"") != std::string::npos);
+    CHECK(host.call("webnex", "pages_of", "{\"text\":\"not json\"}")
+              .find("\"ok\":false") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_webnex.db", ec);
 }
