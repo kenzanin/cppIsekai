@@ -1014,6 +1014,72 @@ TEST_CASE("mangadot: credited-name decode and group-upload dedupe") {
     std::filesystem::remove("test_mangadot.db", ec);
 }
 
+// mangataro: the site's /browse filter chips carry data-value="<id>" + label;
+// re2.find_all yields the whole match as m[1], so the captures start at m[2].
+// Search windows the site's fixed 24-row POST pages, so the host (page, limit)
+// pair must map onto a site page + row offset (verbatim blocks from the
+// plugin; markup captured from mangataro.org/browse).
+TEST_CASE("mangataro: genre-chip ids and the 24-row site-page window") {
+    LogSetup ls;
+    Store store("test_mangataro.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Two real chips: Isekai (id 3, canonical) and a 4-digit user tag that must
+    // be ignored; a junk label maps to nothing.
+    const std::string html =
+        R"(<button class="x" data-value="3"><div class="flex items-center gap-2"> <span class="w-3.5 h-3.5"></span> Isekai</div> )"
+        R"(<span class="text-xs">552</span></button>)"
+        R"(<button class="y" data-value="7138"><div class="flex items-center gap-2"> <span class="w-3.5"></span> User Tag</div></button>)";
+    std::string escaped;
+    for (const char c : html) {
+        if (c == '"') {
+            escaped += "\\\"";
+        } else {
+            escaped += c;
+        }
+    }
+
+    const std::string res =
+        host.call("mangataro", "genre_ids", "{\"html\":\"" + escaped + "\",\"tags\":\"isekai, Nonsense\"}");
+    CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+    CHECK(res.find("\"ids\":[\"3\"]") != std::string::npos); // id from m[2], not the whole match
+    CHECK(res.find("\"names\":[\"Isekai\"]") != std::string::npos); // 7138 filtered out
+
+    // The UI asks for 24-row pages; page 2 of 12 straddles site pages 1-2.
+    // The envelope's key order is the host's (sorted), so check fields apart.
+    const auto plan = [&](int page, int limit) {
+        const std::string res = host.call("mangataro", "window_plan",
+                                         "{\"page\":" + std::to_string(page) + ",\"limit\":" +
+                                             std::to_string(limit) + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(plan(1, 24).find("\"offset\":0") != std::string::npos);
+    CHECK(plan(1, 24).find("\"site_page\":1") != std::string::npos);
+    CHECK(plan(1, 24).find("\"start\":0") != std::string::npos);
+    CHECK(plan(2, 12).find("\"offset\":12") != std::string::npos);
+    CHECK(plan(2, 12).find("\"site_page\":1") != std::string::npos);
+    CHECK(plan(2, 12).find("\"start\":12") != std::string::npos);
+    CHECK(plan(3, 24).find("\"site_page\":3") != std::string::npos);
+    CHECK(plan(3, 24).find("\"start\":0") != std::string::npos);
+    CHECK(plan(2, 30).find("\"offset\":30") != std::string::npos);
+    CHECK(plan(2, 30).find("\"site_page\":2") != std::string::npos);
+    CHECK(plan(2, 30).find("\"start\":6") != std::string::npos);
+
+    // A pasted url, a bare slug and a trailing query all name the title.
+    const auto slug = [&](const std::string& url) {
+        return host.call("mangataro", "slug_of", "{\"url\":\"" + url + "\"}");
+    };
+    CHECK(slug("https://mangataro.org/manga/dungeon-meshi").find("\"slug\":\"dungeon-meshi\"") != std::string::npos);
+    CHECK(slug("/manga/dungeon-meshi/").find("\"slug\":\"dungeon-meshi\"") != std::string::npos);
+    CHECK(slug("https://mangataro.org/manga/dungeon-meshi?x=1").find("\"slug\":\"dungeon-meshi\"") !=
+          std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mangataro.db", ec);
+}
+
 // webnex: server-rendered Next.js HTML where the RSC flight payload repeats
 // every string escaped in <script>, series facts hide in a badge row, and the
 // chapter list pages 50 at a time with one row per uploading group (verbatim

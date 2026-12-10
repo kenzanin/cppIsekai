@@ -1,0 +1,11 @@
+{
+  "id": "mangataro",
+  "name": "MangaTaro",
+  "version": "1.1.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://mangataro.org",
+  "verify_url": "https://mangataro.org/browse",
+  "thumb_ratio": 0.75,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"]
+}
