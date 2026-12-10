@@ -228,6 +228,14 @@ TEST_CASE("json_* accessors: right type or fallback, never throw") {
     CHECK(dgui::json_str(obj, "s", "null-is-not-string") == "null-is-not-string");
 }
 
+TEST_CASE("plugin_label: manifest name wins, unknown id falls back to the id") {
+    dgui::AppState state;
+    CHECK(state.plugin_label("webnex") == "webnex");
+    state.plugin_names["webnex"] = "WebNex";
+    CHECK(state.plugin_label("webnex") == "WebNex");
+    CHECK(state.plugin_label("unloaded") == "unloaded");
+}
+
 TEST_CASE("HttpClient: base url normalisation and response ok()") {
     CHECK(dgui::HttpClient("http://127.0.0.1:8090///").base_url() == "http://127.0.0.1:8090");
     CHECK(dgui::HttpClient("http://127.0.0.1:8090").base_url() == "http://127.0.0.1:8090");

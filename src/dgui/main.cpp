@@ -121,7 +121,8 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
                 }
             }
             std::snprintf(buf, sizeof(buf), "%d", p.titles);
-            if (dgui::sidebar_row(p.plugin.c_str(), dgui::icons::kPuzzle, p.plugin.c_str(), active == p.plugin, buf, tex)) {
+            const std::string label = state.plugin_label(p.plugin);
+            if (dgui::sidebar_row(p.plugin.c_str(), dgui::icons::kPuzzle, label.c_str(), active == p.plugin, buf, tex)) {
                 state.active_view = dgui::View::Library;
                 library_view.filter_plugin(p.plugin);
             }
@@ -227,6 +228,20 @@ int main(int argc, char** argv) {
         // argv[1] is the daemon base URL (the tray passes its own listen port);
         // otherwise the default 8090 daemon.
         dgui::AppState state{argc > 1 ? argv[1] : "http://127.0.0.1:8090"};
+        // One blocking call before the first frame: the sidebar and card meta label
+        // plugins by manifest name, not by slug. Failure is silent (ids stay).
+        {
+            std::vector<dgui::PluginEntry> rows;
+            std::string err;
+            const auto res = state.client.get("/api/plugins");
+            if (res.ok() && dgui::parse_plugin_entries(res.body, rows, err)) {
+                for (auto& row : rows) {
+                    if (!row.name.empty()) {
+                        state.plugin_names[row.key] = row.name;
+                    }
+                }
+            }
+        }
         dgui::LibraryView library_view;
         dgui::SearchView search_view;
         dgui::DetailView detail_view;

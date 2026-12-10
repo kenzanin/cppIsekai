@@ -151,7 +151,7 @@ void LibraryView::render(AppState& state) {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(170.0f);
-    const std::string plugin_preview = filter_.plugin.empty() ? "All plugins" : filter_.plugin;
+    const std::string plugin_preview = filter_.plugin.empty() ? "All plugins" : state.plugin_label(filter_.plugin);
     if (ImGui::BeginCombo("##lib_plugin", plugin_preview.c_str())) {
         if (ImGui::Selectable("All plugins", filter_.plugin.empty())) {
             filter_.plugin.clear();
@@ -164,7 +164,7 @@ void LibraryView::render(AppState& state) {
             }
         }
         for (const auto& plugin : plugins) {
-            if (ImGui::Selectable(plugin.c_str(), filter_.plugin == plugin)) {
+            if (ImGui::Selectable(state.plugin_label(plugin).c_str(), filter_.plugin == plugin)) {
                 filter_.plugin = plugin;
                 page_ = 1;
             }
@@ -358,7 +358,7 @@ void LibraryView::render_card(AppState& state, const LibraryItem& item, const Gr
         std::snprintf(prog_buf, sizeof(prog_buf), "%d ch", item.read_ch);
     }
     ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kTextDim);
-    ImGui::TextUnformatted(item.plugin.c_str());
+    ImGui::TextUnformatted(state.plugin_label(item.plugin).c_str());
     ImGui::PopStyleColor();
     ImGui::SameLine();
     const float prog_w = ImGui::CalcTextSize(prog_buf).x;

@@ -493,7 +493,7 @@ void SearchView::render(AppState& state) {
         if (!item.status.empty()) {
             ImGui::TextDisabled("%s", item.status.c_str());
         } else {
-            ImGui::TextDisabled("%s", item_plugin.c_str());
+            ImGui::TextDisabled("%s", state.plugin_label(item_plugin).c_str());
         }
 
         const float btn_avail = ImGui::GetContentRegionAvail().x;

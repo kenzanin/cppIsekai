@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -158,6 +159,18 @@ struct AppState {
     // so without this the Search banner would keep claiming a migration is in
     // progress with no cause shown (the failure text lived only in Detail).
     std::string migrate_error;
+    // Plugin id -> display name, filled once from GET /api/plugins at startup: ids
+    // are slugs ("asmotoon"), the sidebar and card meta want the manifest name
+    // ("Asmodeus Scans"). Empty when the daemon was offline at launch.
+    // ponytail: no refresh after a plugin reload; restart the GUI to pick up a
+    // renamed plugin.
+    std::map<std::string, std::string> plugin_names;
+
+    /** \brief Manifest name of a plugin id, or the id itself when it has none. */
+    [[nodiscard]] std::string plugin_label(const std::string& id) const {
+        const auto it = plugin_names.find(id);
+        return it == plugin_names.end() ? id : it->second;
+    }
 
     /**
      * \brief Construct shared state targeting the given daemon base URL.
