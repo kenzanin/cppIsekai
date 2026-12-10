@@ -60,6 +60,7 @@ return function(ctx)
       return { ok = false, error = "1manga: no chapters for " .. slug }
     end
     host.log.info("1manga: found " .. tostring(#out) .. " chapters for " .. slug)
-    return { ok = true, data = out } -- newest-first; the host sorts by number
+    table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
+    return { ok = true, data = out }
   end
 end

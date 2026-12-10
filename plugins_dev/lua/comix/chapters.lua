@@ -157,6 +157,6 @@ return function(params)
     return { ok = false, error = "comix: no chapters for " .. slug }
   end
   host.log.info("comix: found " .. tostring(#out) .. " chapters for " .. slug)
-  -- Site renders newest-first; keep document order.
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = out }
 end

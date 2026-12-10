@@ -43,5 +43,8 @@ return function(params)
   if #out == 0 then
     return { ok = false, error = "no_chapters" }
   end
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): the scan above walks the page in
+  -- document order, which the site renders newest-first.
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = out }
 end

@@ -51,8 +51,12 @@ return function(params)
     end
   end
 
-  -- newest first across every source and language (source parity)
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): ascending by number across every
+  -- source and language; the ISO release_at breaks the ties, newest first.
   table.sort(chapters, function(a, b)
+    if (a.number or 0) ~= (b.number or 0) then
+      return (a.number or 0) < (b.number or 0)
+    end
     return tostring(a.release_at or "") > tostring(b.release_at or "")
   end)
   return { ok = true, data = chapters }

@@ -16,6 +16,8 @@
 #include "plugin/plugin.hpp"
 #include "store/store.hpp"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <ctime>
 #include <map>
@@ -161,6 +163,12 @@ inline void materialize_chapters(Store& store, BS::thread_pool<>& db, const std:
                                     .title = detail::envelope_str(entry, "title"),
                                     .url = detail::envelope_str(entry, "url"),
                                     .release_at = release_at});
+    }
+    // REQ-PLUGINS-CHAPTERS-ASC: the plugin owns the order (ascending by
+    // number). The host never re-sorts -- it names the offender instead.
+    if (!std::ranges::is_sorted(seeds, {}, &ChapterSeed::number)) {
+        spdlog::warn("plugin {}: chapters for {} are not ascending by number (REQ-PLUGINS-CHAPTERS-ASC)", plugin,
+                     slug);
     }
     if (!seeds.empty()) {
         http::on_pool(db, [&] {

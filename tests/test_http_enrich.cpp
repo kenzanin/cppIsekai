@@ -14,6 +14,13 @@
 #include "http/stale.hpp"
 #include "store/store.hpp"
 
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
+
+#include <mutex>
+#include <memory>
+#include <vector>
+
 namespace fs = std::filesystem;
 using http::api::apply_chosen;
 using http::api::materialize_detail;
@@ -23,6 +30,26 @@ using http::api::stored_source;
 using http::api::valid_title_pair;
 
 namespace {
+
+// Captures formatted log lines so the order gate can be observed.
+class CaptureSink : public spdlog::sinks::base_sink<std::mutex> {
+public:
+    std::vector<std::string> snapshot() {
+        std::scoped_lock guard{mutex_};
+        return lines;
+    }
+
+protected:
+    void sink_it_(const spdlog::details::log_msg& msg) override {
+        spdlog::memory_buf_t buf;
+        formatter_->format(msg, buf);
+        lines.emplace_back(fmt::to_string(buf));
+    }
+    void flush_() override {}
+
+private:
+    std::vector<std::string> lines;
+};
 
 struct TempRoot {
     fs::path path;
@@ -357,6 +384,39 @@ TEST_CASE("enrich: apply_read_rollup counts chapter rows when the chapters envel
     CHECK_EQ(row->total_ch, 2);
     CHECK_EQ(row->read_ch, 2);
     CHECK((row->status_flags & 2) != 0); // done
+}
+
+TEST_CASE("enrich: materialize_chapters warns (only) when the plugin's order is not ascending (REQ-PLUGINS-CHAPTERS-ASC)") {
+    TempRoot root;
+    Store store = store_at(root.path);
+    BS::thread_pool<> db(1);
+    const std::string plugin = "ordertest";
+    seed_saved(store, plugin, "ord-1");
+
+    auto sink = std::make_shared<CaptureSink>();
+    spdlog::default_logger()->sinks().push_back(sink);
+    const auto warns = [&] {
+        int n = 0;
+        for (const auto& line : sink->snapshot())
+            if (line.find("REQ-PLUGINS-CHAPTERS-ASC") != std::string::npos && line.find(plugin) != std::string::npos) ++n;
+        return n;
+    };
+
+    // Ascending (chapter 1 first) is the contract: no warning, rows land as sent.
+    ::materialize_chapters(store, db, plugin, "ord-1",
+                         R"({"ok":true,"data":[{"id":"c1","number":1},{"id":"c2","number":2}]})");
+    CHECK(warns() == 0);
+    const auto asc = store.chapters_list(plugin, "ord-1");
+    REQUIRE(asc.size() == 2);
+    CHECK(asc.front().chapter_id == "c1");
+
+    // Newest-first names the offender; every row still lands.
+    ::materialize_chapters(store, db, plugin, "ord-1",
+                         R"({"ok":true,"data":[{"id":"c1","number":1},{"id":"c3","number":3},{"id":"c2","number":2}]})");
+    CHECK(warns() == 1);
+    CHECK(store.chapters_list(plugin, "ord-1").size() == 3);
+
+    spdlog::default_logger()->sinks().pop_back();
 }
 
 TEST_CASE("promote: save-time promotion materializes cached envelopes; no-cache is a no-op (library-promote-on-save)") {

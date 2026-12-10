@@ -36,5 +36,6 @@ return function(params)
       end
     end
   end
+  table.sort(chapters, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = chapters }
 end

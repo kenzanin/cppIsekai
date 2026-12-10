@@ -145,7 +145,8 @@ local function chapters(params)
   if #out == 0 then
     return { ok = false, error = "lhtranslation: no chapters for " .. slug }
   end
-  return { ok = true, data = out } -- ajax list is newest-first already
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
+  return { ok = true, data = out }
 end
 
 -- ── pages ──────────────────────────────────────────────────────────────────

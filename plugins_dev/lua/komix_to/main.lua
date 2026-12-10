@@ -113,7 +113,7 @@ function M.chapters(p)
       release_at = epoch(c.created_at),
     }
   end
-  table.sort(out, function(a, b) return a.number > b.number end)
+  table.sort(out, function(a, b) return a.number < b.number end)
   return { ok = true, data = out }
 end
 

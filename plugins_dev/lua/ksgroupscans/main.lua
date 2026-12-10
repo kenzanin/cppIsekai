@@ -168,7 +168,7 @@ function M.chapters(p)
       }
     end
   end
-  table.sort(out, function(a, b) return a.number > b.number end)
+  table.sort(out, function(a, b) return a.number < b.number end)
   return { ok = true, data = out }
 end
 

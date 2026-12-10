@@ -484,9 +484,10 @@ methods.chapters = function(params)
     out[#out + 1] = item
   end
 
-  -- GraphQL returns ascending; the ABI wants newest-first.
+  -- GraphQL returns ascending; the ABI (REQ-PLUGINS-CHAPTERS-ASC) wants the
+  -- same, so the sort only guards against a reordered payload.
   table.sort(out, function(a, b)
-    return a.number > b.number
+    return a.number < b.number
   end)
 
   host.log.info("mangahub chapters: found " .. tostring(#out) .. " chapters for " .. slug)

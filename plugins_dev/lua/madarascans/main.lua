@@ -97,7 +97,7 @@ for href in body:gmatch('href="([^"]+chapter%-[%d%.%-]+)/?') do
       out[#out + 1] = { id = href, manga_id = id, number = num, title = label, url = href }
     end
   end
-  table.sort(out, function(a, b) return a.number > b.number end)
+  table.sort(out, function(a, b) return a.number < b.number end)
   return { ok = true, data = out }
 end
 

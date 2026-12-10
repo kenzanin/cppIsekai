@@ -1,0 +1,3 @@
+Plugins own the chapter-list order, and today they disagree: some emit ascending by number, several emit newest-first, and 19 plugins never sorted at all, leaving the site's document order. Every host consumer re-sorts on its own, so the disagreement stays invisible until a consumer forgets -- which is how dgui's Start Read opened the last chapter (dgui-start-read-first-chapter).
+
+This change makes the order an explicit plugin obligation: ascending by number, chapter 1 first, no host re-sort. The host gains one warning when a chapters response arrives unsorted, so the obligation is checkable instead of assumed.

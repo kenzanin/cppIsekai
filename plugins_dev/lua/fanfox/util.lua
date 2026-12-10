@@ -129,9 +129,10 @@ function util.parse_chapter_list(html, manga_id)
     end
   end
 
-  -- newest-first house order regardless of DOM order
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): ascending by number regardless of
+  -- the DOM order the site renders
   table.sort(chapters, function(a, b)
-    return a.number > b.number
+    return a.number < b.number
   end)
   return chapters
 end

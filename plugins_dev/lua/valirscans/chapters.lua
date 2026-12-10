@@ -27,9 +27,9 @@ return function(params)
       nums[#nums + 1] = raw
     end
   end
-  -- newest-first (descending number) per ABI convention
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): ascending by number, chapter 1 first
   table.sort(nums, function(a, b)
-    return (tonumber(a) or 0) > (tonumber(b) or 0)
+    return (tonumber(a) or 0) < (tonumber(b) or 0)
   end)
 
   local out = {}

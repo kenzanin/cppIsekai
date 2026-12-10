@@ -44,7 +44,7 @@ local chapters = function(p)
     local num = u:match("%-chapter%-(%d+%.?%d*)") or label:match("[Cc]hapter%s*(%d+%.?%d*)")
     table.insert(out, { id = u, number = tonumber(num) or 0, title = strip(label), url = host_url .. u })
   end
-  table.sort(out, function(a, b) return a.number > b.number end)
+  table.sort(out, function(a, b) return a.number < b.number end)
   return { ok = true, data = out }
 end
 

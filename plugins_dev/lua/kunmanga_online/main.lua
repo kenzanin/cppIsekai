@@ -163,6 +163,7 @@ function M.chapters(p)
     local cur, last = tonumber(d.current_page) or 0, tonumber(d.last_page) or 0
     if cur >= last or last == 0 then break end
   end
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = out }
 end
 

@@ -10,5 +10,7 @@ return function(params)
   if err ~= nil then
     return { ok = false, error = err }
   end
-  return { ok = true, data = util.parse_chapter_list(body, id) }
+  local out = util.parse_chapter_list(body, id)
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
+  return { ok = true, data = out }
 end

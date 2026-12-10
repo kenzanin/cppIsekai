@@ -43,6 +43,6 @@ return function(params)
       pages = 0,
     }
   end
-  -- sanascans lists newest first; keep document order.
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = out }
 end

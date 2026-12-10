@@ -93,9 +93,10 @@ local chapters = function(p)
       table.insert(out, { id = id, number = chnum(strip(name), id), title = strip(name), url = host_url .. href })
     end
   end
-  local reversed = {}
-  for i = #out, 1, -1 do table.insert(reversed, out[i]) end
-  return { ok = true, data = reversed }
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): ascending by number, chapter 1 first;
+  -- a sort beats reversing whatever order the site happened to render.
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
+  return { ok = true, data = out }
 end
 
 local pages = function(p)

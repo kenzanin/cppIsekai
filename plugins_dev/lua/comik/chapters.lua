@@ -90,10 +90,11 @@ return function(params)
   if #out == 0 then
     return { ok = false, error = "comik: no chapters for " .. id }
   end
-  -- newest first; release_at breaks number ties from different groups
+  -- ABI order (REQ-PLUGINS-CHAPTERS-ASC): ascending by number, chapter 1
+  -- first; release_at breaks the number ties different groups leave behind.
   table.sort(out, function(a, b)
     if (a.number or 0) ~= (b.number or 0) then
-      return (a.number or 0) > (b.number or 0)
+      return (a.number or 0) < (b.number or 0)
     end
     return (a.release_at or 0) < (b.release_at or 0)
   end)

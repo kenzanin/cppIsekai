@@ -33,5 +33,6 @@ return function(params)
       }
     end
   end
+  table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
   return { ok = true, data = out }
 end

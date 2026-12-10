@@ -70,6 +70,7 @@ return function(ctx)
       return { ok = false, error = "keroscans: no chapters for " .. slug }
     end
     host.log.info("keroscans: " .. tostring(#out) .. " chapters for " .. slug)
-    return { ok = true, data = out } -- mixed order; the host sorts by number
+    table.sort(out, function(a, b) return (a.number or 0) < (b.number or 0) end)
+    return { ok = true, data = out }
   end
 end
