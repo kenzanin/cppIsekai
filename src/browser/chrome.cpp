@@ -1,5 +1,6 @@
 #include "browser/chrome.hpp"
 
+#include "browser/cloexec.hpp"
 #include "cdp/CDP.hpp"
 
 #include "spdlog/spdlog.h"
@@ -73,6 +74,7 @@ bool launch(std::string* err) {
     }
     // 60 s evaluate cap lives in the vendored QuickPage::eval (awaitPromise);
     // ponytail: raise there if a harvest ever outgrows it.
+    cloexec_all(); // else the xvfb wrapper inherits our listen fd (see the header)
     auto br = cdp::quick::launch(opts);
     if (!br) {
         if (err != nullptr) {

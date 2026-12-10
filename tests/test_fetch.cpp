@@ -1,6 +1,7 @@
 // fetch-gate unit tests: pure helpers only -- no live sockets (D6 regression).
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "browser/chrome.hpp"
+#include "browser/cloexec.hpp"
 #include "fetch/fetch.hpp"
 #include "fetch/fetch_engine.hpp"
 #include "plugin/fetch_defaults.hpp"
@@ -9,7 +10,12 @@
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>
 
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cstdio>
 #include <filesystem>
+#include <string>
 
 TEST_CASE("loopback url detection for the proxy exemption") {
     CHECK(fetch::is_loopback_url("http://127.0.0.1:8899/mcp"));
@@ -118,6 +124,22 @@ TEST_CASE("per-plugin fetch defaults: precedence and invalid values") {
     CHECK(plugin::effective_user_agent("", d) == "Agent/1");
     CHECK(plugin::effective_proxy("host:8080", d) == "host:8080");
     CHECK(plugin::effective_timeout_ms(30000, d) == 30000);
+}
+
+TEST_CASE("browser: no fd outlives exec (xvfb listen-fd regression)") {
+    const int fd = ::open("/dev/null", O_RDONLY);
+    REQUIRE(fd >= 3);
+    browser::cloexec_all();
+    // The child reports whether *our* fd number survived the exec. popen's own
+    // pipe cannot reuse it: this process still holds it open across the fork.
+    const std::string cmd = "sh -c 'test -e /proc/self/fd/" + std::to_string(fd) + " && echo leaked || echo clean'";
+    FILE* p = ::popen(cmd.c_str(), "r");
+    REQUIRE(p != nullptr);
+    char buf[16] = {};
+    CHECK(std::fgets(buf, sizeof buf, p) != nullptr);
+    ::pclose(p);
+    ::close(fd);
+    CHECK(std::string(buf).find("clean") != std::string::npos);
 }
 
 TEST_CASE("chrome backend args validation (offline legs)") {
