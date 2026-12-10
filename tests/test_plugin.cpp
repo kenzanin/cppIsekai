@@ -1115,3 +1115,57 @@ TEST_CASE("webnex: cover cards, badge facts, and group-upload dedupe") {
     std::error_code ec;
     std::filesystem::remove("test_webnex.db", ec);
 }
+
+// webnex pages its browse grid by 36 while the host asks for a (page, limit)
+// slice, so the plugin fetches the covering site pages and slices them; a
+// wrong window shows the same cards twice or skips a page entirely.
+TEST_CASE("webnex: page/limit window over a 36-card site page") {
+    LogSetup ls;
+    Store store("test_webnex_win.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto win = [&](int page, int limit) {
+        const std::string res = host.call("webnex", "window_of",
+                                         "{\"page\":" + std::to_string(page) + ",\"limit\":" + std::to_string(limit) + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // 12 per host page: site pages 1,1,1 / 2,2 / 21 for the tail of 725.
+    // Key order in the reply is the Lua table's, so assert field by field.
+    const auto win_is = [&](int page, int limit, int first, int sp1, int sp2) {
+        const std::string res = win(page, limit);
+        CHECK_MESSAGE(res.find("\"first\":" + std::to_string(first)) != std::string::npos, res);
+        CHECK_MESSAGE(res.find("\"sp1\":" + std::to_string(sp1)) != std::string::npos, res);
+        CHECK_MESSAGE(res.find("\"sp2\":" + std::to_string(sp2)) != std::string::npos, res);
+    };
+    win_is(1, 12, 1, 1, 1);
+    win_is(4, 12, 37, 2, 2);
+    win_is(61, 12, 721, 21, 21);
+    // 36 per host page lines up with the site, so one site page covers it.
+    win_is(2, 36, 37, 2, 2);
+    // A host page wider than the site page spans several site pages.
+    win_is(1, 50, 1, 1, 2);
+
+    const auto slice = [&](int n, int start, int limit) {
+        const std::string res = host.call("webnex", "slice_of",
+                                         "{\"n\":" + std::to_string(n) + ",\"start\":" + std::to_string(start) +
+                                             ",\"limit\":" + std::to_string(limit) + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    const std::string mid = slice(36, 13, 12); // rows 13..24 of one site page
+    CHECK(mid.find("\"id\":\"i13\"") != std::string::npos);
+    CHECK(mid.find("\"id\":\"i24\"") != std::string::npos);
+    CHECK(mid.find("\"id\":\"i12\"") == std::string::npos);
+    CHECK(mid.find("\"id\":\"i25\"") == std::string::npos);
+    // Past the end: a short tail, never a nil hole.
+    const std::string short_tail = slice(20, 18, 12);
+    CHECK(short_tail.find("\"id\":\"i18\"") != std::string::npos);
+    CHECK(short_tail.find("\"id\":\"i20\"") != std::string::npos);
+    CHECK(short_tail.find("null") == std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_webnex_win.db", ec);
+}

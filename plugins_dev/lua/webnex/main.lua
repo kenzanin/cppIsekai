@@ -11,7 +11,8 @@
 -- exposes no list endpoint. Envelope { ok, data | error }.
 local SITE = "https://webnex.cc"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-local MAXPAGES = 40 -- ponytail: 2000 chapters; raise if a series outgrows it
+local SITE_PAGE = 36 -- cover-grid cards per browse page
+local MAXPAGES = 40   -- ponytail: 2000 chapters; raise if a series outgrows it
 
 local function find1(s, pattern)
   return host.re2.capture(pattern, tostring(s or ""))
@@ -56,22 +57,58 @@ local function cards(body)
   return items
 end
 
+-- Host page window -> the site pages that cover it, plus the offset into the
+-- first one.
+local function window_of(page, limit)
+  local first = (page - 1) * limit + 1
+  local last = page * limit
+  return first, last, math.ceil(first / SITE_PAGE), math.ceil(last / SITE_PAGE)
+end
+
+local function slice_of(items, start, limit)
+  local out = {}
+  for i = start, math.min(start + limit - 1, #items) do
+    if items[i] ~= nil then
+      out[#out + 1] = items[i]
+    end
+  end
+  return out
+end
+
 local function search(p)
   local q = strip(p.q or p.query or p.title or p.name or "")
   local page = math.max(1, tonumber(p.page) or 1)
-  local url = SITE .. "/browse?page=" .. string.format("%d", page)
-  if q ~= "" then
-    url = url .. "&q=" .. host.url_encode(q)
+  local limit = math.max(1, tonumber(p.limit) or SITE_PAGE)
+  -- The host asks for a (page, limit) slice while the site pages by 36, so the
+  -- covering site pages are fetched and sliced here (keroscans/1manga pattern).
+  local first, _, sp1, sp2 = window_of(page, limit)
+  local out, seen, total = {}, {}, nil
+  for sp = sp1, sp2 do
+    local url = SITE .. "/browse?page=" .. string.format("%d", sp)
+    if q ~= "" then
+      url = url .. "&q=" .. host.url_encode(q)
+    end
+    local body, err = html(url)
+    if not body then
+      if sp == sp1 and sp1 > 1 then
+        break -- past the last site page: the tail is empty, not an error
+      end
+      return { ok = false, error = err }
+    end
+    total = total or tonumber(find1(body, [[class="results-count"><strong>([0-9]+)</strong>]]))
+    for _, item in ipairs(cards(body)) do
+      if not seen[item.id] then
+        seen[item.id] = true
+        out[#out + 1] = item
+      end
+    end
+    if #out == 0 and sp == sp1 then
+      break
+    end
   end
-  local body, err = html(url)
-  if not body then
-    return { ok = false, error = err }
-  end
-  local items = cards(body)
-  local total = tonumber(find1(body, [[class="results-count"><strong>([0-9]+)</strong>]]))
-      or tonumber(find1(body, [[class="page-stepper-text">[0-9]+<!-- --> / <!-- -->([0-9]+)]]))
-      or #items
-  return { ok = true, data = { items = items, total = total } }
+  local items = slice_of(out, first - (sp1 - 1) * SITE_PAGE, limit)
+  total = total or #out
+  return { ok = true, data = { items = items, total = total, pages = math.ceil(total / limit) } }
 end
 
 -- Series facts live in the badge row ("Ongoing", "Manga", "2023", ...):

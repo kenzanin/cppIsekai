@@ -3,6 +3,7 @@
 -- cover-grid cards, series badges (status + year), chapter rows paged 50 at a
 -- time with one row per uploading group, and the pages JSON endpoint.
 local SITE = "https://webnex.cc"
+local SITE_PAGE = 36
 
 local function find1(s, pattern)
   return host.re2.capture(pattern, tostring(s or ""))
@@ -32,6 +33,23 @@ local function cards(body)
     end
   end
   return items
+end
+
+-- Host page window -> the site pages that cover it (the site pages by 36).
+local function window_of(page, limit)
+  local first = (page - 1) * limit + 1
+  local last = page * limit
+  return first, last, math.ceil(first / SITE_PAGE), math.ceil(last / SITE_PAGE)
+end
+
+local function slice_of(items, start, limit)
+  local out = {}
+  for i = start, math.min(start + limit - 1, #items) do
+    if items[i] ~= nil then
+      out[#out + 1] = items[i]
+    end
+  end
+  return out
 end
 
 local STATUS = { Ongoing = true, Completed = true, Hiatus = true, Dropped = true, Upcoming = true }
@@ -118,6 +136,17 @@ function handle(req)
       return { ok = false, error = "invalid pages JSON" }
     end
     return { ok = true, data = out }
+  end
+  if req.method == "window_of" then
+    local first, last, sp1, sp2 = window_of(tonumber(p.page) or 1, tonumber(p.limit) or 12)
+    return { ok = true, data = { first = first, last = last, sp1 = sp1, sp2 = sp2 } }
+  end
+  if req.method == "slice_of" then
+    local items = {}
+    for i = 1, tonumber(p.n) or 0 do
+      items[i] = { id = "i" .. i }
+    end
+    return { ok = true, data = slice_of(items, tonumber(p.start) or 1, tonumber(p.limit) or 12) }
   end
   return { ok = false, error = "unknown method" }
 end
