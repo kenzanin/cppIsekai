@@ -938,3 +938,54 @@ TEST_CASE("kappabeast: slug normalization and page-url rewrite") {
     std::error_code ec;
     std::filesystem::remove("test_kappabeast.db", ec);
 }
+
+// mangadot: authors/artists arrive as JSON-encoded strings, and
+// chapters/list carries one row per group upload — duplicates by
+// chapter_number must collapse to one chapter (verbatim blocks from the
+// plugin).
+TEST_CASE("mangadot: credited-name decode and group-upload dedupe") {
+    LogSetup ls;
+    Store store("test_mangadot.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto names = [&](const std::string& raw) {
+        const std::string res =
+            host.call("mangadot", "names_of", "{\"raw\":" + raw + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Real payload shape: a JSON string holding an array.
+    CHECK(names("\"[\\\"Glumph\\\"]\"").find("\"names\":[\"Glumph\"]") != std::string::npos);
+    CHECK(names("\"[\\\"A\\\",\\\"B\\\"]\"").find("\"names\":[\"A\",\"B\"]") != std::string::npos);
+    // Already a table / empty / garbage must not error. Empty Lua table
+    // encodes as {} (bridge: array iff keys are 1..n).
+    CHECK(names("[\"x\"]").find("\"names\":[\"x\"]") != std::string::npos);
+    CHECK(names("\"\"").find("\"names\":{}") != std::string::npos);
+    CHECK(names("\"not json\"").find("\"names\":{}") != std::string::npos);
+    CHECK(names("null").find("\"names\":{}") != std::string::npos);
+
+    // Real captured shape (manga 1318): three uploads of chapter 1 (one per
+    // group), then 2; first row per number wins, output sorts ascending.
+    const char* rows =
+        "[{\"id\":3246778,\"chapter_number\":1,\"chapter_title\":\"Chapter 1.0\"},"
+        "{\"id\":3246799,\"chapter_number\":1,\"chapter_title\":null},"
+        "{\"id\":3246810,\"chapter_number\":2,\"chapter_title\":null},"
+        "{\"id\":3246801,\"chapter_number\":1,\"chapter_title\":\"other group\"}]";
+    const std::string res =
+        host.call("mangadot", "chapters_of", std::string("{\"rows\":") + rows + "}");
+    CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+    CHECK(res.find("\"number\":1") != std::string::npos);
+    CHECK(res.find("\"number\":2") != std::string::npos);
+    CHECK(res.find("3246778") != std::string::npos); // first row for 1 kept
+    CHECK(res.find("3246799") == std::string::npos); // duplicate dropped
+    CHECK(res.find("3246801") == std::string::npos); // later duplicate dropped
+    CHECK(res.find("3246810") != std::string::npos);
+    CHECK(res.find("\"number\":1") < res.find("\"number\":2")); // ascending
+    CHECK(res.find("Chapter 1.0") != std::string::npos);       // title kept
+    CHECK(res.find("Chapter 2") != std::string::npos);         // %g fallback
+
+    std::error_code ec;
+    std::filesystem::remove("test_mangadot.db", ec);
+}
