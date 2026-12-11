@@ -1235,3 +1235,83 @@ TEST_CASE("webnex: page/limit window over a 36-card site page") {
     std::error_code ec;
     std::filesystem::remove("test_webnex_win.db", ec);
 }
+
+// manga-doom: Yii2 SSR listings. Three traps captured from the live site:
+// host.re2 is RE2 (Lua-pattern escapes like %- match nothing), cover file names
+// split by host (numeric names are refused by the origin, descriptive ones by
+// the s16 CDN), and the pager shows a 5-number window so its largest number is
+// only a lower bound on the last page.
+TEST_CASE("manga-doom: listing rows, cover host pick, pager bound") {
+    LogSetup ls;
+    Store store("test_manga_doom.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto ej = [](const std::string& s) {
+        std::string out;
+        for (const char c : s) {
+            out += (c == '"') ? std::string("\\\"") : std::string(1, c);
+        }
+        return out;
+    };
+
+    // Two real rows (markup captured from manga-doom.com/advanced-search).
+    const std::string html =
+        R"(<div class="row"><div class="col-md-4"><a href="https://manga-doom.com/isekai-ryouridou" title="Isekai Ryouridou"><img src="https://manga-doom.com/pictures/766/1562401095.jpg" alt="Isekai Ryouridou" class="img-responsive mobile-img"></a></div>)"
+        R"(<div class="col-md-8"><dl class="dl-horizontal"><dt class="manga-title"><a href="https://manga-doom.com/isekai-ryouridou" title="Isekai Ryouridou">Isekai Ryouridou</a></dt>)"
+        R"(<dd></dd><dt>Alternative Name:</dt><dd>-</dd><dt>Status:</dt><dd>Ongoing</dd></dl></div></div>)"
+        R"(<div class="row"><div class="col-md-4"><a href="https://manga-doom.com/love-love-love" title="Love! Love! Love!"><img src="https://manga-doom.com/pictures/1894/love-love-love.jpg" alt="Love! Love! Love!" class="img-responsive mobile-img"></a></div>)"
+        R"(<div class="col-md-8"><dl class="dl-horizontal"><dt class="manga-title"><a href="https://manga-doom.com/love-love-love" title="Love! Love! Love!">Love! Love! Love!</a></dt>)"
+        R"(<dd></dd><dt>Status:</dt><dd>Completed</dd></dl></div></div>)";
+    const std::string rows = host.call("manga-doom", "rows", "{\"html\":\"" + ej(html) + "\"}");
+    CHECK_MESSAGE(rows.find("\"ok\":true") != std::string::npos, rows);
+    CHECK(rows.find("\"n\":2") != std::string::npos); // RE2 with (?s), not Lua %-
+    CHECK(rows.find("\"id\":\"isekai-ryouridou\"") != std::string::npos);
+    CHECK(rows.find("\"name\":\"Love! Love! Love!\"") != std::string::npos);
+    CHECK(rows.find("\"status\":\"Completed\"") != std::string::npos);
+
+    // Numeric file names -> CDN; descriptive -> the origin it came from.
+    const auto cover = [&](const std::string& url) {
+        const std::string res = host.call("manga-doom", "cover", "{\"url\":\"" + url + "\"}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(cover("https://manga-doom.com/pictures/766/1562401095.jpg")
+              .find("\"url\":\"https://9giiu0g54k8c.redirectto.cc/s16/manga/766/1562401095.jpg\"") !=
+          std::string::npos);
+    CHECK(cover("https://manga-doom.com/pictures/111/cover_151.jpg")
+              .find("\"url\":\"https://9giiu0g54k8c.redirectto.cc/s16/manga/111/cover_151.jpg\"") !=
+          std::string::npos);
+    CHECK(cover("https://manga-doom.com/pictures/1894/love-love-love.jpg")
+              .find("\"url\":\"https://manga-doom.com/pictures/1894/love-love-love.jpg\"") !=
+          std::string::npos);
+
+    // The pager: 5 numbers is a lower bound, "next disabled" makes it exact.
+    const std::string nav =
+        R"(<nav class="centered-numbering-pagination"><ul class="pagination"><li class="active"><a href="/advanced-search?term=isekai&amp;page=1" data-page="0">1</a></li><li><a href="/advanced-search?term=isekai&amp;page=2" data-page="1">2</a></li><li><a href="/advanced-search?term=isekai&amp;page=3" data-page="2">3</a></li><li><a href="/advanced-search?term=isekai&amp;page=4" data-page="3">4</a></li><li><a href="/advanced-search?term=isekai&amp;page=5" data-page="4">5</a></li><li class="next"><a href="/advanced-search?term=isekai&amp;page=2" data-page="1">&raquo;</a></li></ul></nav>)";
+    const std::string last = host.call("manga-doom", "last_page", "{\"html\":\"" + ej(nav) + "\"}");
+    CHECK_MESSAGE(last.find("\"ok\":true") != std::string::npos, last);
+    CHECK(last.find("\"last\":5") != std::string::npos);
+    CHECK(host.call("manga-doom", "last_page", "{\"html\":\"no pager here\"}").find("\"last\":0") !=
+          std::string::npos);
+
+    // Window plan: the search pages at 12 rows, the category at 20, so the same
+    // host window lands on different site pages.
+    const auto plan = [&](const char* kind, int page, int limit) {
+        const std::string res = host.call("manga-doom", "window_plan",
+                                          "{\"kind\":\"" + std::string(kind) + "\",\"page\":" +
+                                              std::to_string(page) + ",\"limit\":" + std::to_string(limit) + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(plan("search", 1, 12).find("\"site_page\":1") != std::string::npos);
+    CHECK(plan("search", 1, 12).find("\"start\":0") != std::string::npos);
+    CHECK(plan("search", 2, 12).find("\"site_page\":2") != std::string::npos);
+    CHECK(plan("category", 2, 12).find("\"site_page\":1") != std::string::npos);
+    CHECK(plan("category", 2, 12).find("\"start\":12") != std::string::npos);
+    CHECK(plan("category", 3, 12).find("\"site_page\":2") != std::string::npos);
+    CHECK(plan("category", 3, 12).find("\"start\":4") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_manga_doom.db", ec);
+}

@@ -1,0 +1,1 @@
+Add a manga-doom.com scraper plugin: keyword search over the SSR /advanced-search listing, genre browsing over /category/<slug>/<n>, detail and chapters from the title page, and chapter pages from the /<slug>/<chapter>/all-pages view.

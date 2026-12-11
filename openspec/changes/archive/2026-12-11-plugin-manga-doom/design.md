@@ -1,0 +1,6 @@
+D1 Listings are server-rendered HTML behind a 5-number pager window, so the largest data-page number is a lower bound on the site's last page (exact only when the next link is disabled); totals are reported only after a walk reaches that page.
+D2 The two listings page at different sizes (search 12 rows, category 20 rows) while the host asks for a 12-row window, so the host window is mapped onto site pages, walked, deduped by slug across the overlapping pages, then sliced.
+D3 The site's search form drops every genre parameter it advertises, so a genre-only query rides the category listing and a keyword query ignores the chips (no keyword+genre combination).
+D4 Covers live at /pictures/<id>/<file>; the origin answers 400 for numeric file names and for the pre-2020 batch (id < 1200), while the same files serve from the s16 CDN host. Measured over 216 live covers, this split picks a serving host for 93%.
+D5 host.re2 is RE2: Lua-pattern escapes (%- %.) match nothing, so every pattern uses RE2 syntax with (?s) for dotall.
+D6 Chapter pages come from one request to /<slug>/<chapter>/all-pages; chapter ids keep the slug prefix because the numeric token is not unique across titles.

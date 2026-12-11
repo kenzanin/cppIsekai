@@ -1,0 +1,11 @@
+{
+  "id": "manga-doom",
+  "name": "MangaDoom",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://manga-doom.com",
+  "verify_url": "https://manga-doom.com/",
+  "image_referer": "https://manga-doom.com/",
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"]
+}
