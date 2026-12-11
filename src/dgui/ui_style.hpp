@@ -181,6 +181,27 @@ inline void init_style_and_fonts(float scale = 1.0f) {
             break;
         }
     }
+
+    // Arabic script (Kurdish Sorani titles, Arabic scanlation names) is in neither face
+    // above. ImGui does no shaping, so the glyphs come out isolated and in logical order,
+    // but that still beats the fallback boxes.
+    static constexpr const char* kArabicCandidates[] = {
+        "/usr/share/fonts/noto/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/win10/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    };
+    for (const char* path : kArabicCandidates) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            continue;
+        }
+        ImFontConfig merge;
+        merge.MergeMode = true;
+        merge.FontNo = 0;
+        if (io.Fonts->AddFontFromFileTTF(path, font_size, &merge) != nullptr) {
+            break;
+        }
+    }
 }
 
 /**

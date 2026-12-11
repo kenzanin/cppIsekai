@@ -186,7 +186,7 @@ TEST_CASE("compute_grid_metrics: column math, clamps, and cover aspect") {
     CHECK(wide.card_w == doctest::Approx(193.6f));       // (1000-8*4)/5
     CHECK(wide.cover_w == doctest::Approx(177.6f));      // card_w - 2*8
     CHECK(wide.cover_h == doctest::Approx(252.192f));    // cover_w * 1.42
-    CHECK(wide.card_h == doctest::Approx(392.192f));     // cover_h + footer 140 (title 2 lines + meta + chip row)
+    CHECK(wide.card_h == doctest::Approx(348.192f));     // cover_h + footer 96 (1-line title + meta + chip row)
 
     const dgui::GridMetrics narrow = dgui::compute_grid_metrics(100.0f);
     CHECK(narrow.cols == 1);
@@ -1401,8 +1401,27 @@ TEST_CASE("fonts: Latin/icons face is merged with a CJK face so odd titles do no
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x3042))); // あ
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x3010))); // 【
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x2605))); // ★
+    // Arabic script (Kurdish Sorani / Arabic titles) needs its own merge; without it a
+    // title like "دەستپێکردنەوەی" draws boxes.
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x062F))); // د
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x06D5))); // ە
 
     ImGui::DestroyContext();
+}
+
+TEST_CASE("utf8_prefix_bytes: cuts on codepoint boundaries only") {
+    const std::string jp = "こはる荘"; // 3 bytes per char
+    CHECK(dgui::utf8_prefix_bytes(jp, 0) == 0);
+    CHECK(dgui::utf8_prefix_bytes(jp, 1) == 3);
+    CHECK(dgui::utf8_prefix_bytes(jp, 4) == jp.size());
+    CHECK(dgui::utf8_prefix_bytes(jp, 99) == jp.size()); // clamped, never past the end
+
+    const std::string ku = "دەست"; // 2-byte Arabic block
+    CHECK(dgui::utf8_prefix_bytes(ku, 1) == 2);
+    CHECK(dgui::utf8_prefix_bytes(ku, 2) == 4);
+
+    CHECK(dgui::utf8_prefix_bytes("", 5) == 0);
+    CHECK(dgui::utf8_prefix_bytes("abc", 2) == 2);
 }
 
 TEST_CASE("settings: /config projection keeps provenance and editable flags") {

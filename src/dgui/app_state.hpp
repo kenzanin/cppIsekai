@@ -666,7 +666,7 @@ struct GridMetrics {
  * \brief Compute responsive grid column count and uniform card/cover sizes.
  */
 [[nodiscard]] inline GridMetrics compute_grid_metrics(float avail_w, float min_card_w = 176.0f,
-                                                      float footer_h = 140.0f) {
+                                                      float footer_h = 96.0f) {
     GridMetrics m;
     m.spacing_x = ImGui::GetStyle().ItemSpacing.x;
     m.cols = std::max(1, static_cast<int>((avail_w + m.spacing_x) / (min_card_w + m.spacing_x)));
@@ -680,16 +680,47 @@ struct GridMetrics {
 }
 
 /**
- * \brief Render a fixed-height wrapped card title with full-text hover tooltip.
+ * \brief Byte offset of the UTF-8 codepoint boundary after n codepoints (never splits a char).
+ */
+[[nodiscard]] inline std::size_t utf8_prefix_bytes(std::string_view s, std::size_t n) {
+    std::size_t i = 0;
+    while (i < s.size() && n > 0) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const std::size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 1;
+        i += len;
+        --n;
+    }
+    return std::min(i, s.size());
+}
+
+/**
+ * \brief Shorten text with ".." until it fits avail_w, cutting on UTF-8 boundaries only.
+ */
+[[nodiscard]] inline std::string clip_text(const std::string& text, float avail_w) {
+    if (ImGui::CalcTextSize(text.c_str()).x <= avail_w) {
+        return text;
+    }
+    std::string shown;
+    // Codepoint count <= byte count, so walking down from there converges without
+    // a second pass; the hover tooltip already carries the full text.
+    for (std::size_t cps = text.size(); cps > 0; --cps) {
+        shown.assign(text, 0, utf8_prefix_bytes(text, cps));
+        shown += "..";
+        if (ImGui::CalcTextSize(shown.c_str()).x <= avail_w) {
+            break;
+        }
+    }
+    return shown;
+}
+
+/**
+ * \brief Render a one-line card title, capped with ".." when it overflows; full text on hover.
  */
 inline void render_card_title(const std::string& title) {
-    const float title_h = ImGui::GetTextLineHeight() * 2.2f;
-    ImGui::BeginChild("Title", ImVec2(0.0f, title_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
-    ImGui::TextWrapped("%s", title.c_str());
+    ImGui::TextUnformatted(clip_text(title, ImGui::GetContentRegionAvail().x).c_str());
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
         ImGui::SetTooltip("%s", title.c_str());
     }
-    ImGui::EndChild();
 }
 
 } // namespace dgui

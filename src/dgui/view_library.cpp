@@ -366,10 +366,14 @@ void LibraryView::render_card(AppState& state, const LibraryItem& item, const Gr
         std::snprintf(prog_buf, sizeof(prog_buf), "%d ch", item.read_ch);
     }
     ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kTextDim);
-    ImGui::TextUnformatted(state.plugin_label(item.plugin).c_str());
+    const float prog_w = ImGui::CalcTextSize(prog_buf).x;
+    // Clip the plugin label so it never runs into the right-aligned progress.
+    ImGui::TextUnformatted(dgui::clip_text(state.plugin_label(item.plugin),
+                                           ImGui::GetContentRegionAvail().x - prog_w -
+                                               ImGui::GetStyle().ItemSpacing.x)
+                               .c_str());
     ImGui::PopStyleColor();
     ImGui::SameLine();
-    const float prog_w = ImGui::CalcTextSize(prog_buf).x;
     right_align(prog_w);
     ImGui::TextColored(item.is_done() ? dgui::colors::kAccent : dgui::colors::kTextDim, "%s", prog_buf);
 

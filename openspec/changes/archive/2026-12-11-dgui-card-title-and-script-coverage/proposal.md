@@ -1,0 +1,3 @@
+The DGUI library grid wraps card titles inside a nested scrollable child, so a long title scrolls on its own and fights the page scroll, and the plugin label runs under the right-aligned progress text. Separately the merged font chain covers Latin, Font Awesome and CJK but not Arabic script, so a Kurdish Sorani title (دەستپێکردنەوەی چارەسەرکەر) draws fallback boxes.
+
+Render the card title as a single line clipped with ".." on a UTF-8 codepoint boundary (full text stays in the hover tooltip), clip the plugin label against the progress width, shrink the card footer to match the one-line title, and merge an Arabic face into the same ImFont.
