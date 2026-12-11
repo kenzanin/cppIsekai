@@ -15,6 +15,10 @@
 -- drag the header image in (verified: exiled header-background).
 local SITE = host.plugin.param("site_url") or ""
 local TITLE = host.plugin.param("manga_title") or ""
+-- The title key must be a filesystem-safe slug: the host rejects '/' in a
+-- title pair (valid_title_pair), so the old id="/" made every SoloManga title
+-- unreachable from /api/detail and /view/manga.
+local SLUG = TITLE:lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
 local CHAP_SEL = host.plugin.param("chapter_selector") or "#ceo_latest_comics_widget-3 a"
 local EXTRA_HOSTS = host.plugin.param("image_hosts") or ""
 local OPTS = { timeout_ms = 30000 }
@@ -96,7 +100,14 @@ methods.search = function(params)
   local hit = q == "" or TITLE:lower():find(q:lower(), 1, true) ~= nil
   local items = {}
   if hit then
-    items[1] = { id = "/", name = TITLE, cover = "" }
+    -- One title per site, so one extra fetch buys the cover the search grid
+    -- needs (the same og:image detail() reads); a failed fetch keeps cover "".
+    local cover = ""
+    local body = get(SITE .. "/")
+    if body then
+      cover = body:match('<meta property="og:image" content="([^"]+)"') or ""
+    end
+    items[1] = { id = SLUG, name = TITLE, cover = cover }
   end
   return { ok = true, data = { items = items, total = #items, pages = 1 } }
 end
@@ -112,7 +123,7 @@ methods.detail = function(params)
   return {
     ok = true,
     data = {
-      id = "/",
+      id = SLUG,
       -- The manifest title, not a scraped <h1>: these blogs put a nested <a>
       -- inside the header's h1, so the first h1 match is site chrome.
       name = TITLE,
@@ -147,8 +158,11 @@ methods.chapters = function(params)
       end
       num = tonumber(num) or 0
       -- Arc offsets (Kaiji): the slug names the arc, the text names the number.
+      -- The capture keeps the dash before "chapter", so trim it: the manifest
+      -- keys are bare arc slugs (tobaku-hakairoku-kaiji, not ...-kaiji-).
       if next(ARC_OFFSETS) ~= nil then
-        local arc = href:match("/manga/(.+%-)chapter%-") or href:match("/manga/(.-)%-chapter%-%d")
+        local arc = href:match("/manga/(.+%-)chapter%-")
+        arc = arc and (arc:gsub("%-$", "")) or nil
         local off = arc and ARC_OFFSETS[arc]
         if off then
           num = num == 0 and 0 or off + num
@@ -221,7 +235,19 @@ methods.pages = function(params)
   return { ok = true, data = out }
 end
 
-local M = { search = methods.search, detail = methods.detail, chapters = methods.chapters, pages = methods.pages }
+-- No genre taxonomy on these blogs; the stub keeps the search page's
+-- /plugin/<id>/genres probe from flagging the plugin as errored.
+methods.genres = function()
+  return { ok = true, data = {} }
+end
+
+local M = {
+  search = methods.search,
+  detail = methods.detail,
+  chapters = methods.chapters,
+  pages = methods.pages,
+  genres = methods.genres,
+}
 
 function handle(req)
   local fn = M[req.method]

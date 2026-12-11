@@ -65,7 +65,9 @@ methods.search = function(params)
   local items = {}
   for _, row in ipairs(title_rows) do
     if q == "" or row.name:lower():find(q:lower(), 1, true) or row.slug:lower():find(slug_q, 1, true) then
-      items[#items + 1] = { id = row.slug, name = row.name, cover = "" }
+      -- Covers come from detail()'s og:image, memoized per title: the site has
+      -- no listing page carrying them, so a search never pays N extra fetches.
+      items[#items + 1] = { id = row.slug, name = row.name, cover = host.storage.get("cover:" .. row.slug) or "" }
     end
   end
   return { ok = true, data = { items = items, total = #items, pages = 1 } }
@@ -127,12 +129,16 @@ methods.detail = function(params)
   desc = desc:gsub("^Description%s*", "")
   local tags = host.html.select(body, "ul.genre-list a") or {}
   local facts = host.html.select(body, "dl.series-facts dd") or {}
+  local cover = body:match('<meta property="og:image" content="([^"]+)"') or ""
+  if cover ~= "" then
+    host.storage.set("cover:" .. slug, cover) -- search() reads it back
+  end
   return {
     ok = true,
     data = {
       id = slug,
       name = clean(first_of(body, H1_SELS)),
-      cover = body:match('<meta property="og:image" content="([^"]+)"') or "",
+      cover = cover,
       status = host.text.normalize_status(facts[1] or ""),
       tags = tags,
       release_at = 0,
@@ -240,7 +246,19 @@ methods.pages = function(params)
   return { ok = true, data = out }
 end
 
-local M = { search = methods.search, detail = methods.detail, chapters = methods.chapters, pages = methods.pages }
+-- No genre taxonomy on these sites; the stub keeps the search page's
+-- /plugin/<id>/genres probe from flagging the plugin as errored.
+methods.genres = function()
+  return { ok = true, data = {} }
+end
+
+local M = {
+  search = methods.search,
+  detail = methods.detail,
+  chapters = methods.chapters,
+  pages = methods.pages,
+  genres = methods.genres,
+}
 
 function handle(req)
   local fn = M[req.method]

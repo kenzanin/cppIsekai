@@ -138,5 +138,26 @@ function handle(req)
   if req.method == "mono_pages" then
     return { ok = true, data = mono_pages(tostring(p.id or ""), tostring(p.api or "https://api.manga.d34d.one")) }
   end
+  if req.method == "solo_slug" then
+    -- same slug rule as plugins_dev/lib/solomanga.lua
+    local s = tostring(p.title or ""):lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", "")
+    return { ok = true, data = s }
+  end
+  if req.method == "solo_arc_num" then
+    -- arc offset rule from solomanga.lua chapters(): the capture keeps the dash
+    -- before "chapter" and must be trimmed or no offset ever matches.
+    local offsets = { ["tobaku-mokushiroku-kaiji"] = 0, ["tobaku-hakairoku-kaiji"] = 38 }
+    local num = tonumber(p.num) or 0
+    local arc = tostring(p.href or ""):match("/manga/(.+%-)chapter%-")
+    arc = arc and (arc:gsub("%-$", "")) or nil
+    local off = arc and offsets[arc]
+    if off then
+      num = num == 0 and 0 or off + num
+    end
+    return { ok = true, data = num }
+  end
+  if req.method == "solo_genres" or req.method == "catalog_genres" or req.method == "mono_genres" then
+    return { ok = true, data = {} }
+  end
   return { ok = false, error = "unknown method " .. tostring(req.method) }
 end

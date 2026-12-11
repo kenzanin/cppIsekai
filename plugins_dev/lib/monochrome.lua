@@ -147,7 +147,19 @@ methods.pages = function(params)
   return { ok = true, data = out }
 end
 
-local M = { search = methods.search, detail = methods.detail, chapters = methods.chapters, pages = methods.pages }
+-- The API exposes no genre taxonomy; the stub keeps the search page's
+-- /plugin/<id>/genres probe from flagging the plugin as errored.
+methods.genres = function()
+  return { ok = true, data = {} }
+end
+
+local M = {
+  search = methods.search,
+  detail = methods.detail,
+  chapters = methods.chapters,
+  pages = methods.pages,
+  genres = methods.genres,
+}
 
 function handle(req)
   local fn = M[req.method]

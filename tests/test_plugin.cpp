@@ -1595,6 +1595,30 @@ TEST_CASE("theme engines: page extraction, generation detection, monochrome ids"
     const std::string bad = call("mono_pages", "{\"id\":\"no-separator\"}");
     CHECK(bad.find("/media/") == std::string::npos);
 
+    // Title-key slug: the host rejects '/' in a title pair (valid_title_pair),
+    // so a SoloManga id must be a plain slug. "Kaiji" -> "kaiji"; punctuation
+    // collapses to single dashes and the edges are trimmed.
+    CHECK(call("solo_slug", "{\"title\":\"Kaiji\"}").find("\"kaiji\"") != std::string::npos);
+    CHECK(call("solo_slug", "{\"title\":\"The Exiled Heavy Knight\"}").find("\"the-exiled-heavy-knight\"") != std::string::npos);
+    CHECK(call("solo_slug", "{\"title\":\"RuriDragon\"}").find("\"ruridragon\"") != std::string::npos);
+
+    // genres stub: the search page probes /plugin/<id>/genres on every boot and
+    // a missing method flags the plugin as errored -- the three libs answer an
+    // empty list instead.
+    for (const char* m : {"solo_genres", "catalog_genres", "mono_genres"}) {
+        CHECK(call(m, "{}").find("\"data\":{}") != std::string::npos);
+    }
+
+    // Arc offsets (Kaiji): the href capture keeps the dash before "chapter", so
+    // an untrimmed key never matches a manifest entry and four arcs collide on
+    // the same number.
+    CHECK(call("solo_arc_num", "{\"href\":\"https://w9.x/manga/tobaku-hakairoku-kaiji-chapter-5/\",\"num\":5}")
+              .find("\"data\":43") != std::string::npos);
+    CHECK(call("solo_arc_num", "{\"href\":\"https://w9.x/manga/tobaku-mokushiroku-kaiji-chapter-0/\",\"num\":0}")
+              .find("\"data\":0") != std::string::npos);
+    CHECK(call("solo_arc_num", "{\"href\":\"https://w9.x/manga/unknown-arc-chapter-7/\",\"num\":7}")
+              .find("\"data\":7") != std::string::npos);
+
     std::error_code ec;
     std::filesystem::remove("test_theme_engines.db", ec);
 }
