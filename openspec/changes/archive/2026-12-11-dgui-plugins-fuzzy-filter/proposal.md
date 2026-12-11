@@ -1,0 +1,1 @@
+The desktop Plugins table lists every plugin flat; with 40+ rows finding one means scrolling. Add a filter box that fuzzy-matches (case-insensitive subsequence, ranked by match tightness) on the plugin name and key, mirroring the Web plugins-page filter shipped earlier today.

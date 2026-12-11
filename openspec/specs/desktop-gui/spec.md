@@ -203,3 +203,26 @@ The Detail chapter table MUST render the Skip toggle immediately after the chapt
 
 - **WHEN** the user clicks the Skip checkbox of a row
 - **THEN** the same /chapter/<id>/skip call fires as before
+
+### Requirement: REQ-DGUI-14
+
+The desktop reader MUST announce the end of a chapter: on the last page of a chapter it MUST draw an end-of-chapter hint, and stepping forward from there MUST move to the next chapter when one exists or, on the last chapter, show an end-of-title notice offering a way back to Detail.
+
+#### Scenario: Last page hints the end
+
+- **WHEN** the user opens the last page of a chapter with a next chapter
+- **THEN** an end-of-chapter hint is drawn and Next Chapter is available
+
+#### Scenario: Last chapter ends the title
+
+- **WHEN** the user steps past the last page of the last chapter
+- **THEN** an end-of-title notice appears with a Back to Detail action
+
+### Requirement: REQ-DGUI-15
+
+The desktop reader MUST treat the stored page as the first page of the visible view in every mode, so resuming a spread reopens the pair that contains the stored page and resuming webtoon starts at the stored row.
+
+#### Scenario: Resume inside a pair
+
+- **WHEN** a title was saved on page 4 in spread-h
+- **THEN** reopening it shows the pair starting at page 4 and the label reads p 4-5
