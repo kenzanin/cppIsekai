@@ -101,12 +101,14 @@ void LibraryView::refresh(const HttpClient& client) {
         const HttpResponse resp = client.get("/api/library");
         std::vector<LibraryItem> parsed_items;
         std::string err;
-        bool online = resp.ok();
+        // Reachability, not success: an HTTP 500 still proves a daemon answered,
+        // and report_request() turns offline into a probe-gated state.
+        const bool online = resp.status > 0;
         if (!resp.ok()) {
             err = resp.status == 0 ? "Cannot reach daemon at " + client.base_url()
                                    : "HTTP " + std::to_string(resp.status) + " from /api/library";
-        } else if (!parse_library_payload(resp.body, parsed_items, err)) {
-            online = true;
+        } else {
+            parse_library_payload(resp.body, parsed_items, err);
         }
 
         std::lock_guard lock(mutex_);
@@ -127,10 +129,16 @@ void LibraryView::render(AppState& state) {
     bool is_loading = false;
     std::string error;
     std::vector<LibraryItem> items_snapshot;
+    // REQ-DGUI-37: the daemon came back; the failed load this page is stuck on
+    // must be retried instead of leaving its error text up forever.
+    if (state.take_resync(resync_seen_)) {
+        initialized_ = false;
+        state.library_dirty = false;
+    }
     {
         std::lock_guard lock(mutex_);
         if (has_online_update_) {
-            state.daemon_online = last_online_;
+            state.report_request(last_online_);
             has_online_update_ = false;
         }
         should_init = !initialized_;

@@ -2,6 +2,7 @@
 
 #include "app_state.hpp"
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -58,6 +59,8 @@ private:
     std::vector<PluginEntry> plugins_;
     bool loaded_ = false;
     bool loading_ = false;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
     std::string status_msg_;
 };
 
@@ -223,6 +226,8 @@ private:
     bool loading_ = false;
     bool saving_ = false;
     bool clearing_ = false;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
 };
 
 class LogsView {
@@ -235,6 +240,8 @@ private:
     bool loaded_ = false;
     bool loading_ = false;
     bool auto_scroll_ = true;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
 };
 
 } // namespace dgui

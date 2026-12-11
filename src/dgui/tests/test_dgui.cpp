@@ -236,6 +236,57 @@ TEST_CASE("plugin_label: manifest name wins, unknown id falls back to the id") {
     CHECK(state.plugin_label("unloaded") == "unloaded");
 }
 
+TEST_CASE("health_ok: only a 2xx {\"ok\":true} envelope proves a live daemon") {
+    CHECK(dgui::health_ok(dgui::HttpResponse{200, R"({"ok":true})"}));
+    CHECK(dgui::health_ok(dgui::HttpResponse{200, R"({"ok":1})"})); // crow numeric flag
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{200, R"({"ok":false})"}));
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{200, R"({"ok":"yes"})"}));
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{200, R"({})"}));
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{200, "<html>proxy</html>"}));
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{502, R"({"ok":true})"}));
+    CHECK_FALSE(dgui::health_ok(dgui::HttpResponse{0, {}})); // connection failure
+}
+
+TEST_CASE("probe cadence: fast while offline, slow while online, never concurrent") {
+    using namespace std::chrono;
+    CHECK(dgui::probe_interval(false) == milliseconds(2000));
+    CHECK(dgui::probe_interval(true) == milliseconds(15000));
+    // offline: due as soon as the 2s window passes
+    CHECK_FALSE(dgui::probe_due(false, false, milliseconds(1999)));
+    CHECK(dgui::probe_due(false, false, milliseconds(2000)));
+    // online: the same 2s must not fire, otherwise the loop spins on probes
+    CHECK_FALSE(dgui::probe_due(false, true, milliseconds(2000)));
+    CHECK(dgui::probe_due(false, true, milliseconds(15000)));
+    // a probe in flight blocks the next one regardless of the window
+    CHECK_FALSE(dgui::probe_due(true, false, milliseconds(60000)));
+}
+
+TEST_CASE("resync: a bump invalidates every view's loaded latch exactly once") {
+    dgui::AppState state;
+    std::uint64_t seen = 0;
+    // a fresh view is not resynced by the initial generation
+    CHECK_FALSE(state.take_resync(seen));
+    CHECK_FALSE(state.take_resync(seen));
+    // the offline -> online edge bumps, and each view reacts once
+    state.resync_gen.fetch_add(1);
+    CHECK(state.take_resync(seen));
+    CHECK_FALSE(state.take_resync(seen));
+    // another edge: a second reload
+    state.resync_gen.fetch_add(1);
+    CHECK(state.take_resync(seen));
+}
+
+TEST_CASE("report_request: only a failure marks the daemon offline") {
+    dgui::AppState state;
+    state.daemon_online.store(true);
+    // a success proves nothing about the future: a stale reply must not clear offline
+    state.report_request(true);
+    CHECK(state.daemon_online.load());
+    // a connection failure is immediate evidence
+    state.report_request(false);
+    CHECK_FALSE(state.daemon_online.load());
+}
+
 TEST_CASE("HttpClient: base url normalisation and response ok()") {
     CHECK(dgui::HttpClient("http://127.0.0.1:8090///").base_url() == "http://127.0.0.1:8090");
     CHECK(dgui::HttpClient("http://127.0.0.1:8090").base_url() == "http://127.0.0.1:8090");

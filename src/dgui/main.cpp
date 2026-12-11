@@ -139,11 +139,18 @@ void render_sidebar(dgui::AppState& state, dgui::LibraryView& library_view) {
     }
 
     ImGui::Separator();
-    if (state.daemon_online) {
+    if (state.daemon_online.load()) {
         ImGui::TextColored(dgui::colors::kAccent, "Daemon: Online");
     } else {
         ImGui::TextColored(dgui::colors::kWarn, "Daemon: Offline");
     }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(state.probe_in_flight());
+    if (ImGui::SmallButton("Reconnect")) {
+        state.probe_now();
+        state.request_redraw = true; // the status line was already drawn this frame
+    }
+    ImGui::EndDisabled();
     ImGui::TextDisabled("%s", state.client.base_url().c_str());
 
     ImGui::EndChild();
@@ -228,20 +235,8 @@ int main(int argc, char** argv) {
         // argv[1] is the daemon base URL (the tray passes its own listen port);
         // otherwise the default 8090 daemon.
         dgui::AppState state{argc > 1 ? argv[1] : "http://127.0.0.1:8090"};
-        // One blocking call before the first frame: the sidebar and card meta label
-        // plugins by manifest name, not by slug. Failure is silent (ids stay).
-        {
-            std::vector<dgui::PluginEntry> rows;
-            std::string err;
-            const auto res = state.client.get("/api/plugins");
-            if (res.ok() && dgui::parse_plugin_entries(res.body, rows, err)) {
-                for (auto& row : rows) {
-                    if (!row.name.empty()) {
-                        state.plugin_names[row.key] = row.name;
-                    }
-                }
-            }
-        }
+        // Plugin labels are filled by the loop's resync path (REQ-DGUI-37), so an
+        // offline launch needs no blocking call here.
         dgui::LibraryView library_view;
         dgui::SearchView search_view;
         dgui::DetailView detail_view;
@@ -251,7 +246,16 @@ int main(int argc, char** argv) {
         dgui::LogsView logs_view;
 
         bool popup_last = false;
+        // REQ-DGUI-37: liveness is the loop's own job. While a probe is in flight or
+        // the daemon is offline the loop must keep waking (2s), and while online the
+        // slow probe (15s) is the only thing that notices a daemon that died under a
+        // loaded page.
+        bool resync_done = false;
+        std::uint64_t resync_applied = 0;
         while (!glfwWindowShouldClose(window)) {
+            state.maybe_probe();
+            const bool probing = state.probe_in_flight();
+            const bool offline = !state.daemon_online.load();
             // Smooth scroll/zoom keeps asking for frames until the canvas settles; a timeout (not
             // glfwPostEmptyEvent) bounds the animation to ~120 fps instead of spinning flat out.
             // REQ-DGUI-36: the counters poll follows a prefetch worker that keeps writing
@@ -261,8 +265,37 @@ int main(int argc, char** argv) {
                 glfwWaitEventsTimeout(1.0 / 120.0);
             } else if (state.active_view == dgui::View::Detail && detail_view.counters_polling()) {
                 glfwWaitEventsTimeout(0.25);
+            } else if (probing || offline) {
+                glfwWaitEventsTimeout(2.0);
             } else {
-                glfwWaitEvents();
+                glfwWaitEventsTimeout(15.0);
+            }
+
+            // REQ-DGUI-37: an offline -> online edge invalidates every cached failure
+            // (covers and pages fetched while the daemon was down stay Failed forever
+            // -- retry_failed() had no caller) and re-reads the plugin labels, which
+            // were empty when the daemon was unreachable at launch.
+            const std::uint64_t resync = state.resync_gen.load();
+            if (resync != resync_applied) {
+                resync_applied = resync;
+                state.textures.retry_failed();
+                resync_done = false;
+            }
+            if (!resync_done && state.daemon_online.load()) {
+                resync_done = true;
+                state.worker.post([&state] {
+                    std::vector<dgui::PluginEntry> rows;
+                    std::string err;
+                    const auto res = state.client.get("/api/plugins");
+                    if (res.ok() && dgui::parse_plugin_entries(res.body, rows, err)) {
+                        for (auto& row : rows) {
+                            if (!row.name.empty()) {
+                                state.plugin_names[row.key] = row.name;
+                            }
+                        }
+                        state.request_redraw = true;
+                    }
+                });
             }
 
             state.textures.process_uploads();

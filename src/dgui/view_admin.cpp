@@ -37,6 +37,9 @@ void PluginsView::fetch_plugins(AppState& state) {
 }
 
 void PluginsView::render(AppState& state) {
+    if (state.take_resync(resync_seen_)) {
+        loaded_ = false; // REQ-DGUI-37: the table failed to load while the daemon was down
+    }
     if (!loaded_ && !loading_) {
         fetch_plugins(state);
     }
@@ -145,6 +148,9 @@ void SettingsView::render(AppState& state) {
     if (!url_init_) {
         std::snprintf(url_buf_, sizeof(url_buf_), "%s", state.client.base_url().c_str());
         url_init_ = true;
+    }
+    if (state.take_resync(resync_seen_)) {
+        loaded_ = false; // REQ-DGUI-37: /config failed while the daemon was down
     }
     if (!loaded_ && !loading_) {
         reload(state);
@@ -353,6 +359,9 @@ void LogsView::fetch_logs(AppState& state) {
 }
 
 void LogsView::render(AppState& state) {
+    if (state.take_resync(resync_seen_)) {
+        loaded_ = false; // REQ-DGUI-37: /api/logs failed while the daemon was down
+    }
     if (!loaded_ && !loading_) {
         fetch_logs(state);
     }

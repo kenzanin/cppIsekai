@@ -538,6 +538,10 @@ private:
     mutable std::mutex mutex_;
     std::uint64_t gen_ = 0;
     std::string loaded_key_;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
+    bool has_online_update_ = false;
+    bool last_online_ = false;
     bool resume_next_ = true;
     bool loading_ = false;
     bool saving_ = false;

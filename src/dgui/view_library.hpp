@@ -244,6 +244,8 @@ private:
     BackgroundWorker worker_;
     mutable std::mutex mutex_;
     bool initialized_ = false;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
     bool loading_ = false;
     bool has_online_update_ = false;
     bool last_online_ = false;

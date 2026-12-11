@@ -311,7 +311,7 @@ void SearchView::render(AppState& state) {
     {
         std::lock_guard lock(mutex_);
         if (has_online_update_) {
-            state.daemon_online = last_online_;
+            state.report_request(last_online_);
             has_online_update_ = false;
         }
         if (mark_library_dirty_) {
@@ -327,6 +327,24 @@ void SearchView::render(AppState& state) {
         result_plugin = active_result_plugin_;
         results = results_;
         total_results = total_results_;
+    }
+
+    // REQ-DGUI-37: the plugin list and the last query both failed while the daemon
+    // was down; the latch would keep the empty grid up forever.
+    const bool resync = state.take_resync(resync_seen_);
+    if (resync) {
+        plugins_initialized_ = false;
+        should_init = true;
+        if (!result_plugin.empty() && !searching) {
+            std::string retry_query;
+            {
+                std::lock_guard lock(mutex_);
+                retry_query = active_query_;
+            }
+            if (!retry_query.empty() && !error.empty()) {
+                fetch(state.client, result_plugin, retry_query, 1, false);
+            }
+        }
     }
 
     if (should_init) {

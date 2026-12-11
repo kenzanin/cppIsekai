@@ -86,6 +86,8 @@ void ReaderView::load(AppState& state, ReaderTarget target, bool resume, std::ui
             return;
         }
         loading_ = false;
+        has_online_update_ = true;
+        last_online_ = resp.status > 0;
         if (!ok) {
             error_ = err;
             return;
@@ -236,6 +238,7 @@ void ReaderView::render(AppState& state) {
             state.library_dirty = true;
             state.position_dirty = true;
         }
+        const bool resync = state.take_resync(resync_seen_);
         if (key != loaded_key_) {
             loaded_key_ = key;
             ++gen_;
@@ -260,6 +263,20 @@ void ReaderView::render(AppState& state) {
             pan_ = ImVec2(0.0f, 0.0f);
             pan_target_ = ImVec2(0.0f, 0.0f);
             trigger = true;
+        } else if (resync && !loading_ && (!error_.empty() || pages_.empty())) {
+            // REQ-DGUI-37: this chapter's load failed while the daemon was down and
+            // the key never changes, so without this the canvas keeps the error text
+            // forever. Only a canvas with nothing usable on it reloads -- a working
+            // page must not blank itself for a probe.
+            ++gen_;
+            loading_ = true;
+            error_.clear();
+            failed_shown_.clear();
+            trigger = true;
+        }
+        if (has_online_update_) {
+            state.report_request(last_online_);
+            has_online_update_ = false;
         }
         gen = gen_;
         is_loading = loading_;

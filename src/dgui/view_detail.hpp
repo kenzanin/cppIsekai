@@ -693,6 +693,8 @@ private:
     bool bulk_flag_pending_ = false;
     bool has_online_update_ = false;
     bool last_online_ = false;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
     bool mark_library_dirty_ = false;
     bool navigate_to_library_ = false;
     bool in_library_ = false;

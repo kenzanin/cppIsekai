@@ -1354,7 +1354,7 @@ void DetailView::set_all_read(const HttpClient& client, const std::string& plugi
 bool DetailView::sync(AppState& state) {
     std::lock_guard lock(mutex_);
     if (has_online_update_) {
-        state.daemon_online = last_online_;
+        state.report_request(last_online_);
         has_online_update_ = false;
     }
     if (mark_library_dirty_) {
@@ -1423,7 +1423,10 @@ void DetailView::render(AppState& state) {
         std::lock_guard lock(mutex_);
         const bool selection_changed =
             state.selected_manga.plugin != loaded_plugin_ || state.selected_manga.id != loaded_id_;
-        if (selection_changed) {
+        // REQ-DGUI-37: the daemon came back while this title's load had failed;
+        // reload it instead of leaving the header and chapter table empty.
+        const bool resync = state.take_resync(resync_seen_);
+        if (selection_changed || (resync && !state.selected_manga.id.empty() && !loading_)) {
             loaded_plugin_ = state.selected_manga.plugin;
             loaded_id_ = state.selected_manga.id;
             ++request_gen_;
@@ -1443,12 +1446,12 @@ void DetailView::render(AppState& state) {
             enrich_error_.clear();
             enrich_cands_.clear();
             chosen_json_ = "{}";
-        }
-
-        if (selection_changed) {
             counters_armed_ = false; // the old title's prefetch is not this table's
             poll_in_flight_ = false;
             last_move_ = {};
+            loading_ = true;
+            trigger_load = !state.selected_manga.id.empty();
+            target = state.selected_manga;
         }
         const bool has_selection = !state.selected_manga.id.empty();
         if (detail_needs_reload(selection_changed, state.position_dirty, has_selection)) {

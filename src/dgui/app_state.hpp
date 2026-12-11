@@ -8,7 +8,9 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -132,14 +134,65 @@ private:
 };
 
 /**
+ * \brief True when a GET /health reply says the daemon is alive.
+ *
+ * The route answers {"ok":true}; a proxy page, a half-written body or a non-2xx
+ * status is not a live daemon, so the envelope is checked rather than the status.
+ */
+[[nodiscard]] inline bool health_ok(const HttpResponse& res) {
+    if (!res.ok()) {
+        return false;
+    }
+    glz::generic root;
+    if (glz::read_json(root, res.body) != glz::error_code::none || !root.is_object()) {
+        return false;
+    }
+    const auto& obj = root.get_object();
+    const auto it = obj.find("ok");
+    if (it == obj.end()) {
+        return false;
+    }
+    if (const auto* b = std::get_if<bool>(&it->second.data); b != nullptr) {
+        return *b;
+    }
+    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
+        return *n != 0.0;
+    }
+    return false;
+}
+
+/**
+ * \brief Probe cadence: fast while offline (so a restart is noticed quickly),
+ *        slow while online (the probe only exists to catch a dead daemon).
+ */
+[[nodiscard]] inline std::chrono::milliseconds probe_interval(bool online) {
+    return online ? std::chrono::milliseconds(15000) : std::chrono::milliseconds(2000);
+}
+
+/**
+ * \brief True when the main loop should issue another /health probe now.
+ */
+[[nodiscard]] inline bool probe_due(bool in_flight, bool online,
+                                    std::chrono::steady_clock::duration since_last) {
+    return !in_flight && since_last >= probe_interval(online);
+}
+
+/**
  * \brief Shared application state passed to all desktop GUI views.
  */
 struct AppState {
     HttpClient client;
     TextureCache textures;
-    BackgroundWorker worker; // shared by the admin views (plugins/settings/logs)
     View active_view = View::Library;
-    bool daemon_online = false;
+    // Written from the probe thread and every view worker, read by the render
+    // thread: a plain bool was a data race and, worse, only ever written as a
+    // side effect of a request -- a daemon that died while the user sat idle
+    // kept reading Online forever.
+    std::atomic<bool> daemon_online{false};
+    // Bumped on every offline -> online edge. Views compare it against their own
+    // copy and drop their "already loaded" latch, so a page that failed while the
+    // daemon was down reloads by itself instead of staying on its error text.
+    std::atomic<std::uint64_t> resync_gen{0};
     bool library_dirty = false;
     bool position_dirty = false;
     // Set by a view when it changed state the current frame already drew around
@@ -170,6 +223,74 @@ struct AppState {
     [[nodiscard]] std::string plugin_label(const std::string& id) const {
         const auto it = plugin_names.find(id);
         return it == plugin_names.end() ? id : it->second;
+    }
+
+    /**
+     * \brief True on the first call after a resync bump; the caller drops its
+     *        "already loaded" latch so the page reloads once the daemon is back.
+     *
+     * Every view latches its loaded flag (initialized_, loaded_, loaded_key_), so a
+     * load that failed while the daemon was down was never retried: the error text
+     * stayed on screen even after the daemon returned.
+     */
+    [[nodiscard]] bool take_resync(std::uint64_t& seen) const {
+        const std::uint64_t gen = resync_gen.load(std::memory_order_relaxed);
+        if (gen == seen) {
+            return false;
+        }
+        seen = gen;
+        return true;
+    }
+
+    /**
+     * \brief Report a view request's outcome: a failure is immediate evidence, a
+     *        success is not (a stale reply must not mask a daemon that just died --
+     *        only the probe clears offline).
+     */
+    void report_request(bool ok) {
+        if (!ok) {
+            daemon_online.store(false, std::memory_order_relaxed);
+        }
+    }
+
+    /**
+     * \brief True while a /health probe is in flight (the loop keeps waking).
+     */
+    [[nodiscard]] bool probe_in_flight() const { return probe_in_flight_.load(std::memory_order_relaxed); }
+
+    /**
+     * \brief Force a GET /health probe now, ignoring the cadence (Reconnect button).
+     */
+    void probe_now() {
+        if (probe_in_flight_.exchange(true, std::memory_order_relaxed)) {
+            return;
+        }
+        last_probe_ = std::chrono::steady_clock::now();
+        worker.post([this] {
+            const HttpResponse res = client.get("/health");
+            const bool online = health_ok(res);
+            const bool was = daemon_online.exchange(online, std::memory_order_relaxed);
+            probe_in_flight_.store(false, std::memory_order_relaxed);
+            if (online && !was) {
+                resync_gen.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+
+    /**
+     * \brief Issue a probe when the cadence says one is due.
+     *
+     * The daemon status used to be a side effect of a view request, so a daemon
+     * that died while the user sat on a loaded page stayed "Online" forever and
+     * nothing ever retried the failed load. This is the loop's own liveness check.
+     */
+    void maybe_probe() {
+        const bool online = daemon_online.load(std::memory_order_relaxed);
+        if (!probe_due(probe_in_flight_.load(std::memory_order_relaxed), online,
+                       std::chrono::steady_clock::now() - last_probe_)) {
+            return;
+        }
+        probe_now();
     }
 
     /**
@@ -234,6 +355,16 @@ struct AppState {
                                      std::move(title)};
         active_view = View::Reader;
     }
+
+private:
+    std::atomic<bool> probe_in_flight_{false};
+    std::chrono::steady_clock::time_point last_probe_{};
+
+public:
+    // Declared last on purpose: members are destroyed in reverse order, so the
+    // worker joins its thread while every member its tasks touch (client, the
+    // liveness atomics) is still alive.
+    BackgroundWorker worker; // shared by the admin views (plugins/settings/logs)
 };
 
 /**

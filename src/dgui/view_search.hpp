@@ -3,6 +3,7 @@
 #include "app_state.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -73,6 +74,8 @@ private:
     BackgroundWorker worker_;
     mutable std::mutex mutex_;
     bool plugins_initialized_ = false;
+    // Last resync generation this view reacted to (REQ-DGUI-37).
+    std::uint64_t resync_seen_ = 0;
     bool loading_plugins_ = false;
     bool searching_ = false;
     bool has_online_update_ = false;
