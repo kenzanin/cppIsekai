@@ -1315,3 +1315,66 @@ TEST_CASE("manga-doom: listing rows, cover host pick, pager bound") {
     std::error_code ec;
     std::filesystem::remove("test_manga_doom.db", ec);
 }
+
+// mangaball: Next.js frontend over its own JSON API. The SSR pages carry no
+// rows at all, so every read goes to api.mangaball.net. Three traps captured
+// live: cover paths sometimes use "\\" separators, date_published is a bare
+// year (the sandbox has no os.time), and genre filtering only accepts tag ids
+// (names and slugs both answer total=0).
+TEST_CASE("mangaball: cover path fold, bare-year epoch, tag-id filter") {
+    LogSetup ls;
+    Store store("test_mangaball.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Backslash path from the live payload; the same file serves from the CDN.
+    const std::string backslash =
+        host.call("mangaball", "cover",
+                  R"({"image":{"cover":{"path":"685375397839ceeb10d53d60\\cover_1754739622452.jpg"}}})");
+    CHECK_MESSAGE(backslash.find("\"ok\":true") != std::string::npos, backslash);
+    CHECK(backslash.find("https://bulbasaur.poke-black-and-white.net/covers/685375397839ceeb10d53d60/cover_1754739622452.jpg") !=
+          std::string::npos);
+    // Already-absolute path stays untouched; no cover -> cdn_mangadex fallback.
+    CHECK(host.call("mangaball", "cover",
+                    R"({"image":{"cover":{"path":"https://uploads.mangadex.org/covers/x/y.jpg"}}})")
+              .find("\"url\":\"https://uploads.mangadex.org/covers/x/y.jpg\"") != std::string::npos);
+    CHECK(host.call("mangaball", "cover", R"({"image":{"cdn_mangadex":"https://uploads.mangadex.org/c.jpg"}})")
+              .find("\"url\":\"https://uploads.mangadex.org/c.jpg\"") != std::string::npos);
+
+    // Bare year -> 1 Jan 00:00 UTC. 2024-01-01 is 1704067200.
+    CHECK(host.call("mangaball", "year_epoch", R"({"year":2024})").find("\"epoch\":1704067200") !=
+          std::string::npos);
+    CHECK(host.call("mangaball", "year_epoch", R"({"year":1970})").find("\"epoch\":0") != std::string::npos);
+    CHECK(host.call("mangaball", "year_epoch", R"({})").find("\"epoch\":0") != std::string::npos);
+    CHECK(host.call("mangaball", "year_epoch", R"({"year":1200})").find("\"epoch\":0") != std::string::npos);
+
+    // author == authors upstream with roles always null, so duplicates collapse
+    // and a person credited twice appears once (One Piece lists Oda twice).
+    const std::string dup =
+        host.call("mangaball", "names",
+                  R"({"list":[{"name":"Oda Eiichiro"},{"name":"Oda Eiichiro"},{"name":"River Slan"}]})");
+    CHECK_MESSAGE(dup.find("\"ok\":true") != std::string::npos, dup);
+    CHECK(dup.find("Oda Eiichiro") != std::string::npos);
+    CHECK(dup.find("River Slan") != std::string::npos);
+    // 2 names, not 3: the duplicate collapsed.
+    CHECK(dup.find(",\"River Slan\",\"Oda Eiichiro\"") == std::string::npos);
+
+    // /tag/get-grouped: only the "genre" group is the filter vocabulary; the
+    // id is what the search API needs (names/slugs answer total=0).
+    const std::string groups =
+        R"({"format":[{"name":"Adaptation","id":"685148cf15e8b86aae68e4de"}],"genre":[{"name":"Action","id":"685146c5f3ed681c80f257e3"},{"name":"Fantasy","id":"685146c5f3ed681c80f257ea"}],"theme":[{"name":"Demons","id":"685146c5f3ed681c80f257e4"}]})";
+    std::string ej;
+    for (const char c : groups) {
+        ej += (c == '"') ? std::string("\\\"") : std::string(1, c);
+    }
+    const std::string ids =
+        host.call("mangaball", "genre_ids", "{\"groups\":" + groups + ",\"tags\":\"Fantasy,Action,Demons,Nonsense\"}");
+    CHECK_MESSAGE(ids.find("\"ok\":true") != std::string::npos, ids);
+    // "Demons" is a theme, not a genre: dropped. "Nonsense" unknown: dropped.
+    CHECK(ids.find("\"685146c5f3ed681c80f257ea\",\"685146c5f3ed681c80f257e3\"") != std::string::npos);
+    CHECK(ids.find("685146c5f3ed681c80f257e4") == std::string::npos);
+    CHECK(ids.find("\"names\":[\"Action\",\"Fantasy\"]") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mangaball.db", ec);
+}

@@ -1,0 +1,1 @@
+Add a mangaball.net scraper plugin. The site's SSR pages are Next.js skeletons with no rows, so every capability reads api.mangaball.net/api/v1: keyword/genre search over title/search-advanced, detail over title/detail, chapters over title/chapter-listing grouped by chapter number, and pages over chapter-detail.

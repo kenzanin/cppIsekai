@@ -1,0 +1,8 @@
+{
+  "name": "MangaBall",
+  "id": "mangaball",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "capabilities": ["search", "detail", "chapters"],
+  "api": 1
+}

@@ -1,0 +1,6 @@
+D1 The SSR HTML carries no listing data, so all four capabilities use the site JSON API at api.mangaball.net/api/v1; the manifest pins a Chrome UA because the API answers 403 to non-browser agents while Referer is irrelevant.
+D2 Genre filtering is included_tags with comma-separated tag ids; names and slugs both answer total=0. Ids come from /tag/get-grouped, whose genre group is the site vocabulary (format/theme/content groups are not genres).
+D3 chapter-listing paginates releases while grouped_data (groupBy=chapter_number) is the reader list; its total counts releases, not chapters. limit=200 is the largest page size that stays honest: 300 is accepted but silently caps raw rows at 1000, 400/1000 answer 403.
+D4 The chapter id IS the release id and one /chapter-detail request returns every page URL, so pages is a single call.
+D5 Cover paths are stored with either separator and resolve against the covers CDN host; already-absolute paths and the cdn_mangadex fallback pass through.
+D6 date_published is a bare year and the Lua sandbox has no os.time, so the year is converted to unix seconds with days_from_civil. author equals authors upstream with roles always null, so credits are deduped into authors and artists stays empty.

@@ -1,0 +1,11 @@
+{
+  "id": "mangaball",
+  "name": "MangaBall",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "website": "https://mangaball.net",
+  "image_referer": "https://mangaball.net/",
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"]
+}
