@@ -1,0 +1,20 @@
+{
+  "id": "mangatodayfun",
+  "name": "MangaToday.fun",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://mangatoday.fun",
+  "verify_url": "https://mangatoday.fun",
+  "contract_version": 1,
+  "thumb_ratio": 0.703,
+  "paginates": true,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": {
+    "api": "https://mangatoday.fun/graphql",
+    "site_url": "https://mangatoday.fun",
+    "img_cdn": "https://imgx.mghcdn.com/",
+    "thumb_cdn": "https://thumb.mghcdn.com/",
+    "source_id": "m03"
+  }
+}

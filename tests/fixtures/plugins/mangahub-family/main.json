@@ -1,0 +1,8 @@
+{
+  "name": "MangaHubFamily",
+  "id": "mangahub-family",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "capabilities": ["search", "detail", "chapters", "pages"],
+  "api": 1
+}

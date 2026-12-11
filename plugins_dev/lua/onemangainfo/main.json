@@ -1,0 +1,20 @@
+{
+  "id": "onemangainfo",
+  "name": "OneManga.info",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://onemanga.info",
+  "verify_url": "https://onemanga.info",
+  "contract_version": 1,
+  "thumb_ratio": 0.703,
+  "paginates": true,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": {
+    "api": "https://onemanga.info/graphql",
+    "site_url": "https://onemanga.info",
+    "img_cdn": "https://imgx.mghcdn.com/",
+    "thumb_cdn": "https://thumb.mghcdn.com/",
+    "source_id": "mn02"
+  }
+}

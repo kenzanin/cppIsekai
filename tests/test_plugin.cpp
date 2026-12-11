@@ -1453,3 +1453,55 @@ TEST_CASE("toonkotsu: block slicing, alt collapse, derived page urls") {
     std::error_code ec;
     std::filesystem::remove("test_toonkotsu.db", ec);
 }
+
+// mangahub family: one shared engine, per-site manifests. The coupling that
+// breaks silently is the chapter key: chapters mints "<slug>:chapter-<n>" and
+// pages parses it back, splitting on the FIRST colon (the slug never has one,
+// the tail can) and stripping the ".0" a JSON float leaves on integral numbers
+// (tostring(1) == "1.0" in Lua).
+TEST_CASE("mangahub family: chapter key round-trip and float-number repair") {
+    LogSetup ls;
+    Store store("test_mangahub_family.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // GraphQL hands numbers back as floats; ids must stay integral.
+    const std::string rows = R"JSON([
+        {"number":2.0,"title":"","date":"2024-01-01T00:00:00Z"},
+        {"number":1.0,"title":"Chapter 1","date":"2023-12-01T00:00:00Z"}
+    ])JSON";
+    const std::string chs = host.call("mangahub-family", "chapters_of",
+                                      "{\"slug\":\"solo-leveling_102\",\"rows\":" + rows + "}");
+    CHECK_MESSAGE(chs.find("\"ok\":true") != std::string::npos, chs);
+    CHECK(chs.find("\"id\":\"solo-leveling_102:chapter-1\"") != std::string::npos);
+    CHECK(chs.find("chapter-1.0") == std::string::npos); // no float shape
+    CHECK(chs.find("\"title\":\"Chapter 2\"") != std::string::npos); // empty title -> Chapter <n>
+    CHECK(chs.find("\"number\":1") < chs.find("\"number\":2")); // ascending
+
+    // pages: the key parses back to slug + integer number.
+    const std::string ok = host.call("mangahub-family", "split_id",
+                                     "{\"id\":\"solo-leveling_102:chapter-1\"}");
+    CHECK_MESSAGE(ok.find("\"ok\":true") != std::string::npos, ok);
+    CHECK(ok.find("\"slug\":\"solo-leveling_102\"") != std::string::npos);
+    CHECK(ok.find("\"number\":\"1\"") != std::string::npos);
+
+    // Old ids minted before the float fix ("1.0") are repaired on read.
+    const std::string legacy = host.call("mangahub-family", "split_id",
+                                        "{\"id\":\"solo-leveling_102:chapter-1.0\"}");
+    CHECK_MESSAGE(legacy.find("\"ok\":true") != std::string::npos, legacy);
+    CHECK(legacy.find("\"number\":\"1\"") != std::string::npos);
+
+    // A tail with dots survives (chapter numbers like 200.5).
+    const std::string half = host.call("mangahub-family", "split_id",
+                                      "{\"id\":\"solo-leveling_102:chapter-200.5\"}");
+    CHECK_MESSAGE(half.find("\"ok\":true") != std::string::npos, half);
+    CHECK(half.find("\"number\":\"200.5\"") != std::string::npos);
+
+    // A malformed id yields no split (pages then answers an empty list).
+    const std::string bad = host.call("mangahub-family", "split_id", "{\"id\":\"no-colon-here\"}");
+    CHECK_MESSAGE(bad.find("\"ok\":true") != std::string::npos, bad);
+    CHECK(bad.find("\"data\":null") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mangahub_family.db", ec);
+}
