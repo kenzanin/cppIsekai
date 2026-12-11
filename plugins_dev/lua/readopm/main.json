@@ -1,0 +1,20 @@
+{
+  "id": "readopm",
+  "name": "Read One-Punch Man Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww7.readopm.com",
+  "verify_url": "https://ww7.readopm.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww7.readopm.com",
+    "titles": "One Punch Man|/manga/one-punch-man/\nOfficial|/manga/one-punch-man-official/\nOnepunch-Man (ONE)|/manga/onepunch-man-one/\nColored|/manga/one-punch-man-colored/\nMob Psycho 100|/manga/mob-psycho-100/\nReigen|/manga/reigen/\nVersus (ONE)|/manga/versus/\nBug Ego|/manga/bug-ego/\nEyeshield 21|/manga/eyeshield-21/"
+  }
+}

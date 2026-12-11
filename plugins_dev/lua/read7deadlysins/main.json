@@ -1,0 +1,20 @@
+{
+  "id": "read7deadlysins",
+  "name": "Read Nanatsu no Taizai 7 Deadly Sins Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww8.read7deadlysins.com",
+  "verify_url": "https://ww8.read7deadlysins.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww8.read7deadlysins.com",
+    "titles": "Four Horsemen of the Apocalypse|/manga/four-horsemen-of-the-apocalypse/\n7DS: School|/manga/mayoe-nanatsu-no-taizai-gakuen/\n7DS:7 Days|/manga/nanatsu-no-taizai-seven-days/\n7DS:Vampires|/manga/nanatsu-no-taizai-vampires-of-edinburgh/\nQueen of Altar|/manga/the-queen-of-the-altar/\n7DS: 7 Colors|/manga/nanatsu-no-taizai-nanairo-no-tsuioku/\n7DS x FT|/manga/fairy-tail-x-nanatsu-no-taizai-christmas-special/\nKongou Banchou|/manga/kongou-banchou/\n7DS:7 Scars|/manga/nanatsu-no-taizai-the-seven-scars-which-they-left-behind/\n7 Deadly Sins|/manga/nanatsu-no-taizai/"
+  }
+}

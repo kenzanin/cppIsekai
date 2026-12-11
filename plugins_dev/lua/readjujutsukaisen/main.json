@@ -1,0 +1,20 @@
+{
+  "id": "readjujutsukaisen",
+  "name": "Read Jujutsu Kaisen Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww7.readjujutsukaisen.com",
+  "verify_url": "https://ww7.readjujutsukaisen.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww7.readjujutsukaisen.com",
+    "titles": "Jujutsu Kaisen|/manga/jujutsu-kaisen/\nJujutsu Kaisen 0|/manga/jujutsu-kaisen-0/\nJJK Colored|/manga/jujutsu-kaisen-colored/\nFan Scan|/manga/jujutsu-kaisen-fan-scan/\nJJK Light Novel|/manga/jujutsu-kaisen-first-light-novel/\n2nd Light Novel|/manga/jujutsu-kaisen-second-light-novel/\nNo.9|/manga/no-9/\nFanbook|/manga/jujutsu-kaisen-official-fanbook/"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "ruridragonmangaonline",
+  "name": "RuriDragon Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://w2.ruridragon.com",
+  "verify_url": "https://w2.ruridragon.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://w2.ruridragon.com",
+    "manga_title": "RuriDragon",
+    "chapter_selector": "#ceo_latest_comics_widget-3 a"
+  }
+}

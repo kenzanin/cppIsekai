@@ -1,0 +1,20 @@
+{
+  "id": "readfairytail",
+  "name": "Read Fairy Tail & Edens Zero Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww9.readfairytail.com",
+  "verify_url": "https://ww9.readfairytail.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww9.readfairytail.com",
+    "titles": "Eden's Zero|/manga/edens-zero/\nFairy Tail|/manga/fairy-tail/\nFT Zero|/manga/fairy-tail-zero/\nFT City Hero|/manga/fairy-tail-city-hero/\nHero\u2019s|/manga/heros/\nFT Happy Adv|/manga/fairy-tail-happys-grand-adventure/\nFT 100 Year|/manga/fairy-tail-100-years-quest/\nFT Ice Trail|/manga/fairy-tail-ice-trail/\nFT x Taizai|/manga/fairy-tail-x-nanatsu-no-taizai-christmas-special/\nParasyte x FT|/manga/parasyte-x-fairy-tail/\nGaiden 1|/manga/fairy-tail-gaiden-raigo-issen/\nFT x Rave|/manga/fairy-tail-x-rave/\nMonster Hunter|/manga/monster-hunter-orage/\nRave Master|/manga/rave-master/\nDead Rock|/manga/dead-rock/\nFairy Girls|/manga/fairy-girls/\nGaiden 2|/manga/fairy-tail-gaiden-kengami-no-souryuu/\nGaiden 3|/manga/fairy-tail-gaiden-road-knight/"
+  }
+}

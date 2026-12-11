@@ -1,0 +1,20 @@
+{
+  "id": "readonepiece",
+  "name": "Read One Piece Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww13.readonepiece.com",
+  "verify_url": "https://ww13.readonepiece.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww13.readonepiece.com",
+    "titles": "One Piece|/manga/one-piece/\nColored|/manga/one-piece-digital-colored-comics/\nSoma x Sanji|/manga/shokugeki-no-sanji-one-shot/\nOP x Toriko|/manga/one-piece-x-toriko/\nParty|/manga/one-piece-party/\nDB x OP|/manga/dragon-ball-x-one-piece/\nWanted!|/manga/wanted-one-piece/\nAce's Story|/manga/one-piece-ace-s-story/\nOmake|/manga/one-piece-omake/\nVivre Card|/manga/vivre-card-databook/\nPirate Recipes|/manga/one-piece-pirate-recipes/\nDatabook|/manga/one-piece-databook/\nAce's Story Manga|/manga/one-piece-ace-story-manga/\nOP Academy|/manga/one-piece-academy/\nMONSTERS|/manga/monsters/\nZoro Novel|/manga/one-piece-novel-zoro/\nOP in Love|/manga/one-piece-in-love/\nHeroines|/manga/one-piece-novel-heroines/"
+  }
+}

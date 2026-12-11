@@ -1,0 +1,20 @@
+{
+  "id": "readbluelock",
+  "name": "Read Blue Lock Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww3.bluelockread.com",
+  "verify_url": "https://ww3.bluelockread.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww3.bluelockread.com",
+    "titles": "Blue Lock|/manga/blue-lock/\nBlue Lock: Episode Nagi|/manga/blue-lock-episode-nagi/\nAnother Blue Lock: Episode Omotesando|/manga/another-blue-lock-episode-omotesando/\nAnother Blue Lock: Episode Harajuku|/manga/another-blue-lock-episode-harajuku/\nBlue Lock Full Color Selection|/manga/blue-lock-full-color-selection/\nBlue Lock Character Book EGOIST BIBLE|/manga/blue-lock-character-book-egoist-bible/\nBlue Lock Light Novel|/manga/blue-lock-light-novel/\nSuper Ball Girls|/manga/super-ball-girls/\nJagaaaaaan|/manga/jagaaaaaan/\nGrashros|/manga/grashros/\nWe Did It|/manga/bokutachi-ga-yarimashita/\nBillion Dogs|/manga/billion-dogs/\nLike God Says|/manga/kamisama-no-iutoori/\nAs The Gods Will - The Second Series|/manga/kamisama-no-iutoori-ii/\nAs The Gods Will Zero|/manga/kamisama-no-iutoori-0/\nDolly Kill Kill|/manga/dolly-kill-kill/\nTesla Note|/manga/tesla-note/\nInvisible Joe|/manga/invisible-joe/\nEmbers|/manga/embers/\nAoku Somero|/manga/aoku-somero/"
+  }
+}

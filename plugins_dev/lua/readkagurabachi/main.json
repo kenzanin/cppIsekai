@@ -1,0 +1,20 @@
+{
+  "id": "readkagurabachi",
+  "name": "Read Kagurabachi Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww2.readkagurabachimanga.com",
+  "verify_url": "https://ww2.readkagurabachimanga.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww2.readkagurabachimanga.com",
+    "titles": "Kagurabachi|/manga/kagurabachi/\nEnten|/manga/enten/\nChain|/manga/chain/\nRoku no Meiyaku|/manga/roks-death-testament/\nMadogiwa de Amu|/manga/knitting-by-the-window/\nFarewell! Cherry Boy!|/manga/farewell-cherry-boy/"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "theme-engines",
+  "name": "ThemeEngines",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "capabilities": ["search", "detail", "chapters", "pages"]
+}

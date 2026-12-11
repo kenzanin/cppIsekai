@@ -1,0 +1,20 @@
+{
+  "id": "readsnk",
+  "name": "Read Attack on Titan Shingeki no Kyojin Manga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww13.readsnk.com",
+  "verify_url": "https://ww13.readsnk.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww13.readsnk.com",
+    "titles": "Shingeki No Kyojin|/manga/shingeki-no-kyojin/\nColored|/manga/shingeki-no-kyojin-colored/\nBefore the Fall|/manga/shingeki-no-kyojin-before-the-fall/\nLost Girls|/manga/shingeki-no-kyojin-lost-girls/\nNo Regrets|/manga/attack-on-titan-no-regrets/\nJunior High|/manga/attack-on-titan-junior-high/\nGuidebook|/manga/attack-on-titan-guidebook-inside-outside/\nHarsh Mistress|/manga/attack-on-titan-harsh-mistress-of-the-city/\nAnthology|/manga/attack-on-titan-anthology/\nArt Book|/manga/attack-on-titan-exclusive-art-book/\nSpoof|/manga/spoof-on-titan/\nNo Regrets Colored|/manga/attack-on-titan-no-regrets-colored/\nBTF Light Novel|/manga/attack-on-titan-before-the-fall-light-novel/\nBest of SNK|/manga/the-best-of-attack-on-titan-in-color/"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "thebeginningaftertheendmangaonline",
+  "name": "Read The Beginning After The End Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://w22.thebeginningaftertheendmanga.com",
+  "verify_url": "https://w22.thebeginningaftertheendmanga.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://w22.thebeginningaftertheendmanga.com",
+    "manga_title": "The Beginning After The End",
+    "chapter_selector": ".kt-svg-icon-list a",
+    "image_hosts": "img.thebeginningaftertheendmanga.com"
+  }
+}

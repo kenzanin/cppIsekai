@@ -1,0 +1,20 @@
+{
+  "id": "tokyoghoulre",
+  "name": "Read Tokyo Ghoul Re & Tokyo Ghoul Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww12.tokyoghoulre.com",
+  "verify_url": "https://ww12.tokyoghoulre.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww12.tokyoghoulre.com",
+    "titles": "Tokyo Ghoul|/manga/tokyo-ghoul/\nTokyo Ghoul Jack|/manga/tokyo-ghoul-jack/\nTokyo Ghoul: re Colored|/manga/tokyo-ghoulre-colored/\nGorilla|/manga/this-gorilla-will-die-in-1-day/\nZakki|/manga/tokyo-ghoul-zakki/\nLight Novel|/manga/tokyo-ghoul-re-light-novels/\nChoujin X|/manga/choujin-x/\nTokyo Ghoul re|/manga/tokyo-ghoulre/"
+  }
+}

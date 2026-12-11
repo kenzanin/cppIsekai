@@ -1505,3 +1505,96 @@ TEST_CASE("mangahub family: chapter key round-trip and float-number repair") {
     std::error_code ec;
     std::filesystem::remove("test_mangahub_family.db", ec);
 }
+
+// Theme engines (solomanga / mangacatalog / monochrome): one lib per markup
+// generation, manifests carry only the site deltas. Three couplings break
+// silently and are pinned here: lazy <img> url precedence over the data:
+// placeholder, the site-chrome denylist (a header image must never become page
+// 1), and generation auto-detection (the grid selector must yield 0 on a hash
+// site -- a wrong pick returns an empty chapter list, not an error).
+TEST_CASE("theme engines: page extraction, generation detection, monochrome ids") {
+    LogSetup ls;
+    Store store("test_theme_engines.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // JSON string escaper: quotes, backslashes and newlines (the fixtures carry
+    // multi-line markup, and a raw newline makes the params payload invalid).
+    const auto esc = [](const std::string& s) {
+        std::string o;
+        for (const char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; }
+            if (c == '\n') { o += "\\n"; continue; }
+            o += c;
+        }
+        return o;
+    };
+    const auto call = [&](const std::string& method, const std::string& params) {
+        const std::string res = host.call("theme-engines", method, params);
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // SoloManga: lazy attributes win over the data: placeholder, site chrome is
+    // dropped, dedupe keeps document order.
+    const std::string solo = R"HTML(<header><img src="https://blogger.googleusercontent.com/header-background.webp" alt="Header Image"></header>
+<div class="entry-content">
+<img data-lazyloaded="1" src="data:image/gif;base64,R0lGOD" data-src="https://blogger.googleusercontent.com/p1.jpg" alt="Page 1">
+<img src="data:image/svg+xml;base64,PHN2Zy" data-lazy-src="https://blogger.googleusercontent.com/p2.jpg" alt="Page 2">
+<img src="https://blogger.googleusercontent.com/p2.jpg" alt="dup">
+<img srcset="https://blogger.googleusercontent.com/p3.jpg 1280w, https://x/300w" src="data:image/gif" alt="Page 3">
+<img src="https://other.example/p4.jpg" alt="Page 4">
+<img src="https://blogger.googleusercontent.com/cropped-logo-32x32.webp" alt="logo">
+</div>)HTML";
+    const std::string solo_res = call("solo_pages", "{\"html\":\"" + esc(solo) + "\"}");
+    CHECK(solo_res.find("p1.jpg") != std::string::npos);            // data-src beats data:
+    CHECK(solo_res.find("p2.jpg") != std::string::npos);            // data-lazy-src
+    CHECK(solo_res.find("p3.jpg") != std::string::npos);            // first srcset entry
+    CHECK(solo_res.find("header-background") == std::string::npos); // chrome dropped
+    CHECK(solo_res.find("cropped-logo") == std::string::npos);
+    CHECK(solo_res.find("other.example") == std::string::npos);     // host allowlist
+    CHECK(solo_res.find("data:image") == std::string::npos);        // placeholder never wins
+    // dedupe: p2 appears twice in the markup, once in the list
+    const auto p2_first = solo_res.find("p2.jpg");
+    CHECK(solo_res.find("p2.jpg", p2_first + 1) == std::string::npos);
+
+    // MangaCatalog: three generations, exclusive markers.
+    const std::string grid = R"HTML(<div class="w-full"><div class="bg-bg-secondary"><div class="grid"><div class="col-span-4"><a href="https://s/chapter/blue-lock-chapter-371/">Blue Lock Chapter 371</a></div></div></div></div>)HTML";
+    const std::string hash = R"HTML(<section id="chapter-list"><ol><li data-chapter-entry><a href="/chapters/kwcLqdsWsicm1v5olEPEw08G"><span>Chapter 139.9</span></a></li></ol></section>)HTML";
+    const std::string table = R"HTML(<table><tbody><tr><td><a class="btn btn-sm btn-primary" href="https://s/chapter/berserk-chapter-386/">Read</a></td></tr></tbody></table>)HTML";
+    CHECK(call("catalog_gen", "{\"html\":\"" + esc(grid) + "\"}").find("\"gen\":\"grid\"") != std::string::npos);
+    CHECK(call("catalog_gen", "{\"html\":\"" + esc(hash) + "\"}").find("\"gen\":\"hash\"") != std::string::npos);
+    CHECK(call("catalog_gen", "{\"html\":\"" + esc(table) + "\"}").find("\"gen\":\"table\"") != std::string::npos);
+    // negative controls: the grid selector must not fire on a hash page
+    CHECK(call("catalog_gen", "{\"html\":\"" + esc(hash) + "\"}").find("blue-lock") == std::string::npos);
+
+    // MangaCatalog pages: generation picked by marker, lazy urls resolved.
+    const std::string js_page = R"HTML(<div class="js-pages-container"><img src="https://cdn.example/1.jpg" class="mb-3 mx-auto js-page" alt="Blue Lock Chapter 371 - Page 1"><img data-src="https://cdn.example/2.jpg" src="data:image/gif" class="mb-3 mx-auto js-page lazy-load" alt="Page 2"></div>)HTML";
+    const std::string pi_page = R"HTML(<div class="pages text-center"><img class="pages__img" src="https://cdn.example/1.jpeg" alt="Page 1"><img class="pages__img lazy-load" src="data:image/gif" data-src="https://cdn.example/2.jpeg" alt="Page 2"></div>)HTML";
+    const std::string alt_page = R"HTML(<div class="reader"><img src="https://cdn.example/1.jpeg" alt="Shingeki no Kyojin Chapter 0 Page 1"><img src="https://cdn.example/2.jpeg" alt="Page 2"></div>)HTML";
+    CHECK(call("catalog_pages", "{\"html\":\"" + esc(js_page) + "\"}").find("\"gen\":\"js-page\"") != std::string::npos);
+    CHECK(call("catalog_pages", "{\"html\":\"" + esc(pi_page) + "\"}").find("\"gen\":\"pages__img\"") != std::string::npos);
+    CHECK(call("catalog_pages", "{\"html\":\"" + esc(alt_page) + "\"}").find("\"gen\":\"alt\"") != std::string::npos);
+    const std::string jp = call("catalog_pages", "{\"html\":\"" + esc(js_page) + "\"}");
+    CHECK(jp.find("2.jpg") != std::string::npos); // data-src won
+    CHECK(jp.find("data:image") == std::string::npos);
+
+    // Monochrome: the chapter id carries manga, chapter, version, length; pages
+    // derive 1..length and the split round-trips.
+    const std::string id = call("mono_id", "{\"manga\":\"79141782-bc73\",\"chapter\":\"711bf091-8b44\",\"version\":\"2\",\"length\":\"3\"}");
+    CHECK(id.find("79141782-bc73~711bf091-8b44~2~3") != std::string::npos);
+    const std::string sp = call("mono_split", "{\"id\":\"79141782-bc73~711bf091-8b44~2~3\"}");
+    CHECK(sp.find("\"manga\":\"79141782-bc73\"") != std::string::npos);
+    CHECK(sp.find("\"length\":3") != std::string::npos);
+    const std::string mp = call("mono_pages", "{\"id\":\"79141782-bc73~711bf091-8b44~2~3\"}");
+    CHECK(mp.find("/media/79141782-bc73/711bf091-8b44/1.jpg?version=2") != std::string::npos);
+    CHECK(mp.find("/media/79141782-bc73/711bf091-8b44/3.jpg?version=2") != std::string::npos);
+    CHECK(mp.find("/4.jpg") == std::string::npos); // length is the ceiling
+    // malformed id -> no split, empty page list (never a guessed url)
+    CHECK(call("mono_split", "{\"id\":\"no-separator\"}").find("\"data\":null") != std::string::npos);
+    const std::string bad = call("mono_pages", "{\"id\":\"no-separator\"}");
+    CHECK(bad.find("/media/") == std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_theme_engines.db", ec);
+}

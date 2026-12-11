@@ -1,0 +1,20 @@
+{
+  "id": "readsololeveling",
+  "name": "Read Solo Leveling Manga Manhwa Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww4.readsololeveling.org",
+  "verify_url": "https://ww4.readsololeveling.org/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww4.readsololeveling.org",
+    "titles": "Solo Leveling Manhwa|/manga/solo-leveling/\nSolo Leveling Light Novel|/manga/solo-leveling-light-novel/\nAudio book|/manga/solo-leveling-audiobook/\nSolo Leveling : Ragnarok|/manga/solo-leveling-ragnarok/\nSL: Ragnarok Novel|/manga/solo-leveling-ragnarok-novel/"
+  }
+}

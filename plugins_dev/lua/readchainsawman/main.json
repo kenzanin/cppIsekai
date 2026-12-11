@@ -1,0 +1,20 @@
+{
+  "id": "readchainsawman",
+  "name": "Read Chainsaw Man Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww7.readchainsawman.com",
+  "verify_url": "https://ww7.readchainsawman.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww7.readchainsawman.com",
+    "titles": "Chainsaw Man|/manga/chainsaw-man/\n17-21|/manga/17-21-fujimoto-tatsuki-tanpenshuu/\nFire Punch|/manga/fire-punch/\nNayuta|/manga/yogen-no-nayuta/\nLook Back|/manga/look-back/\nLight Novel|/manga/chainsaw-man-buddy-stories/\nColored|/manga/chainsaw-man-colored/\nListen to Song|/manga/futsuu-ni-kiite-kure/\nGoodbye, Eri|/manga/sayonara-eri-goodbye-eri/\n22-26|/manga/22-26-fujimoto-tatsuki-tanpenshuu/"
+  }
+}

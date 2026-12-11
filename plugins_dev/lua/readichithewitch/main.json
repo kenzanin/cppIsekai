@@ -1,0 +1,20 @@
+{
+  "id": "readichithewitch",
+  "name": "Read Ichi the Witch Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww2.readichithewitch.com",
+  "verify_url": "https://ww2.readichithewitch.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww2.readichithewitch.com",
+    "titles": "Ichi the Witch|/manga/ichi-the-witch/"
+  }
+}

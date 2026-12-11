@@ -1,0 +1,20 @@
+{
+  "id": "readberserk",
+  "name": "Read Berserk Manga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://readberserk.com",
+  "verify_url": "https://readberserk.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://readberserk.com",
+    "titles": "Berserk|/manga/berserk/\nGuidebook|/manga/berserk-official-guidebook/\nColored|/manga/berserk-colored/\nMotion Comic|/manga/berserk-the-motion-comic/\nDuranki|/manga/duranki/\nGigantomakhia|/manga/gigantomakhia/\nFutatabi|/manga/futatabi/\nBerserk Spoilers & RAW|/manga/berserk-spoilers-raw/"
+  }
+}

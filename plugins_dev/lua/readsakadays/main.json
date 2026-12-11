@@ -1,0 +1,20 @@
+{
+  "id": "readsakadays",
+  "name": "Read Sakamoto Days Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://ww3.readsakadays.com",
+  "verify_url": "https://ww3.readsakadays.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://ww3.readsakadays.com",
+    "titles": "Sakamoto Days|/manga/sakamoto-days/\nSakamoto Days Digital Colored Comics|/manga/sakamoto-days-digital-colored-comics/\nSakamoto Days: Assassin's Method|/manga/sakamoto-days-assassins-method/\nSakamoto Days Official Fan Book|/manga/sakamoto-days-official-fan-book/\nSakamoto Holidays|/manga/sakamoto-holidays/\nGaraku|/manga/garaku/\nLocker Room|/manga/locker-room/"
+  }
+}

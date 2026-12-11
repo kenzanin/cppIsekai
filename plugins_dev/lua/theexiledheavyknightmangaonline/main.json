@@ -1,0 +1,22 @@
+{
+  "id": "theexiledheavyknightmangaonline",
+  "name": "Read The Exiled Heavy Knight Manga Online",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://w5.theexiledheavyknight.com",
+  "verify_url": "https://w5.theexiledheavyknight.com/",
+  "contract_version": 1,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://w5.theexiledheavyknight.com",
+    "manga_title": "The Exiled Heavy Knight",
+    "chapter_selector": "ul.scroll-sm a",
+    "image_hosts": "pic.readkakegurui.com"
+  }
+}
