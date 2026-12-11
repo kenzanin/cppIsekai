@@ -288,11 +288,13 @@ int main(int argc, char** argv) {
                     std::string err;
                     const auto res = state.client.get("/api/plugins");
                     if (res.ok() && dgui::parse_plugin_entries(res.body, rows, err)) {
+                        std::map<std::string, std::string> names;
                         for (auto& row : rows) {
                             if (!row.name.empty()) {
-                                state.plugin_names[row.key] = row.name;
+                                names[row.key] = row.name;
                             }
                         }
+                        state.set_plugin_names(names);
                         state.request_redraw = true;
                     }
                 });

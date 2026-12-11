@@ -197,7 +197,9 @@ struct AppState {
     bool position_dirty = false;
     // Set by a view when it changed state the current frame already drew around
     // (the loop is event driven, so an unrequested frame would wait for input).
-    bool request_redraw = false;
+    // Atomic: the admin views and the resync fetch set it from the worker thread
+    // while the loop reads and clears it on the render thread.
+    std::atomic<bool> request_redraw{false};
     SelectedManga selected_manga;
     // View Detail was opened from, so its back control returns there instead of
     // always assuming Library. Survives Detail -> Reader -> Detail (the reader
@@ -212,17 +214,27 @@ struct AppState {
     // so without this the Search banner would keep claiming a migration is in
     // progress with no cause shown (the failure text lived only in Detail).
     std::string migrate_error;
-    // Plugin id -> display name, filled once from GET /api/plugins at startup: ids
-    // are slugs ("asmotoon"), the sidebar and card meta want the manifest name
-    // ("Asmodeus Scans"). Empty when the daemon was offline at launch.
-    // ponytail: no refresh after a plugin reload; restart the GUI to pick up a
-    // renamed plugin.
-    std::map<std::string, std::string> plugin_names;
-
     /** \brief Manifest name of a plugin id, or the id itself when it has none. */
     [[nodiscard]] std::string plugin_label(const std::string& id) const {
-        const auto it = plugin_names.find(id);
-        return it == plugin_names.end() ? id : it->second;
+        std::lock_guard lock(plugin_names_mutex_);
+        const auto it = plugin_names_.find(id);
+        return it == plugin_names_.end() ? id : it->second;
+    }
+
+    /**
+     * \brief Merge plugin id -> manifest name into the label map.
+     *
+     * Called on the BackgroundWorker thread by the resync fetch, so the map is
+     * guarded: an insert racing the render thread's find() is undefined behaviour.
+     * Empty names are skipped (the id stays the fallback).
+     */
+    void set_plugin_names(const std::map<std::string, std::string>& names) {
+        std::lock_guard lock(plugin_names_mutex_);
+        for (const auto& [id, name] : names) {
+            if (!name.empty()) {
+                plugin_names_[id] = name;
+            }
+        }
     }
 
     /**
@@ -357,6 +369,13 @@ struct AppState {
     }
 
 private:
+    // Plugin id -> display name, filled from GET /api/plugins on the resync path:
+    // ids are slugs ("asmotoon"), the sidebar and card meta want the manifest name
+    // ("Asmodeus Scans"). Empty when the daemon was offline at launch.
+    // ponytail: no refresh after a plugin reload; restart the GUI to pick up a
+    // renamed plugin.
+    mutable std::mutex plugin_names_mutex_;
+    std::map<std::string, std::string> plugin_names_;
     std::atomic<bool> probe_in_flight_{false};
     std::chrono::steady_clock::time_point last_probe_{};
 

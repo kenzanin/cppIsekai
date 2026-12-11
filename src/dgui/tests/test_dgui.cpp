@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -231,9 +232,33 @@ TEST_CASE("json_* accessors: right type or fallback, never throw") {
 TEST_CASE("plugin_label: manifest name wins, unknown id falls back to the id") {
     dgui::AppState state;
     CHECK(state.plugin_label("webnex") == "webnex");
-    state.plugin_names["webnex"] = "WebNex";
+    state.set_plugin_names({{"webnex", "WebNex"}});
     CHECK(state.plugin_label("webnex") == "WebNex");
     CHECK(state.plugin_label("unloaded") == "unloaded");
+}
+
+TEST_CASE("set_plugin_names: merges, skips empty names, keeps the id fallback") {
+    dgui::AppState state;
+    // an empty name must not shadow the id fallback
+    state.set_plugin_names({{"asmotoon", ""}, {"webnex", "WebNex"}});
+    CHECK(state.plugin_label("asmotoon") == "asmotoon");
+    CHECK(state.plugin_label("webnex") == "WebNex");
+    // a second resync merges instead of replacing: a plugin missing from the
+    // later reply keeps its label
+    state.set_plugin_names({{"mangadex", "MangaDex"}});
+    CHECK(state.plugin_label("webnex") == "WebNex");
+    CHECK(state.plugin_label("mangadex") == "MangaDex");
+}
+
+TEST_CASE("request_redraw: a worker-thread write is visible to the render thread") {
+    dgui::AppState state;
+    CHECK_FALSE(state.request_redraw.load());
+    std::thread writer([&state] { state.request_redraw = true; });
+    writer.join();
+    CHECK(state.request_redraw.load());
+    // the loop clears it on the render thread
+    state.request_redraw = false;
+    CHECK_FALSE(state.request_redraw.load());
 }
 
 TEST_CASE("health_ok: only a 2xx {\"ok\":true} envelope proves a live daemon") {
