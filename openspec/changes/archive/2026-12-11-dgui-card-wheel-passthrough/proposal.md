@@ -1,0 +1,3 @@
+Library and Search grid cards are child windows sized to fit their content. A card's content is a few pixels taller than its fixed card_h, so ImGui computes ScrollMax.y > 0 for the card and FindBestWheelingWindow locks the mouse wheel onto it instead of bubbling to the grid's scroll child. The card has NoScrollbar, so the wheel scrolls an invisible offset and the grid never moves: hovering a cover makes the page feel frozen.
+
+The fix marks the card child NoScrollWithMouse so ImGui's wheel-bubbling loop skips it and the wheel reaches LibraryGridScroll / SearchGridScroll.
