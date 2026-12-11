@@ -483,7 +483,7 @@ void SearchView::render(AppState& state) {
 
         ImGui::PushID(static_cast<int>(idx));
         ImGui::BeginChild("SearchCard", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders,
-                          ImGuiWindowFlags_NoScrollbar);
+                          kCardChildFlags);
 
         // REQ-DGUI-28: a result card behaves like a library card -- cover and
         // title open Detail -- and Detail remembers it came from Search.

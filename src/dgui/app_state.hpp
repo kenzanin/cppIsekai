@@ -651,6 +651,18 @@ inline void render_cover_box(TextureCache& textures, const std::string& cache_pa
 }
 
 /**
+ * \brief Child-window flags for a grid card: a layout box, never a scroll surface.
+ *
+ * NoScrollbar alone still leaves the window wheel-scrollable: a card's content is a
+ * few pixels taller than card_h, so ImGui computes ScrollMax.y > 0 and
+ * FindBestWheelingWindow locks the wheel onto the card, freezing the enclosing grid
+ * (imgui.cpp UpdateMouseWheel bubbling loop). NoScrollWithMouse is the flag that makes
+ * the wheel walk past the card to LibraryGridScroll / SearchGridScroll.
+ */
+inline constexpr ImGuiWindowFlags kCardChildFlags =
+    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+
+/**
  * \brief Responsive card grid dimensions computed from available panel width.
  */
 struct GridMetrics {

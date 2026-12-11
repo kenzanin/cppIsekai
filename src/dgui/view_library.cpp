@@ -330,7 +330,7 @@ void LibraryView::render(AppState& state) {
 
 void LibraryView::render_card(AppState& state, const LibraryItem& item, const GridMetrics& grid) {
     ImGui::PushID((item.plugin + "/" + item.slug).c_str());
-    ImGui::BeginChild("Card", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+    ImGui::BeginChild("Card", ImVec2(grid.card_w, grid.card_h), ImGuiChildFlags_Borders, kCardChildFlags);
 
     const ImVec2 cover_min = ImGui::GetCursorScreenPos();
     // kDim (bit6): same persisted flag the detail view and web UI read

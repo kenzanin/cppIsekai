@@ -522,6 +522,69 @@ TEST_CASE("icon_button: an engaged toggle tints without leaking its style stack"
     ImGui::DestroyContext();
 }
 
+TEST_CASE("grid card: a wheel over a card scrolls the enclosing grid, never the card") {
+    // REQ-DGUI-42. A card's content is a couple pixels taller than card_h, so ImGui
+    // computes ScrollMax.y > 0 for the card child. With only NoScrollbar it wins the
+    // wheel lock in UpdateMouseWheel and the enclosing grid freezes; NoScrollWithMouse
+    // is what makes the wheel bubble past it.
+    struct Result {
+        float card_scrollmax = 0.0f;
+        float card_scroll = 0.0f;
+        float grid_scroll = 0.0f;
+    };
+    // A fresh context per case: ImGui locks the wheel onto one window for ~0.7s
+    // (WINDOWS_MOUSE_WHEEL_SCROLL_LOCK_TIMER), so reusing a context would let the
+    // previous case's lock decide the next one's target.
+    const auto wheel_over_card = [](ImGuiWindowFlags card_flags) {
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = ImVec2(400.0f, 400.0f);
+        io.DeltaTime = 1.0f / 60.0f;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        io.MousePos = ImVec2(24.0f, 24.0f); // over the card
+
+        Result res;
+        const auto frame = [&](float wheel) {
+            io.MouseWheel = wheel;
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::Begin("root", nullptr,
+                         ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoSavedSettings);
+            ImGui::BeginChild("GridScroll", ImVec2(200.0f, 120.0f), false);
+            ImGui::BeginChild("Card", ImVec2(120.0f, 40.0f), ImGuiChildFlags_Borders, card_flags);
+            ImGui::Dummy(ImVec2(100.0f, 44.0f)); // 4px of overflow: the regression trigger
+            res.card_scrollmax = ImGui::GetScrollMaxY();
+            res.card_scroll = ImGui::GetScrollY();
+            ImGui::EndChild();
+            ImGui::Dummy(ImVec2(100.0f, 400.0f)); // grid content taller than its window
+            res.grid_scroll = ImGui::GetScrollY();
+            ImGui::EndChild();
+            ImGui::End();
+            ImGui::Render();
+        };
+        // Warm frames so the window rects exist and hover resolves, then one wheel frame.
+        frame(0.0f);
+        frame(0.0f);
+        frame(-3.0f);
+        ImGui::DestroyContext();
+        return res;
+    };
+
+    const Result fixed = wheel_over_card(dgui::kCardChildFlags);
+    CHECK(fixed.card_scrollmax > 0.0f); // the card does overflow -- the trap is real
+    CHECK(fixed.card_scroll == 0.0f);   // ...but the card itself never scrolls
+    CHECK(fixed.grid_scroll > 0.0f);    // the wheel reached the grid
+
+    // Same geometry with only NoScrollbar: the wheel locks onto the card, which
+    // scrolls its hidden offset while the grid stays put. This is the bug.
+    const Result buggy = wheel_over_card(ImGuiWindowFlags_NoScrollbar);
+    CHECK(buggy.card_scrollmax > 0.0f);
+    CHECK(buggy.card_scroll > 0.0f); // wheel swallowed by the card
+    CHECK(buggy.grid_scroll == 0.0f);
+}
+
 TEST_CASE("kDim bit: status_flags 64 is the persisted dim+blur cover toggle") {
     const auto dimmed = [](int flags) { return (flags & 64) != 0; };
     CHECK_FALSE(dimmed(0));
