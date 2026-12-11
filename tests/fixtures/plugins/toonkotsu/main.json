@@ -1,0 +1,8 @@
+{
+  "name": "Toonkotsu",
+  "id": "toonkotsu",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "api": 1
+}

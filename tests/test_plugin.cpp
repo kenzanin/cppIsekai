@@ -1378,3 +1378,78 @@ TEST_CASE("mangaball: cover path fold, bare-year epoch, tag-id filter") {
     std::error_code ec;
     std::filesystem::remove("test_mangaball.db", ec);
 }
+
+// toonkotsu: Next.js site over plain JSON endpoints. Three traps captured live:
+// /api/browse pages are fixed 36-row blocks that `limit` only truncates (the
+// host window must be sliced locally), /api/chapters flags duplicate releases of
+// a number with `alt` (the canonical row has none), and page urls exist nowhere
+// in the payload -- the reader page's page count derives them.
+TEST_CASE("toonkotsu: block slicing, alt collapse, derived page urls") {
+    LogSetup ls;
+    Store store("test_toonkotsu.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Window plan: (first block, last block, offset in first block).
+    const auto plan = [&](int page, int limit) {
+        const std::string res = host.call("toonkotsu", "window_of",
+                                          "{\"page\":" + std::to_string(page) + ",\"limit\":" +
+                                              std::to_string(limit) + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    // One host page inside one site block.
+    CHECK(plan(1, 12).find("\"plan\":[1,1,0]") != std::string::npos);
+    CHECK(plan(3, 12).find("\"plan\":[1,1,24]") != std::string::npos);
+    // Host page 4 starts exactly at site block 2 (36 rows in).
+    CHECK(plan(4, 12).find("\"plan\":[2,2,0]") != std::string::npos);
+    CHECK(plan(5, 12).find("\"plan\":[2,2,12]") != std::string::npos);
+    // limit 36 == one whole block; page 2 starts at block 2.
+    CHECK(plan(2, 36).find("\"plan\":[2,2,0]") != std::string::npos);
+    CHECK(plan(3, 36).find("\"plan\":[3,3,0]") != std::string::npos);
+    // A window wider than a block fetches two.
+    CHECK(plan(1, 48).find("\"plan\":[1,2,0]") != std::string::npos);
+
+    // /api/chapters flags duplicate releases with alt:true; the canonical row
+    // (no alt) wins, and the list comes back ascending.
+    const std::string rows = R"JSON([
+        {"id":"m~x~a~ch0002","number":"2","title":"Second","pages":10,"date":"2024-01-01T00:00:00Z"},
+        {"id":"m~x~b~ch0000","number":"0","title":"Prologue","pages":20,"date":"2021-09-18T17:30:00Z"},
+        {"id":"m~x~c~ch0000","number":"0","title":"Prologue","pages":62,"alt":true},
+        {"id":"m~x~d~ch0000","number":"0","title":"Prologue","pages":83,"alt":true},
+        {"id":"m~x~e~ch0001","number":"1","title":null,"pages":15}
+    ])JSON";
+    const std::string chs = host.call("toonkotsu", "chapters_of", "{\"rows\":" + rows + "}");
+    CHECK_MESSAGE(chs.find("\"ok\":true") != std::string::npos, chs);
+    CHECK(chs.find("\"id\":\"m~x~b~ch0000\"") != std::string::npos); // canonical, not the alt rows
+    CHECK(chs.find("m~x~c~ch0000") == std::string::npos);
+    CHECK(chs.find("\"title\":\"Chapter 1\"") != std::string::npos); // null title -> Chapter <n>
+    CHECK(chs.find("\"release_at\":1631986200") != std::string::npos); // 2021-09-18T17:30:00Z
+    // ascending: 0 before 1 before 2
+    CHECK(chs.find("\"number\":0") < chs.find("\"number\":1"));
+    CHECK(chs.find("\"number\":1") < chs.find("\"number\":2"));
+
+    // Page urls are derived 0-based from the page count (data/<count> 404s).
+    const std::string pg = host.call("toonkotsu", "pages_of", "{\"cid\":\"m~x~a~ch0001\",\"count\":3}");
+    CHECK_MESSAGE(pg.find("\"ok\":true") != std::string::npos, pg);
+    CHECK(pg.find("/data/0\"") != std::string::npos);
+    CHECK(pg.find("/data/1\"") != std::string::npos);
+    CHECK(pg.find("/data/2\"") != std::string::npos);
+    CHECK(pg.find("/data/3\"") == std::string::npos);
+
+    // Reader page: the page count rides the "chapter" block of the RSC payload.
+    const std::string reader = R"JSON(<script>self.__next_f.push([1,"2e:{\"heads\":[\"m~x~a~\"],\"chapters\":[]}"])</script><script>self.__next_f.push([1,"1f:[{\"chapter\":{\"id\":\"m~x~a~ch0001\",\"label\":\"Ch. 1\",\"pages\":57,\"lang\":\"en\"},\"order\":\"$@2e\"}"])</script>)JSON";
+    std::string ej; // escape the payload: it carries both quotes and backslashes
+    for (const char c : reader) {
+        if (c == '"' || c == '\\') {
+            ej += '\\';
+        }
+        ej += c;
+    }
+    const std::string count = host.call("toonkotsu", "page_count_of", "{\"html\":\"" + ej + "\"}");
+    CHECK_MESSAGE(count.find("\"ok\":true") != std::string::npos, count);
+    CHECK(count.find("\"count\":57") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_toonkotsu.db", ec);
+}
