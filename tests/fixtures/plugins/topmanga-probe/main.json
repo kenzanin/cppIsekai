@@ -1,0 +1,8 @@
+{
+  "id": "topmanga-probe",
+  "name": "TopMangaProbe",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "capabilities": ["install_id", "pages", "chapters"]
+}

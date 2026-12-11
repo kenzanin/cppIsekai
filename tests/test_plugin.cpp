@@ -1622,3 +1622,39 @@ TEST_CASE("theme engines: page extraction, generation detection, monochrome ids"
     std::error_code ec;
     std::filesystem::remove("test_theme_engines.db", ec);
 }
+
+// topmanga: the pages endpoint caps at 3 unless the request carries a
+// persistent X-App-Install id, so the id is minted once and reused; a chapter
+// id is the composite slug:number and anything else must fail loudly.
+TEST_CASE("topmanga: install id persists and chapter id splits on the colon") {
+    LogSetup ls;
+    Store store("test_topmanga_probe.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const std::string first = host.call("topmanga-probe", "install_id", "{}");
+    CHECK_MESSAGE(first.find("\"ok\":true") != std::string::npos, first);
+    const std::string second = host.call("topmanga-probe", "install_id", "{}");
+    // storage-backed: a re-minted id would differ every call.
+    CHECK(second == first);
+
+    // UUID shape: 8-4-4-4-12 hex.
+    const auto id = first.substr(first.find("\"id\":\"") + 6);
+    const auto uuid = id.substr(0, id.find('"'));
+    CHECK_MESSAGE(uuid.size() == 36, uuid);
+    CHECK(uuid[8] == '-');
+    CHECK(uuid[13] == '-');
+    CHECK(uuid[18] == '-');
+    CHECK(uuid[23] == '-');
+
+    const std::string split = host.call("topmanga-probe", "split_chapter", R"({"id":"solo-leveling:200.5"})");
+    CHECK_MESSAGE(split.find("\"ok\":true") != std::string::npos, split);
+    CHECK(split.find("\"slug\":\"solo-leveling\"") != std::string::npos);
+    CHECK(split.find("\"number\":\"200.5\"") != std::string::npos);
+
+    const std::string bare = host.call("topmanga-probe", "split_chapter", R"({"id":"solo-leveling"})");
+    CHECK(bare.find("\"ok\":false") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_topmanga_probe.db", ec);
+}

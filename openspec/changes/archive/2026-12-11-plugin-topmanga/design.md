@@ -1,0 +1,6 @@
+D1 id shape: search/list rows carry `slug`; detail and chapters key on the slug too, so the plugin id is the bare slug (no host-side slug derivation). Chapter ids are composite `slug:number` because the pages endpoint needs both halves.
+D2 install id: X-App-Install is required for full page lists; minted from host clock + md5 (no rng binding), persisted under storage key `install_id`, reused across calls and restarts. A missing header yields 3 pages instead of the real count (verified: ch1 3 vs 27).
+D3 paging: list/search publish only `hasNext`; no total. `pages` is page + (hasNext and 1 or 0), and `total` is the current row count (the host window math still derives a page count from it when the site reports none, but data.pages wins).
+D4 genres: /genres is a bare [{slug,count}] array; the chip row is plain strings and hands the picked value back as `tags`, which the list endpoint takes as the genre slug, so the slug IS the label (dash->space would break the filter).
+D5 detail release_at: only releaseYear is published, mapped to the first second of that year (UTC); 0 when absent. alt_name is altTitles[0].
+D6 chapters: series.chapters rows carry number/name/publishedAt(ms)/url; number is a string like "200.5", so it is parsed with tonumber and the first row per number wins (site occasionally repeats a number). Sorted ascending.
