@@ -2,9 +2,11 @@
 
 #include "app_state.hpp"
 
+#include <cctype>
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace dgui {
@@ -50,6 +52,35 @@ struct PluginEntry {
     return true;
 }
 
+/**
+ * \brief Case-insensitive subsequence rank (mirrors the Web plugins filter):
+ * spread of the match, -1 when any char of \p q is missing from \p s.
+ */
+[[nodiscard]] inline int fuzzy_rank(std::string_view s, std::string_view q) {
+    if (q.empty()) {
+        return 0;
+    }
+    int first = -1, last = -1, i = 0;
+    for (char qc : q) {
+        const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(qc)));
+        int found = -1;
+        for (; i < static_cast<int>(s.size()); ++i) {
+            if (std::tolower(static_cast<unsigned char>(s[i])) == lower) {
+                found = i++;
+                break;
+            }
+        }
+        if (found < 0) {
+            return -1;
+        }
+        if (first < 0) {
+            first = found;
+        }
+        last = found;
+    }
+    return last - first;
+}
+
 class PluginsView {
 public:
     void render(AppState& state);
@@ -57,6 +88,7 @@ public:
 private:
     void fetch_plugins(AppState& state);
     std::vector<PluginEntry> plugins_;
+    char filter_[64] = ""; // fuzzy query, REQ-DGUI-39
     bool loaded_ = false;
     bool loading_ = false;
     // Last resync generation this view reacted to (REQ-DGUI-37).

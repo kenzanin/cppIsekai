@@ -988,6 +988,17 @@ TEST_CASE("migrate: a stale outcome never clears a newer pending source") {
     CHECK_FALSE(migration_result_matches("md", "old", "", ""));
 }
 
+TEST_CASE("fuzzy_rank: subsequence spread, miss, and empty query (REQ-DGUI-39)") {
+    // rank = last-first; a tight substring with repeated chars still spreads
+    CHECK(dgui::fuzzy_rank("MangaFire", "fire") == 3);
+    CHECK(dgui::fuzzy_rank("MangaFire", "mgafire") == 8); // typo still subsequence-matches, wider spread
+    CHECK(dgui::fuzzy_rank("MangaDoom", "magado") == 6); // spread query
+    CHECK(dgui::fuzzy_rank("MangaDoom", "doom") == 3);  // tighter substring ranks first
+    CHECK(dgui::fuzzy_rank("MangaDoom", "doom") < dgui::fuzzy_rank("MangaDoom", "magado"));
+    CHECK(dgui::fuzzy_rank("mangadex", "goat") < 0);
+    CHECK(dgui::fuzzy_rank("anything", "") == 0);
+}
+
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
     std::vector<dgui::PluginEntry> rows;
     std::string err;

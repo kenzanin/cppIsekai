@@ -65,6 +65,22 @@ void PluginsView::render(AppState& state) {
         fetch_plugins(state);
     }
 
+    // REQ-DGUI-39: fuzzy filter on name/key, ranked by match tightness.
+    ImGui::SetNextItemWidth(220.0f);
+    ImGui::InputTextWithHint("##plugin_filter", "Fuzzy filter name / key", filter_, sizeof(filter_));
+    std::vector<std::pair<const PluginEntry*, int>> visible;
+    const std::string_view q = filter_;
+    for (const auto& p : plugins_) {
+        const int a = fuzzy_rank(p.name, q);
+        const int b = fuzzy_rank(p.key, q);
+        const int score = a < 0 ? b : (b < 0 ? a : std::min(a, b)); // OR: best of the two that match
+        if (score >= 0) {
+            visible.emplace_back(&p, score);
+        }
+    }
+    std::stable_sort(visible.begin(), visible.end(),
+                     [](const auto& l, const auto& r) { return l.second < r.second; });
+
     if (!status_msg_.empty()) {
         ImGui::TextColored(dgui::colors::kWarn, "%s", status_msg_.c_str());
     }
@@ -78,7 +94,8 @@ void PluginsView::render(AppState& state) {
         ImGui::TableSetupColumn("Action");
         ImGui::TableHeadersRow();
 
-        for (const auto& p : plugins_) {
+        for (const auto& row : visible) {
+            const PluginEntry& p = *row.first;
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
             // Missing/failed logos draw nothing: /plugin/<key>/logo is optional
