@@ -165,7 +165,7 @@
   <main class="p-4">
 <div x-data="pluginsPage" x-init="load()">
   <div class="flex items-center gap-3 mb-4">
-    <input x-model="q" placeholder="Filter name / capability"
+    <input x-model="q" placeholder="Fuzzy filter name / capability"
            class="focus:outline-none focus:ring-2 focus:ring-zinc-500 focus:border-transparent transition bg-zinc-900 border border-zinc-700 rounded px-3 py-1.5 text-sm w-72">
     <button @click="reload()" class="px-3 py-1.5 text-sm bg-zinc-800 rounded hover:bg-zinc-700">Reload all</button>
     <span class="text-sm text-zinc-500" x-show="busy">…</span>
@@ -296,17 +296,35 @@ function pluginsPage() {
       this.enrich = j.enrichment || []
       this.busy = false
     },
+    // fuzzy filter: subsequence match (q chars in order), rank = spread of match, closest wins
+    fuzzy(s, q) {
+      s = s.toLowerCase(); q = q.toLowerCase()
+      let i = 0, first = -1, last = -1
+      for (const c of q) {
+        i = s.indexOf(c, i)
+        if (i < 0) return -1
+        if (first < 0) first = i
+        last = i++
+      }
+      return last - first
+    },
+    filterBy(list) {
+      const q = this.q.trim()
+      if (!q) return list
+      return list
+        .map(r => {
+          const a = this.fuzzy(r.name, q), b = this.fuzzy(r.caps || '', q)
+          return { r, score: a < 0 ? b : (b < 0 ? a : Math.min(a, b)) } // OR: best of the two that match
+        })
+        .filter(x => x.score >= 0)
+        .sort((a, b) => a.score - b.score)
+        .map(x => x.r)
+    },
     get view() {
-      const q = this.q.trim().toLowerCase()
-      if (!q) return this.plugins
-      return this.plugins.filter(r =>
-        r.name.toLowerCase().includes(q) || (r.caps || '').toLowerCase().includes(q))
+      return this.filterBy(this.plugins)
     },
     get enrichView() {
-      const q = this.q.trim().toLowerCase()
-      if (!q) return this.enrich
-      return this.enrich.filter(e =>
-        e.name.toLowerCase().includes(q) || (e.caps || '').toLowerCase().includes(q))
+      return this.filterBy(this.enrich)
     },
     caps(r) { return (r.caps || '').split(',').filter(Boolean) },
     stateText(r) { return !r.enabled ? '○ disabled' : (r.state === 'error' ? '⚠ error' : '● active') },
