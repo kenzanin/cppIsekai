@@ -18,6 +18,10 @@
 -- uses, so no encoding step is needed.
 local SITE = host.plugin.param("site_url") or ""
 local TITLES = host.plugin.param("titles") or ""
+-- Hash-generation labels glue a time-ago tail onto the chapter text with
+-- newlines ("Chapter 1\n 1mo ago"); mangalabel splits it so the number
+-- survives and the tail becomes release_at.
+local mangalabel = require("mangalabel")
 local OPTS = { timeout_ms = 30000 }
 
 local function get(u)
@@ -185,7 +189,8 @@ methods.chapters = function(params)
     local id = href
     if not seen[id] then
       seen[id] = true
-      local label = clean(labels[i] or "")
+      local raw_label = clean(labels[i] or "")
+      local label, tail = mangalabel.split(raw_label)
       local num = host.text.chapter_num(label)
       if num == nil then
         num = host.text.chapter_num(href) or 0
@@ -194,7 +199,7 @@ methods.chapters = function(params)
         id = id,
         number = tonumber(num) or 0,
         title = label ~= "" and label or ("Chapter " .. tostring(num)),
-        release_at = 0,
+        release_at = tail ~= "" and mangalabel.release_at(tail, host.now()) or 0,
         pages = 0,
       }
     end

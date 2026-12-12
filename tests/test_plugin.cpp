@@ -1662,3 +1662,48 @@ TEST_CASE("topmanga: install id persists and chapter id splits on the colon") {
     std::error_code ec;
     std::filesystem::remove("test_topmanga_probe.db", ec);
 }
+
+// Chapter labels on SoloManga/MangaCatalog sites carry a time-ago tail on the
+// SAME tag as the chapter text -- fused on solomanga ("Chapter 16 months ago",
+// where 16 = chapter 1 + "6 months") and newline-glued on mangacatalog's hash
+// generation ("Chapter 1\n 1mo ago"). mangalabel splits the tail off so the
+// host chapter_num sees the real number and the tail becomes release_at.
+TEST_CASE("mangalabel: time-ago tail split + epoch") {
+    LogSetup ls;
+    Store store("test_mangalabel.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Fused tail: label is clean, tail carries the age, number no longer eats it.
+    const auto split = host.call("mangalabel-probe", "split", R"({"label":"Chapter 16 months ago"})");
+    CHECK_MESSAGE(split.find("\"label\":\"Chapter 1\"") != std::string::npos, split);
+    CHECK(split.find("\"tail\":\"6 months ago\"") != std::string::npos);
+
+    // Newline-glued tail (mangacatalog hash generation): internal whitespace
+    // collapses, both halves survive.
+    const auto glued = host.call("mangalabel-probe", "split", R"({"label":"Chapter 1\n                    \n        1mo ago"})");
+    CHECK_MESSAGE(glued.find("\"label\":\"Chapter 1\"") != std::string::npos, glued);
+    CHECK(glued.find("\"tail\":\"1 mo ago\"") != std::string::npos); // tail normalized to "N unit ago"
+
+    // No tail: passthrough, empty tail.
+    const auto bare = host.call("mangalabel-probe", "split", R"({"label":"Solo Leveling Chapter 12"})");
+    CHECK(bare.find("\"label\":\"Solo Leveling Chapter 12\"") != std::string::npos);
+    CHECK(bare.find("\"tail\":\"\"") != std::string::npos);
+
+    // The host chapter_num must now yield the real number on a fused label.
+    const auto num = host.call("mangalabel-probe", "number", R"({"label":"Chapter 16 months ago"})");
+    CHECK_MESSAGE(num.find("\"number\":1") != std::string::npos, num);
+
+    // Tails -> epoch via host.now injection: unit completeness + abbreviations.
+    const auto months = host.call("mangalabel-probe", "release_at", R"({"tail":"6 months ago","now":1700000000})");
+    CHECK_MESSAGE(months.find("\"epoch\":1684221524") != std::string::npos, months); // -6*2629746
+    const auto week = host.call("mangalabel-probe", "release_at", R"({"tail":"1 week ago","now":1700000000})");
+    CHECK_MESSAGE(week.find("\"epoch\":1699395200") != std::string::npos, week);     // -7*86400
+    const auto mo = host.call("mangalabel-probe", "release_at", R"({"tail":"1mo ago","now":1700000000})");
+    CHECK_MESSAGE(mo.find("\"epoch\":1697370254") != std::string::npos, mo);         // abbreviation
+    const auto nope = host.call("mangalabel-probe", "release_at", R"({"tail":"not a date","now":1700000000})");
+    CHECK(nope.find("\"epoch\":0") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mangalabel.db", ec);
+}
