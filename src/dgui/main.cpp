@@ -185,7 +185,7 @@ void render_content(dgui::AppState& state, dgui::LibraryView& library_view, dgui
         reader_view.render(state);
         break;
     case dgui::View::Plugins:
-        plugins_view.render(state);
+        plugins_view.render(state, library_view);
         break;
     case dgui::View::Settings:
         settings_view.render(state);

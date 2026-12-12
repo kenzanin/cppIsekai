@@ -7,6 +7,8 @@
 #include <glaze/glaze.hpp>
 #include <imgui.h>
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -732,6 +734,28 @@ inline void render_card_title(const std::string& title) {
     ImGui::TextUnformatted(clip_text(title, ImGui::GetContentRegionAvail().x).c_str());
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
         ImGui::SetTooltip("%s", title.c_str());
+    }
+}
+
+/**
+ * \brief True for the http(s) URLs the plugins view may hand to the browser.
+ */
+[[nodiscard]] inline bool is_http_url(const std::string& url) {
+    return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+}
+
+/**
+ * \brief Open a URL in the system browser: fork + execlp xdg-open (the tray.hpp
+ * pattern); non-http(s) URLs are ignored -- the values come from plugin manifests.
+ */
+inline void open_url(const std::string& url) {
+    if (!is_http_url(url)) {
+        return;
+    }
+    if (pid_t pid = fork(); pid == 0) {
+        setsid();
+        execlp("xdg-open", "xdg-open", url.c_str(), static_cast<char*>(nullptr));
+        _exit(127); // exec failed
     }
 }
 

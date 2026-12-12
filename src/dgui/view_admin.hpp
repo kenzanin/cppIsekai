@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app_state.hpp"
+#include "view_library.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -16,6 +17,7 @@ struct PluginEntry {
     std::string key; // stable id used for the logo path (/plugin/<key>/logo)
     std::string name;
     std::string runtime;
+    std::string website; // manifest site, REQ-DGUI-44 logo click target
     bool enabled = false;
 };
 
@@ -46,6 +48,7 @@ struct PluginEntry {
         e.key = json_str(row, "key");
         e.name = json_str(row, "name", e.key);
         e.runtime = json_str(row, "runtime");
+        e.website = json_str(row, "website");
         e.enabled = json_bool(row, "enabled", false);
         out.push_back(std::move(e));
     }
@@ -83,7 +86,7 @@ struct PluginEntry {
 
 class PluginsView {
 public:
-    void render(AppState& state);
+    void render(AppState& state, LibraryView& library);
 
 private:
     void fetch_plugins(AppState& state);
