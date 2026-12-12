@@ -1458,6 +1458,76 @@ TEST_CASE("toonkotsu: block slicing, alt collapse, derived page urls") {
     std::filesystem::remove("test_toonkotsu.db", ec);
 }
 
+// mkissa: AllAnime-family AA-crypto chain, reverse-engineered from the site
+// bundle (buildId 194) and pinned by goldens captured from its runtime: the
+// 32-byte mask from the four bundle fragments, the double-HMAC boot token, the
+// aaReq iv slot math, the tobeparsed envelope split, and the host GCM encrypt
+// core round-tripping through the existing decrypt core.
+TEST_CASE("mkissa: AA-crypto mask, boot token, aaReq math, envelope split") {
+    LogSetup ls;
+    Store store("test_mkissa.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // Mask from the four bundle fragments (bundle runtime: bf361698...).
+    const std::string mask = host.call("mkissa", "mask", "{}");
+    CHECK_MESSAGE(mask.find("\"ok\":true") != std::string::npos, mask);
+    CHECK(mask.find("bf361698a6d16452c45e4275a207fcf4cca67dd1b1b4ca397cdd5e5375ddf400") != std::string::npos);
+
+    // Boot token double-HMAC (bundle runtime for lane k9: b3d30e9f...).
+    const std::string boot = host.call("mkissa", "boot", "{\"host\":\"mkissa.to\"}");
+    CHECK_MESSAGE(boot.find("\"ok\":true") != std::string::npos, boot);
+    CHECK(boot.find("b3d30e9f90e8d2c16600569ac9ec1b251d2fe5576e040ca57a9b466e9153f697") != std::string::npos);
+
+    // Lane key = partB ^ mask (bundle runtime for the k9 partB: e755eae0...).
+    const std::string part_b = "WGP8eIifE6XmNjbLlzrDBG3Rq5cKjuorJCYmLqDJQk4=";
+    const std::string lane = host.call("mkissa", "lane_key", "{\"part_b\":\"" + part_b + "\"}");
+    CHECK_MESSAGE(lane.find("\"ok\":true") != std::string::npos, lane);
+    CHECK(lane.find("e755eae02e4e77f7226874be353d3ff0a177d646bb3a201258fb787dd514b64e") != std::string::npos);
+
+    // aaReq iv: first 12 bytes of SHA-256 over the slot-joined material.
+    const std::string iv = host.call("mkissa", "aa_iv", "{\"now\":1700000000}");
+    CHECK_MESSAGE(iv.find("\"ok\":true") != std::string::npos, iv);
+    // 1700000000 falls in slot 1700000000/300*300 = 1699999800.
+    CHECK(iv.find("\"ts\":1699999800") != std::string::npos);
+    CHECK(iv.find("\"iv\":\"") != std::string::npos);
+
+    // tobeparsed split: the captured live blob (real chapterPages response).
+    const char* blob =
+        "ASXc7fab2O18QW2h4W5tO6xcOIwAIaRkpZNAcRotauBQi5tdc0CW3goEruhYyJs1PMLE4qn0zbMqV1pQaV0OmRlfDi1ehdg2vT7nV9XNMP";
+    const std::string split = host.call("mkissa", "split", std::string("{\"blob\":\"") + blob + "\"}");
+    CHECK_MESSAGE(split.find("\"ok\":true") != std::string::npos, split);
+    CHECK(split.find("\"iv_hex\":\"25dcedf69bd8ed7c416da1e1\"") != std::string::npos);
+    CHECK(split.find("\"tag_hex\":\"") != std::string::npos);
+
+    // Host GCM encrypt core: NIST SP 800-38D AES-256 vector (key feffe9...,
+    // iv cafeba... 12 bytes, 60-byte pt) then round-trip through the decrypt
+    // core. (The pinned tiny-aes is AES256-only, so the 128-bit vectors are out.)
+    const char* tc_key = "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308";
+    const char* tc_iv = "cafebabefacedbaddecaf888";
+    const char* tc_pt =
+        "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+        "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39";
+    const auto tc_ct = plugin::host_crypto::aes_gcm_encrypt(tc_iv, plugin::host_codec::hex_decode(tc_pt).value(), tc_key);
+    REQUIRE(tc_ct.has_value());
+    CHECK(plugin::host_codec::hex_encode(*tc_ct) ==
+          "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+          "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662"
+          "eb9f796c8d356fc31a8433884b696f4f");
+    const auto tc_back = plugin::host_crypto::aes_gcm_decrypt(
+        tc_iv, plugin::host_codec::hex_encode(*tc_ct).substr(0, 120),
+        plugin::host_codec::hex_encode(*tc_ct).substr(120), tc_key);
+    REQUIRE(tc_back.has_value());
+    CHECK(plugin::host_codec::hex_encode(*tc_back) == tc_pt);
+
+    const std::string rt = host.call("mkissa", "roundtrip", "{\"pt\":\"hello mkissa\"}");
+    CHECK_MESSAGE(rt.find("\"ok\":true") != std::string::npos, rt);
+    CHECK(rt.find("hello mkissa") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mkissa.db", ec);
+}
+
 // mangahub family: one shared engine, per-site manifests. The coupling that
 // breaks silently is the chapter key: chapters mints "<slug>:chapter-<n>" and
 // pages parses it back, splitting on the FIRST colon (the slug never has one,

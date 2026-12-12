@@ -197,3 +197,63 @@ inline std::optional<std::string> aes_gcm_decrypt(std::string_view iv_hex, std::
 }
 
 } // namespace plugin::host_crypto
+
+namespace plugin::host_crypto {
+
+/** \brief AES-GCM encrypt, hex in (iv, key), raw plaintext in; ciphertext with
+ *  the appended 16-byte tag out as raw bytes. Companion to aes_gcm_decrypt for
+ *  client-side attestation flows (mkissa aaReq): same J0/GHASH machinery,
+ *  keystream from J0+1, tag = Ek(J0) xor GHASH(CT||pad||len). Key must be
+ *  32 bytes (pinned tiny-aes AES256); 96-bit IVs only (J0 direct), matching
+ *  every current producer. */
+inline std::optional<std::string> aes_gcm_encrypt(std::string_view iv_hex, std::string_view plaintext,
+                                                  std::string_view key_hex) {
+    const auto iv = host_codec::hex_decode(std::string(iv_hex));
+    const auto key = host_codec::hex_decode(std::string(key_hex));
+    if (!iv || !key || iv->size() != 12 || key->size() != 32) {
+        return std::nullopt;
+    }
+
+    AES_ctx ctx;
+    AES_init_ctx(&ctx, reinterpret_cast<const uint8_t*>(key->data()));
+
+    uint8_t h[16] = {};
+    AES_ECB_encrypt(&ctx, h);
+
+    uint8_t j0[16];
+    std::memcpy(j0, iv->data(), 12);
+    j0[12] = 0;
+    j0[13] = 0;
+    j0[14] = 0;
+    j0[15] = 1;
+
+    // CT = PT xor CTR(J0+1..); tag = Ek(J0) xor GHASH(CT||pad||len).
+    std::string ct;
+    detail::ctr_xor(ctx, j0, std::string(plaintext), ct);
+
+    const size_t ct_len = ct.size();
+    std::string gbuf;
+    gbuf.resize((ct_len + 15) / 16 * 16 + 16, '\0');
+    std::copy(ct.begin(), ct.end(), gbuf.begin());
+    const uint64_t bits = static_cast<uint64_t>(ct_len) * 8;
+    uint8_t lenblk[16] = {};
+    for (int k = 0; k < 8; ++k) {
+        lenblk[15 - k] = static_cast<uint8_t>((bits >> (8 * k)) & 0xFF);
+    }
+    std::copy(lenblk, lenblk + 16, gbuf.end() - 16);
+    uint8_t s[16] = {};
+    detail::ghash(h, reinterpret_cast<const uint8_t*>(gbuf.data()), gbuf.size(), s);
+
+    uint8_t tag[16];
+    std::memcpy(tag, j0, 16);
+    AES_ECB_encrypt(&ctx, tag);
+    for (int k = 0; k < 16; ++k) {
+        tag[k] ^= s[k];
+    }
+
+    std::string out = std::move(ct);
+    out.append(reinterpret_cast<const char*>(tag), 16);
+    return out;
+}
+
+} // namespace plugin::host_crypto

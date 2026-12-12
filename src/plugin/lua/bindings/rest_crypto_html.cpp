@@ -84,6 +84,13 @@ void bind_crypto_html(lua_State* L, sol::table host, const HostCtx& ctx) {
         const auto pt = plugin::host_crypto::aes_gcm_decrypt(iv, ct, tag, key);
         return pt ? sol::make_object(ts, *pt) : sol::make_object(ts, sol::lua_nil);
     };
+    // hex in, raw plaintext in, ciphertext||tag hex out (mkissa aaReq attestation
+    // is the only consumer today).
+    crypto["aes_gcm_encrypt"] = [](const std::string& iv, const std::string& plaintext,
+                                   const std::string& key, sol::this_state ts) -> sol::object {
+        const auto ct = plugin::host_crypto::aes_gcm_encrypt(iv, plaintext, key);
+        return ct ? sol::make_object(ts, plugin::host_codec::hex_encode(*ct)) : sol::make_object(ts, sol::lua_nil);
+    };
     host["crypto"] = crypto;
 
     // browser (change browser-host D5): one passthrough, host.browser.call(tool, args)
