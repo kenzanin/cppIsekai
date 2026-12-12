@@ -586,6 +586,10 @@ TEST_CASE("multi-file plugins: confined require() in lua and js") {
     CHECK(lua_res.find("\"doubled\":42") != std::string::npos);
     CHECK(lua_res.find("\"msg\":\"modul-ok\"") != std::string::npos);
 
+    // empty Lua table serializes as [] (array), not {} (object) -- otherwise
+    // every no-match plugin search reads "Missing items array in search response"
+    CHECK(host.call("lua_modtest", "empty_search", "{}").find("\"items\":[]") != std::string::npos);
+
     const std::string js_res = host.call("js_modtest", "ping", "{}");
     CHECK(js_res.find("\"doubled\":42") != std::string::npos);
     CHECK(js_res.find("\"msg\":\"modul-ok\"") != std::string::npos);
@@ -960,11 +964,11 @@ TEST_CASE("mangadot: credited-name decode and group-upload dedupe") {
     CHECK(names("\"[\\\"Glumph\\\"]\"").find("\"names\":[\"Glumph\"]") != std::string::npos);
     CHECK(names("\"[\\\"A\\\",\\\"B\\\"]\"").find("\"names\":[\"A\",\"B\"]") != std::string::npos);
     // Already a table / empty / garbage must not error. Empty Lua table
-    // encodes as {} (bridge: array iff keys are 1..n).
+    // encodes as [] (bridge: array iff keys are a 1..n sequence, n may be 0).
     CHECK(names("[\"x\"]").find("\"names\":[\"x\"]") != std::string::npos);
-    CHECK(names("\"\"").find("\"names\":{}") != std::string::npos);
-    CHECK(names("\"not json\"").find("\"names\":{}") != std::string::npos);
-    CHECK(names("null").find("\"names\":{}") != std::string::npos);
+    CHECK(names("\"\"").find("\"names\":[]") != std::string::npos);
+    CHECK(names("\"not json\"").find("\"names\":[]") != std::string::npos);
+    CHECK(names("null").find("\"names\":[]") != std::string::npos);
 
     // Real captured shape (manga 1318): three uploads of chapter 1 (one per
     // group), then 2; first row per number wins, output sorts ascending.
@@ -1606,7 +1610,7 @@ TEST_CASE("theme engines: page extraction, generation detection, monochrome ids"
     // a missing method flags the plugin as errored -- the three libs answer an
     // empty list instead.
     for (const char* m : {"solo_genres", "catalog_genres", "mono_genres"}) {
-        CHECK(call(m, "{}").find("\"data\":{}") != std::string::npos);
+        CHECK(call(m, "{}").find("\"data\":[]") != std::string::npos);
     }
 
     // Arc offsets (Kaiji): the href capture keeps the dash before "chapter", so
