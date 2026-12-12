@@ -58,7 +58,7 @@ glz::generic sol_to_json(const sol::object& o, int depth) {
             array = array && kv.first.get_type() == sol::type::number &&
                     static_cast<long long>(kv.first.as<double>()) == static_cast<long long>(n);
         }
-        if (n > 0 && array) {
+        if (array) {
             auto& arr = g.data.emplace<generic::array_t>();
             for (size_t i = 1; i <= n; ++i) {
                 arr.push_back(sol_to_json(t[i], depth + 1));
