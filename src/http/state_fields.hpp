@@ -49,4 +49,19 @@ struct ChapterCacheFields {
     return fields;
 }
 
+/**
+ * \brief The cache-dir name page_rel's id8 suffix produces for a chapter id.
+ *
+ *  page_rel appends id[-8:] verbatim; for ids ending in '/' (mangacatalog's
+ *  "...chapter-1/") the built dir is "ch016-apter-1/" and the extra slash
+ *  collapses into the path separator when the page file lands, so the on-disk
+ *  name is "ch016-apter-1" -- 7 visible chars, the slash eaten. Emulate that
+ *  here: take the last 8, then drop a trailing '/' (an id without one, like
+ *  1manga's "...:chapter-1" -> "hapter-1", is unchanged).
+ */
+[[nodiscard]] inline std::string chapter_dir_suffix(const std::string& id) {
+    const std::string s8 = id.size() <= 8 ? id : id.substr(id.size() - 8);
+    return (!s8.empty() && s8.back() == '/') ? s8.substr(0, s8.size() - 1) : s8;
+}
+
 } // namespace http::api

@@ -74,9 +74,10 @@ void register_state_state(Ctx& c) {
             }
         }
         // last-8 of the id == the cache-dir suffix (page_rel). Match dirs of
-        // the shape chNNN-<suffix> against it.
+        // the shape chNNN-<suffix> against it (chapter_dir_suffix strips the
+        // trailing '/' ids like mangacatalog's carry).
         const auto cached_for = [&cached_dirs](const std::string& id) -> std::optional<int> {
-            const std::string suffix = id.size() <= 8 ? id : id.substr(id.size() - 8);
+            const std::string suffix = chapter_dir_suffix(id);
             int best = -1;
             for (const auto& [dir, n] : cached_dirs) {
                 if (dir.size() > suffix.size() + 1 && dir.ends_with(suffix) &&
