@@ -44,7 +44,18 @@ void PluginsView::render(AppState& state) {
         fetch_plugins(state);
     }
 
-    // Shell already prints the view title; a second one here read as a duplicate header.
+    // One best-fit toolbar row (mirrors the Web plugins page): filter first, then the
+    // daemon actions. Shell already prints the view title, so no header here.
+    // REQ-DGUI-39: fuzzy filter on name/key, ranked by match tightness.
+    ImGui::SetNextItemWidth(220.0f);
+    ImGui::InputTextWithHint("##plugin_filter", "Fuzzy filter name / key", filter_, sizeof(filter_));
+    if (filter_[0] != '\0') {
+        ImGui::SameLine();
+        if (ImGui::Button("Clear")) {
+            filter_[0] = '\0';
+        }
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Reload All")) {
         state.worker.post([this, &state] {
             auto res = state.client.post_json("/plugins/reload", "{}");
@@ -64,10 +75,6 @@ void PluginsView::render(AppState& state) {
     if (ImGui::Button("Refresh")) {
         fetch_plugins(state);
     }
-
-    // REQ-DGUI-39: fuzzy filter on name/key, ranked by match tightness.
-    ImGui::SetNextItemWidth(220.0f);
-    ImGui::InputTextWithHint("##plugin_filter", "Fuzzy filter name / key", filter_, sizeof(filter_));
     std::vector<std::pair<const PluginEntry*, int>> visible;
     const std::string_view q = filter_;
     for (const auto& p : plugins_) {
@@ -84,14 +91,24 @@ void PluginsView::render(AppState& state) {
     if (!status_msg_.empty()) {
         ImGui::TextColored(dgui::colors::kWarn, "%s", status_msg_.c_str());
     }
+    if (loaded_ && visible.empty()) {
+        ImGui::TextDisabled("%s", plugins_.empty() ? "No plugins installed." : "No plugin matches the filter.");
+    }
     ImGui::Separator();
 
-    if (ImGui::BeginTable("PluginsTable", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+    // ponytail: layout-only change, no unit test — ImGui column sizing is not
+    // assertable headlessly; verified live on Xvfb (filter, best-fit, dim rows).
+    // Best fit: every column hugs its widest cell (the old equal-share stretch put
+    // ~230px of dead space in each meta column at 1236px wide). The trailing spacer
+    // column soaks up the leftover width so Action is not a 500px empty box.
+    if (ImGui::BeginTable("PluginsTable", 6,
+                          ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 24.0f); // logo
         ImGui::TableSetupColumn("Plugin");
         ImGui::TableSetupColumn("Runtime");
         ImGui::TableSetupColumn("Status");
         ImGui::TableSetupColumn("Action");
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableHeadersRow();
 
         for (const auto& row : visible) {
@@ -113,11 +130,15 @@ void PluginsView::render(AppState& state) {
                 }
             }
             ImGui::TableSetColumnIndex(1);
+            // Disabled rows dim like the Web page (opacity-50).
+            ImGui::PushStyleColor(ImGuiCol_Text, p.enabled ? dgui::colors::kText : dgui::colors::kTextFaint);
             ImGui::TextUnformatted(p.name.c_str());
+            ImGui::PopStyleColor();
             ImGui::TableSetColumnIndex(2);
             ImGui::TextUnformatted(p.runtime.empty() ? "lua" : p.runtime.c_str());
             ImGui::TableSetColumnIndex(3);
-            ImGui::TextUnformatted(p.enabled ? "Enabled" : "Disabled");
+            ImGui::TextColored(p.enabled ? dgui::colors::kAccent : dgui::colors::kTextFaint, "%s",
+                               p.enabled ? "Enabled" : "Disabled");
             ImGui::TableSetColumnIndex(4);
             ImGui::PushID(p.id);
             if (ImGui::Button(p.enabled ? "Disable" : "Enable")) {
