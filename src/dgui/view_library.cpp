@@ -400,7 +400,7 @@ void LibraryView::render_card(AppState& state, const LibraryItem& item, const Gr
         card_chip("NEW", dgui::colors::kAccent);
     }
     if (item.is_done()) {
-        card_chip("DONE", dgui::colors::kTextFaint);
+        card_chip("DONE", dgui::colors::kAccent);
     }
     if (item.dup_group > 0) {
         card_chip("DUP", dgui::colors::kDanger);
