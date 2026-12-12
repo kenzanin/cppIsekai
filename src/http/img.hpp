@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -85,4 +86,18 @@ inline ImgReply serve_cached_image(
         }
     }
     return reply;
+}
+
+/** \brief Once-per-plugin|slug-per-window gate for the hotlink-fail refresh
+ *  (REQ-7): pure, clock injected, so test_http_img drives the window without
+ *  sleeps. The route wraps this with steady_clock and the pool task. */
+inline bool hotlink_refresh_due(std::map<std::string, long long>& last, long long now_ms,
+                                const std::string& plugin, const std::string& slug,
+                                long long window_ms = 10 * 60 * 1000) {
+    const auto it = last.find(plugin + '|' + slug);
+    if (it != last.end() && now_ms - it->second < window_ms) {
+        return false;
+    }
+    last[plugin + '|' + slug] = now_ms;
+    return true;
 }

@@ -6,7 +6,9 @@
 #include "pages_api.hpp"
 #include "pages_source.hpp"
 
+#include <chrono>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -29,6 +31,19 @@ bool claim_page_refresh(const std::string& plugin, const std::string& slug, cons
     static std::set<std::string> claimed;
     const std::scoped_lock lock(mu);
     return claimed.emplace(plugin + '|' + slug + '|' + chapter_id).second;
+}
+
+// Gate state for hotlink_refresh_due (img.hpp): one refresh per plugin|slug
+// per window; the mutex must wrap the check-and-set (crow workers race here).
+std::mutex hotlink_mu;
+std::map<std::string, long long>& hotlink_gate() {
+    static std::map<std::string, long long> last;
+    return last;
+}
+
+bool claim_hotlink(const std::string& plugin, const std::string& slug, long long now) {
+    const std::scoped_lock lock(hotlink_mu);
+    return hotlink_refresh_due(hotlink_gate(), now, plugin, slug);
 }
 
 } // namespace
@@ -244,6 +259,43 @@ void register_content(Ctx& c) {
             pctx = {.plugin = plugin, .slug = slug, .chapter = ch, .page = page, .chapter_id = ch_id};
         }
         const ImgReply r = serve_cached_image(images, url, cctx, pctx);
+        // Hotlink-fail refresh (REQ-7): a page-context 404 means the stored url
+        // is dead or the CDN refused it -- schedule one silent page-list re-parse
+        // per plugin|slug per window (hotlink_refresh_due, img.hpp) so the
+        // release's rows get fresh urls on the next /api/pages read. ch_id comes
+        // from the query; without it there is no release to re-parse.
+        if (r.code == 404 && !pctx.plugin.empty() && !ch_id.empty() && store.plugin_enabled(plugin) &&
+            claim_hotlink(plugin, slug,
+                          std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now().time_since_epoch())
+                              .count())) {
+            plugin_pool.detach_task([&store, &plugins, plugin, slug, ch_id] {
+                crow::json::wvalue q;
+                q["id"] = ch_id;
+                const std::string params = q.dump();
+                const std::string pages_env = call_cached(
+                    store, plugin, "pages", params, [&] { return plugins.call(plugin, "pages", params); }, &plugins);
+                if (std::string e = envelope_error(pages_env); !e.empty()) {
+                    spdlog::debug("pages: hotlink refresh parse failed {} {}: {}", plugin, slug, e);
+                    return;
+                }
+                const auto pages = envelope_data(pages_env);
+                if (!pages || pages->empty()) {
+                    return;
+                }
+                std::vector<std::string> urls;
+                urls.reserve(pages->size());
+                for (const auto& el : *pages) {
+                    if (const auto* s = std::get_if<std::string>(&el.data)) {
+                        urls.emplace_back(*s);
+                    }
+                }
+                if (!urls.empty()) {
+                    store.chapter_pages_replace(plugin, slug, ch_id, urls);
+                    spdlog::info("pages: hotlink refresh stored {} {} {} ({} urls)", plugin, slug, ch_id, urls.size());
+                }
+            });
+        }
         crow::response res;
         res.code = r.code;
         res.body = r.body;

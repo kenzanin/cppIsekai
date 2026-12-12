@@ -322,6 +322,21 @@ function readerPage() {
     // per-URL decode tracking: keyed by url, so regrouping into pairs/spreads
     // never invalidates it (unlike per-view counters).
     ok(u) { if (u !== this.spacer && !this.okList.includes(u)) this.okList.push(u); },
+    // REQ-8: one retry per failed page image, after the host has scheduled its
+    // silent page-list re-parse; only page urls (with ch_id) get the second
+    // chance, once per element.
+    _retryTried: new Set(),
+    retry(u, ev) {
+      if (this._retryTried.has(u)) return;
+      const el = ev.target;
+      if (!el || !el.src || !el.src.includes('ch_id=')) return;
+      this._retryTried.add(u);
+      setTimeout(() => {
+        const fresh = new URL(el.src);
+        fresh.searchParams.set('r', Date.now()); // force the refetch past browser cache
+        el.src = fresh.toString();
+      }, 1500);
+    },
     viewReady(i) { return this.loaded(i) && this.views[i].every(u => this.okList.includes(u)); },
     busy() { return this.pages.length > 0 && this.mode !== 'webtoon' && !this.viewReady(this.cur()); },
     preload() {

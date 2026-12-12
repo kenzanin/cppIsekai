@@ -39,7 +39,7 @@
     <template x-for="(view, vi) in views" :key="vi">
       <div x-show="mode === 'webtoon' || vi === cur()" :class="viewClass()" :data-vi="vi" :style="{zoom: zoomPct / 100}">
         <template x-for="u in view" :key="u">
-          <img :src="loaded(vi) ? u : spacer" @load="ok(u)" @error="ok(u)" :class="imgClass()" alt="" draggable="false">
+          <img :src="loaded(vi) ? u : spacer" @load="ok(u)" @error="retry(u, $event) || ok(u)" :class="imgClass()" alt="" draggable="false">
         </template>
       </div>
     </template>

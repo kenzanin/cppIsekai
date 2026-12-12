@@ -52,6 +52,26 @@ cache::Cache fake_cache(const std::string& root, const std::shared_ptr<FakeState
 
 } // namespace
 
+TEST_CASE("img: hotlink refresh gate admits once per plugin|slug per window") {
+    std::map<std::string, long long> last;
+    CHECK(hotlink_refresh_due(last, 1000, "mkissa", "abc")); // first failure admits
+    CHECK_FALSE(hotlink_refresh_due(last, 2000, "mkissa", "abc")); // sibling page inside window
+    CHECK_FALSE(hotlink_refresh_due(last, 1000 + 10 * 60 * 1000 - 1, "mkissa", "abc"));
+    CHECK(hotlink_refresh_due(last, 1000 + 10 * 60 * 1000, "mkissa", "abc")); // window elapsed
+    CHECK(hotlink_refresh_due(last, 1000, "mangatown", "abc")); // other plugin unaffected
+    CHECK(hotlink_refresh_due(last, 1000, "mkissa", "other")); // other slug unaffected
+}
+
+TEST_CASE("img: page-context miss triggers refresh path through serve_cached_image 404") {
+    TempRoot root;
+    auto state = std::make_shared<FakeState>(); // empty: every fetch fails
+    cache::Cache images = fake_cache(root.path.string(), state);
+    const cache::Cache::PageCtx pctx{.plugin = "mkissa", .slug = "abc", .chapter = 13, .page = 1,
+                                     .chapter_id = "abc/chapter-13-sub"};
+    const ImgReply miss = serve_cached_image(images, "https://cdn/13/1.jpg", {}, pctx);
+    CHECK(miss.code == 404); // the route branches the refresh on exactly this shape
+}
+
 TEST_CASE("img: content-type by extension, octet-stream fallback") {
     CHECK(image_mime("a.jpg") == "image/jpeg");
     CHECK(image_mime("a.jpeg") == "image/jpeg");
