@@ -151,8 +151,11 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             lua::open_sandbox(L);
             lua::install_host_tools(L, rt.info.id, conf, shared->cfg, shared->has_cfg, sget, sset, rt.info.dir, live_profile, shared->params, shared->fetch_defaults);
             // Entry scripts return nothing; run them, check validity explicitly.
-            const sol::protected_function_result script =
-                sol::state_view(L).safe_script_file((fs::path(rt.info.dir) / rt.info.entry).string());
+            // script_pass_on_error is REQUIRED: sol2's default on_error throws,
+            // which would abort the whole scan (one broken plugin = boot fails)
+            // and turn the warn+continue below into dead code.
+            const sol::protected_function_result script = sol::state_view(L).safe_script_file(
+                (fs::path(rt.info.dir) / rt.info.entry).string(), sol::script_pass_on_error);
             if (!script.valid()) {
                 const sol::error e = script;
                 spdlog::warn("{} {}: entry script failed: {}", kind, rt.info.id, e.what());

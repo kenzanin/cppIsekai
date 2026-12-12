@@ -1,0 +1,8 @@
+{
+  "name": "MangaLabelProbe",
+  "id": "mangalabel-probe",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "capabilities": ["chapters"],
+  "api": 1
+}

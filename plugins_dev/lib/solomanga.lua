@@ -15,6 +15,10 @@
 -- drag the header image in (verified: exiled header-background).
 local SITE = host.plugin.param("site_url") or ""
 local TITLE = host.plugin.param("manga_title") or ""
+-- Chapter labels carry a fused time-ago tail ("Chapter 16 months ago" = ch 1
+-- + 6 months read as one number); mangalabel splits it so the number
+-- survives and the tail becomes release_at.
+local mangalabel = require("mangalabel")
 -- The title key must be a filesystem-safe slug: the host rejects '/' in a
 -- title pair (valid_title_pair), so the old id="/" made every SoloManga title
 -- unreachable from /api/detail and /view/manga.
@@ -152,7 +156,8 @@ methods.chapters = function(params)
   for i, href in ipairs(hrefs) do
     if href:find("chapter", 1, true) then
       local label = anchors[i] or ""
-      local num = host.text.chapter_num(label)
+      local clean_label, tail = mangalabel.split(clean(label))
+      local num = host.text.chapter_num(clean_label)
       if num == nil then
         num = host.text.chapter_num(href) or 0
       end
@@ -174,8 +179,8 @@ methods.chapters = function(params)
         out[#out + 1] = {
           id = href,
           number = num,
-          title = clean(label) ~= "" and clean(label) or ("Chapter " .. tostring(num)),
-          release_at = 0,
+          title = clean_label ~= "" and clean_label or ("Chapter " .. tostring(num)),
+          release_at = tail ~= "" and mangalabel.release_at(tail, host.now()) or 0,
           pages = 0,
         }
       end
