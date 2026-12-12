@@ -1,6 +1,10 @@
 -- comix.to: shared helpers (site-specific, mirrored from main.lua split).
+-- Detail/genres/browse ride the SSR initial-data JSON, which plain wreq
+-- profiles receive (the okhttp4 profile is pinned: measured to clear every
+-- HTML path; no renderer). Chapters and pages still need the page's own JS
+-- (encrypted payload + IntersectionObserver), so they stay on host.browser.
 local BASE = host.plugin.param("site_url") or "https://comix.to"
-local RENDER = { profile = "lightpanda", timeout_ms = 60000 }
+local RENDER = { profile = "ok_http4_12", timeout_ms = 60000 }
 
 -- ── helpers ────────────────────────────────────────────────────────────────
 

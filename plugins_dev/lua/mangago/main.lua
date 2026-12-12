@@ -1,13 +1,14 @@
--- Mangago (mangago.me): server-rendered HTML behind Cloudflare. Plain curl
--- gets 403 on every HTML path, so all HTML comes from host.http.fetch with
--- profile "lightpanda" (the daemon's bundled headless renderer). Page images
--- are MD5 hashes of "<manga>/<chapter>/<n>" on iweb_<host>.mangapicgallery.com;
--- the host index (the /56 segment for nml_chapter-51) is site state, so the
--- reader HTML is fetched once and its own <img src> supplies that prefix.
--- Envelope { ok, data | error }.
+-- Mangago (mangago.me): server-rendered HTML. It answers plain wreq profiles
+-- directly (the CF gate that the old comment claimed is not in front of the
+-- HTML paths any more); the okhttp4 profile is pinned because it is the one
+-- measured to clear every path (search, detail, chapters). No renderer. Page
+-- images are MD5 hashes of "<manga>/<chapter>/<n>" on
+-- iweb_<host>.mangapicgallery.com; the host index (the /56 segment for
+-- nml_chapter-51) is site state, so the reader HTML is fetched once and its
+-- own <img src> supplies that prefix. Envelope { ok, data | error }.
 local SITE = "https://www.mangago.me"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-local RENDER = { profile = "lightpanda", user_agent = UA, timeout_ms = 45000 }
+local FETCH = { profile = "ok_http4_12", user_agent = UA, timeout_ms = 45000 }
 local MAXCH = 3000 -- ponytail: chapter cap; the table can hold thousands
 
 -- find1 wrapper: subject first, pattern second (odin/anisascans convention).
@@ -16,7 +17,7 @@ local function find1(s, pattern)
 end
 
 local function html(url)
-  local res, err = host.http.fetch(url, RENDER)
+  local res, err = host.http.fetch(url, FETCH)
   if err ~= nil or not res then
     return nil, "mangago: fetch failed: " .. tostring(err)
   end

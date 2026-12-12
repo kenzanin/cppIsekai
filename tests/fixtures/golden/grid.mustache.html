@@ -225,7 +225,7 @@ function gridPage() {
              style="display:none;">One Piece</div>
         <div class="absolute left-2 top-2 flex items-center gap-1">
           <span x-show="badge($el.closest('li')).news" class="rounded bg-red-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">New</span>
-          <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">Done</span>
+          <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-400 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-emerald-950">Done</span>
           <span x-show="$el.closest('li').dataset.state === 'orphan'" class="rounded bg-amber-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white" title="plugin not installed">Orphan</span>
           <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 4)" class="rounded bg-sky-900/60 border border-sky-700 px-2 py-0.5 text-[12px] font-medium uppercase tracking-wide text-sky-200">Ongoing</span>
           <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 8)" class="rounded bg-amber-900/60 border border-amber-700 px-2 py-0.5 text-[12px] font-medium uppercase tracking-wide text-amber-200">Hiatus</span>
@@ -249,7 +249,7 @@ function gridPage() {
              style="display:none;">No Cover</div>
         <div class="absolute left-2 top-2 flex items-center gap-1">
           <span x-show="badge($el.closest('li')).news" class="rounded bg-red-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">New</span>
-          <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">Done</span>
+          <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-400 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-emerald-950">Done</span>
           <span x-show="$el.closest('li').dataset.state === 'orphan'" class="rounded bg-amber-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white" title="plugin not installed">Orphan</span>
           <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 4)" class="rounded bg-sky-900/60 border border-sky-700 px-2 py-0.5 text-[12px] font-medium uppercase tracking-wide text-sky-200">Ongoing</span>
           <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 8)" class="rounded bg-amber-900/60 border border-amber-700 px-2 py-0.5 text-[12px] font-medium uppercase tracking-wide text-amber-200">Hiatus</span>
