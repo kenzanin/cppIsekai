@@ -44,3 +44,24 @@ TEST_CASE("chapter state: an empty directory on an unparsed chapter stays absent
     CHECK_FALSE(f.total.has_value());
     CHECK_FALSE(f.cached.has_value());
 }
+
+// chapter_dir_suffix: the id8 cache-dir suffix must ignore a trailing '/' --
+// mangacatalog ids end "chapter-1/" and page_rel wrote the dir WITHOUT it
+// (the slash became a path separator), so the raw last-8 never matched and
+// /chapter/state reported no cached pages for fully-read chapters (exiled).
+TEST_CASE("chapter_dir_suffix: emulates page_rel id8 + fs slash collapse") {
+    using http::api::chapter_dir_suffix;
+    // exiled live id ends '/': page_rel wrote 'ch001-' + 'apter-1/' and the fs
+    // ate the trailing slash as a separator -> dir suffix is 'apter-1' (7).
+    CHECK(chapter_dir_suffix(
+              "https://w5.theexiledheavyknight.com/manga/the-exiled-heavy-knight-knows-how-to-game-the-system-chapter-1/") ==
+          "apter-1");
+    // 1manga live id has no slash: last-8 verbatim.
+    CHECK(chapter_dir_suffix("https://x/reader:chapter-1") == "hapter-1");
+    CHECK(chapter_dir_suffix("https://x/reader:chapter-2.1") == "pter-2.1");
+    // ids <= 8 chars: page_rel uses them whole; a trailing slash still collapses.
+    CHECK(chapter_dir_suffix("ch01/") == "ch01");
+    CHECK(chapter_dir_suffix("abc") == "abc");
+    CHECK(chapter_dir_suffix("/") == "");
+    CHECK(chapter_dir_suffix("") == "");
+}
