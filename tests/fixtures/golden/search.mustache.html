@@ -302,6 +302,10 @@ function searchPage() {
     async loadGenres() {
       this.genres = []
       if (!this.plugin) return
+      // Only probe plugins that advertise the capability: an unconditional call
+      // flags every genre-less plugin (54 of them) as errored on the Plugins page.
+      const p = this.plugins.find(x => x.key === this.plugin)
+      if (!(p && (p.caps || '').split(',').includes('genres'))) return
       try {
         const j = await (await fetch(`/plugin/${this.plugin}/genres`)).json()
         if (j.ok) this.genres = j.data
