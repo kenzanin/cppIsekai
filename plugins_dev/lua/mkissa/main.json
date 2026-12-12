@@ -1,0 +1,18 @@
+{
+  "name": "mkissa",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "contract_version": 1,
+  "site_url": "https://mkissa.to",
+  "verify_url": "https://mkissa.to",
+  "capabilities": ["search", "detail", "chapters", "pages"],
+  "paginates": true,
+  "thumb_ratio": 0.703,
+  "params": {
+    "api": "https://api.mkissa.net/api",
+    "img_cdn": "https://aln.youtube-anime.com/",
+    "page_cdn": "https://ytimgf.youtube-anime.com/"
+  },
+  "image_referer": "https://mkissa.to/"
+}
