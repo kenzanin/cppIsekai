@@ -9,4 +9,4 @@
 - [x] 1.7 Verify live search, detail and chapters through the daemon.
 - [x] 1.8 Verify live pages (aaReq + decrypt) through the daemon.
 - [x] 1.9 Verify a page and a cover decode through /cache/img.
-- [ ] 1.10 Archive the change.
+- [x] 1.10 Archive the change.
