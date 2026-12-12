@@ -1066,16 +1066,27 @@ TEST_CASE("admin extras: plugin table rows carry the logo key") {
     std::vector<dgui::PluginEntry> rows;
     std::string err;
     REQUIRE(dgui::parse_plugin_entries(
-        R"({"plugins":[{"id":7,"key":"1manga","name":"1Manga","runtime":"lua","enabled":true},{"id":8,"key":"mangadex","enabled":false}]})",
+        R"({"plugins":[{"id":7,"key":"1manga","name":"1Manga","runtime":"lua","enabled":true},
+           {"id":8,"key":"mangadex","enabled":false,"website":"https://mangadex.org"}]})",
         rows, err));
     REQUIRE(rows.size() == 2);
     CHECK(rows[0].key == "1manga"); // /plugin/1manga/logo
     CHECK(rows[0].name == "1Manga");
     CHECK(rows[0].enabled);
     CHECK(rows[1].name == "mangadex"); // name falls back to key
+    CHECK(rows[1].website == "https://mangadex.org"); // REQ-DGUI-44 logo click target
     CHECK_FALSE(rows[1].enabled);
     CHECK_FALSE(dgui::parse_plugin_entries("junk", rows, err));
     CHECK_FALSE(dgui::parse_plugin_entries(R"({"nope":[]})", rows, err));
+}
+
+TEST_CASE("open_url: http(s) accepted, other schemes ignored (REQ-DGUI-44)") {
+    CHECK(dgui::is_http_url("https://webnex.cc"));
+    CHECK(dgui::is_http_url("http://webnex.cc"));
+    CHECK_FALSE(dgui::is_http_url("file:///etc/passwd"));
+    CHECK_FALSE(dgui::is_http_url("javascript:alert(1)"));
+    CHECK_FALSE(dgui::is_http_url(""));
+    dgui::open_url("file:///etc/passwd"); // no fork, silent ignore
 }
 
 TEST_CASE("admin extras: migrate request body escapes strings") {

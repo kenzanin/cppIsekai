@@ -1,5 +1,6 @@
 #include "view_admin.hpp"
 #include "ui_style.hpp"
+#include "view_library.hpp"
 
 #include <imgui.h>
 
@@ -36,7 +37,7 @@ void PluginsView::fetch_plugins(AppState& state) {
     });
 }
 
-void PluginsView::render(AppState& state) {
+void PluginsView::render(AppState& state, LibraryView& library) {
     if (state.take_resync(resync_seen_)) {
         loaded_ = false; // REQ-DGUI-37: the table failed to load while the daemon was down
     }
@@ -96,30 +97,44 @@ void PluginsView::render(AppState& state) {
     }
     ImGui::Separator();
 
-    // ponytail: layout-only change, no unit test — ImGui column sizing is not
-    // assertable headlessly; verified live on Xvfb (filter, best-fit, dim rows).
-    // Best fit: every column hugs its widest cell (the old equal-share stretch put
-    // ~230px of dead space in each meta column at 1236px wide). The trailing spacer
-    // column soaks up the leftover width so Action is not a 500px empty box.
-    if (ImGui::BeginTable("PluginsTable", 6,
-                          ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 24.0f); // logo
-        ImGui::TableSetupColumn("Plugin");
+    // ponytail: layout-only change, no unit test for the table geometry -- ImGui
+    // column sizing is not assertable headlessly; verified live on Xvfb (two
+    // tables, resizable drag, row numbers, cap/tooltip, name/logo clicks).
+    // Root cause of the old half-width page: SizingFixedFit + a trailing stretch
+    // spacer made the single table hug its content and abandon the right half.
+    // Now two side-by-side Resizable tables split the ranked rows column-major
+    // (first half left), the Plugin column absorbs the leftover width, and each
+    // table leads with a # column numbered in filtered order (REQ-DGUI-43).
+    const int half = static_cast<int>((visible.size() + 1) / 2);
+    // Half the content row each, minus the SameLine spacing: a stretch column alone
+    // would let the left table claim the whole width and push the right one off-screen.
+    const float table_w = std::max(200.0f, (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f);
+    auto draw_table = [&](const char* id, int begin, int end) {
+        if (!ImGui::BeginTable(id, 6,
+                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit |
+                                   ImGuiTableFlags_Resizable,
+                               ImVec2(table_w, 0.0f))) {
+            return;
+        }
+        ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 30.0f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 26.0f); // logo
+        ImGui::TableSetupColumn("Plugin", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Runtime");
         ImGui::TableSetupColumn("Status");
         ImGui::TableSetupColumn("Action");
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableHeadersRow();
 
-        for (const auto& row : visible) {
-            const PluginEntry& p = *row.first;
+        for (int i = begin; i < end; ++i) {
+            const PluginEntry* p = visible[static_cast<std::size_t>(i)].first;
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
+            ImGui::TextDisabled("%d", i + 1); // 1..n in filtered order, across the split
+            ImGui::TableSetColumnIndex(1);
             // Missing/failed logos draw nothing: /plugin/<key>/logo is optional
             // and SVG ones (3 of them) never decode, so an empty cell beats a
             // broken-image placeholder. The Web UI does the same (@error hides it).
-            if (!p.key.empty()) {
-                const std::string logo_path = "/plugin/" + url_encode(p.key) + "/logo";
+            if (!p->key.empty()) {
+                const std::string logo_path = "/plugin/" + url_encode(p->key) + "/logo";
                 const Texture logo = state.textures.get(logo_path);
                 if (logo.valid()) {
                     constexpr float kSize = 18.0f;
@@ -127,23 +142,41 @@ void PluginsView::render(AppState& state) {
                     ImGui::Image(static_cast<ImTextureID>(logo.id),
                                  ImVec2(static_cast<float>(logo.width) * scale,
                                         static_cast<float>(logo.height) * scale));
+                    // REQ-DGUI-44: the logo is the website launch control.
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                        if (ImGui::IsItemClicked()) {
+                            open_url(p->website);
+                        }
+                    }
                 }
             }
-            ImGui::TableSetColumnIndex(1);
-            // Disabled rows dim like the Web page (opacity-50).
-            ImGui::PushStyleColor(ImGuiCol_Text, p.enabled ? dgui::colors::kText : dgui::colors::kTextFaint);
-            ImGui::TextUnformatted(p.name.c_str());
-            ImGui::PopStyleColor();
             ImGui::TableSetColumnIndex(2);
-            ImGui::TextUnformatted(p.runtime.empty() ? "lua" : p.runtime.c_str());
+            // Disabled rows dim like the Web page (opacity-50). Over-wide names
+            // cap with clip_text (REQ-DGUI-40 style); the tooltip carries the
+            // full name. The name doubles as the library-filter link.
+            ImGui::PushStyleColor(ImGuiCol_Text, p->enabled ? dgui::colors::kText : dgui::colors::kTextFaint);
+            const std::string shown = clip_text(p->name, ImGui::GetContentRegionAvail().x);
+            ImGui::TextUnformatted(shown.c_str());
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+                ImGui::SetTooltip("%s", p->name.c_str());
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            if (ImGui::IsItemClicked()) {
+                library.filter_plugin(p->key);
+                state.active_view = View::Library;
+            }
             ImGui::TableSetColumnIndex(3);
-            ImGui::TextColored(p.enabled ? dgui::colors::kAccent : dgui::colors::kTextFaint, "%s",
-                               p.enabled ? "Enabled" : "Disabled");
+            ImGui::TextUnformatted(p->runtime.empty() ? "lua" : p->runtime.c_str());
             ImGui::TableSetColumnIndex(4);
-            ImGui::PushID(p.id);
-            if (ImGui::Button(p.enabled ? "Disable" : "Enable")) {
-                int pid = p.id;
-                bool next = !p.enabled;
+            ImGui::TextColored(p->enabled ? dgui::colors::kAccent : dgui::colors::kTextFaint, "%s",
+                               p->enabled ? "Enabled" : "Disabled");
+            ImGui::TableSetColumnIndex(5);
+            ImGui::PushID(p->id);
+            if (ImGui::Button(p->enabled ? "Disable" : "Enable")) {
+                int pid = p->id;
+                bool next = !p->enabled;
                 state.worker.post([this, &state, pid, next] {
                     const std::string body = std::string("{\"enabled\":") + (next ? "true" : "false") + "}";
                     const auto res = state.client.post_json("/plugin/" + std::to_string(pid) + "/enabled", body);
@@ -156,7 +189,10 @@ void PluginsView::render(AppState& state) {
             ImGui::PopID();
         }
         ImGui::EndTable();
-    }
+    };
+    draw_table("PluginsL", 0, half);
+    ImGui::SameLine();
+    draw_table("PluginsR", half, static_cast<int>(visible.size()));
 }
 
 void SettingsView::reload(AppState& state) {
