@@ -1,9 +1,10 @@
 -- 4ucomics: private JSON API v1 behind Cloudflare (the HTML shell is a JS
--- SPA). API calls ride the lightpanda renderer profile -- the challenge
--- solver (decisions/renderer-fetch-engines). Page/cover CDNs vary per title
--- and some (mangadot.net) sit behind CF too: every image URL is wrapped in
--- the site's own /api/v1/img proxy, fetched by the host with the manifest
--- `image_engine` impersonation profile (image-engine-profile).
+-- SPA). /api/v1 answers raw JSON to the okhttp4 profile -- Cloudflare leaves
+-- the API path unchallenged while the HTML shell stays gated, so no headless
+-- renderer is needed here (findings-okhttp-profile-vs-cloudflare). Page/cover
+-- CDNs vary per title and some (mangadot.net) sit behind CF too: every image
+-- URL is wrapped in the site's own /api/v1/img proxy, fetched by the host
+-- with the manifest `image_engine` impersonation profile.
 -- Envelope { ok, data | error }; canonical manga fields per the mangafire plugin.
 local API = "https://4ucomics.com/api/v1"
 
@@ -27,14 +28,15 @@ local function status_of(list)
 end
 
 local function get_json(path)
-  local body, ferr = host.http.fetch_body(API .. path, { profile = "lightpanda", timeout_ms = 60000 })
+  local body, ferr = host.http.fetch_body(API .. path, { profile = "ok_http4_12", timeout_ms = 60000 })
   if body == nil then
     return nil, ferr
   end
   if body:sub(1, 1) == "<" then
-    -- renderer dumps: <pre>-wrapped (plain) or a full html doc wrapping the json
-    body = body:match("<pre>(.*)</pre>") or body:match("<body>(.*)</body>") or body
-  end -- renderer wraps json in <pre>
+    -- CF started challenging /api/v1 again: this error is the signal to flip
+    -- the pin back to lightpanda (decisions/renderer-fetch-engines).
+    return nil, "4ucomics: html instead of json"
+  end
   local ok, data = pcall(json.decode, body)
   if not ok or type(data) ~= "table" then
     return nil, "4ucomics: invalid JSON"

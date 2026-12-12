@@ -51,6 +51,10 @@ TEST_CASE("engine profiles: the library owns canonical spelling") {
     CHECK(fetch::resolve_profile("firefox_135") == "firefox135"); // a real key, not a clamp
     CHECK(fetch::resolve_profile("safari_ios26_2") == "safari_ios26_2");
     CHECK(fetch::resolve_profile("ok_http3_9") == "ok_http3_9");
+    // android-ish okhttp names resolve, they do NOT clamp to the chrome default
+    // (4ucomics pins ok_http4_12 for its /api/v1 path).
+    CHECK(fetch::resolve_profile("ok_http4_12") == "ok_http4_12");
+    CHECK(fetch::resolve_profile("ok_http5") == "ok_http5");
 
     // legacy curl-impersonate spellings the manifests still carry.
     CHECK(fetch::resolve_profile("ff153") == "firefox147");
