@@ -73,6 +73,27 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             default_ext = "js";
         }
         rt.info.entry = m.entry.value_or(std::string("main.") + default_ext);
+        // Parallel admission size: manifest `concurrency`, solo by default.
+        // Whatever the manifest says, the host admits 1..8 permits per plugin.
+        // Applied to `shared` below: the registry holder is built fresh, not
+        // copied wholesale from rt.
+        int admitted = m.concurrency.value_or(1);
+        if (admitted < 1) {
+            spdlog::warn("{} {}: concurrency {} < 1, coerced to 1", kind, rt.info.id, admitted);
+            admitted = 1;
+        } else if (admitted > 8) {
+            spdlog::warn("{} {}: concurrency {} > 8, clamped to 8", kind, rt.info.id, admitted);
+            admitted = 8;
+        }
+        if (m.runtime == "lua" && admitted > 1) {
+            // ponytail: one lua_State is not thread-safe (call would SIGSEGV);
+            // a per-call fresh state re-executes the entry script each call.
+            // Ceiling: pooled pre-warmed states. Upgrade when reader prefetch
+            // or multi-site fan-out needs real lua parallelism.
+            spdlog::warn("{} {}: lua concurrency {} unsupported (state is not thread-safe), solo", kind,
+                         rt.info.id, admitted);
+            admitted = 1;
+        }
         if (m.capabilities) {
             rt.info.capabilities = *m.capabilities;
         }
@@ -120,6 +141,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
         // Host-tool closures keep references into the runtime holder, so the
         // holder must exist before install (moving a local rt later dangling).
         auto shared = std::make_shared<Runtime>();
+        shared->slots.release(static_cast<std::size_t>(admitted - 1));
         shared->cfg = rt.cfg;
         shared->has_cfg = rt.has_cfg;
         shared->fetch_defaults = rt.fetch_defaults;
