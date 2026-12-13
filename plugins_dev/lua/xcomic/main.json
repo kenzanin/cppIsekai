@@ -1,0 +1,13 @@
+{
+  "name": "xcomic",
+  "id": "xcomic",
+  "version": "1.0.0",
+  "website": "https://xcomic.me",
+  "site_url": "https://xcomic.me",
+  "verify_url": "https://xcomic.me",
+  "runtime": "lua",
+  "api": 1,
+  "capabilities": ["search", "detail", "chapters", "pages"],
+  "thumb_ratio": 0.667,
+  "image_referer": "https://xcomic.me/"
+}
