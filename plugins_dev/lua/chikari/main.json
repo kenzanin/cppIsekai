@@ -1,0 +1,13 @@
+{
+  "name": "chikari",
+  "id": "chikari",
+  "version": "1.0.0",
+  "website": "https://chikari.moe",
+  "site_url": "https://chikari.moe",
+  "verify_url": "https://chikari.moe",
+  "runtime": "lua",
+  "api": 1,
+  "capabilities": ["search", "detail", "chapters", "pages"],
+  "thumb_ratio": 0.667,
+  "image_referer": "https://chikari.moe/"
+}
