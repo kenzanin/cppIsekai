@@ -85,6 +85,16 @@ struct PluginEntry {
     return last - first;
 }
 
+/**
+ * \brief POST /plugins/cache-clear body for one plugin (glaze escapes the key).
+ */
+[[nodiscard]] inline std::string cache_clear_body(std::string_view plugin) {
+    glz::generic root;
+    auto& obj = root.data.emplace<glz::generic::object_t>();
+    obj["plugin"].data = std::string(plugin);
+    return glz::write_json(root).value_or(std::string{});
+}
+
 class PluginsView {
 public:
     void render(AppState& state, LibraryView& library, SearchView& search);

@@ -1062,6 +1062,11 @@ TEST_CASE("fuzzy_rank: subsequence spread, miss, and empty query (REQ-DGUI-39)")
     CHECK(dgui::fuzzy_rank("anything", "") == 0);
 }
 
+TEST_CASE("cache_clear_body: per-plugin clean targets that plugin and escapes the key") {
+    CHECK(dgui::cache_clear_body("xcomic") == R"({"plugin":"xcomic"})");
+    CHECK(dgui::cache_clear_body("a\"b") == R"({"plugin":"a\"b"})");
+}
+
 TEST_CASE("admin extras: plugin table rows carry the logo key") {
     std::vector<dgui::PluginEntry> rows;
     std::string err;

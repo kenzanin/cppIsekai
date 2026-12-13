@@ -203,6 +203,22 @@ void PluginsView::render(AppState& state, LibraryView& library, SearchView& sear
                     loaded_ = false;
                 });
             }
+            // Per-plugin API cache clean (parity with Web "Clean"): drop this
+            // plugin's cached envelopes so the next call refetches instead of
+            // stale-serving a bug the plugin already fixed.
+            ImGui::SameLine();
+            if (ImGui::Button("Clean")) {
+                const std::string key = p->key;
+                state.worker.post([this, &state, key] {
+                    const auto res = state.client.post_json("/plugins/cache-clear", cache_clear_body(key));
+                    status_msg_ = res.ok() ? "Cache cleared: " + key
+                                           : "Clear failed (HTTP " + std::to_string(res.status) + ")";
+                    state.request_redraw = true;
+                });
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Drop %s's cached API responses; next call refetches", p->key.c_str());
+            }
             ImGui::PopID();
         }
         ImGui::EndTable();
