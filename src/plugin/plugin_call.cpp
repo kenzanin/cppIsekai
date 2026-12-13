@@ -113,7 +113,13 @@ std::string Host::call(const std::string& id, const std::string& method, const s
         return err_json(std::move(msg));
     };
 
-    const std::scoped_lock call_lock(rt->mu);
+    // One permit per in-flight call: manifest `concurrency` admits N parallel
+    // calls (default 1 = solo). Release is unconditional on every exit path.
+    rt->slots.acquire();
+    struct SlotGuard {
+        std::counting_semaphore<>& s;
+        ~SlotGuard() { s.release(); }
+    } guard{rt->slots};
 
     // Runtime-agnostic request envelope; each backend marshals this itself.
     glz::generic envelope;
