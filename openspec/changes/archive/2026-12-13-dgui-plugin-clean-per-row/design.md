@@ -1,0 +1,1 @@
+D1: reuse the existing POST /plugins/cache-clear endpoint; no new route. D2: build the body through glaze (cache_clear_body) so plugin keys are escaped, mirroring migrate_request_body. D3: the button sits in the Action column beside Enable/Disable with a SameLine, matching the Web row layout. D4: report the outcome in status_msg_ (cleared key or HTTP status) and request a redraw.

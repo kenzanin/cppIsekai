@@ -1,0 +1,1 @@
+The Web plugins page has a per-row Clean button (POST /plugins/cache-clear with {plugin}) but the dgui Plugins table only exposed a global Clear Cache. A plugin bug fixed in its Lua source stays pinned in api_cache because the stale layer serves any-age rows, so dgui needs the same per-plugin control to drop one plugin's envelopes without wiping every plugin's cache.
