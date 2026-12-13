@@ -1895,3 +1895,104 @@ TEST_CASE("mangalabel: time-ago tail split + epoch") {
     std::error_code ec;
     std::filesystem::remove("test_mangalabel.db", ec);
 }
+
+// comick: the API status is an int (1 ongoing .. 4 cancelled), the title record
+// only exists as the SSR page's <script id="comic-data"> blob, chapter-list
+// repeats one row per scanlation group, and the search API is cursor-only with
+// limit/page ignored (verbatim blocks from the plugin).
+TEST_CASE("comick: int status, comic-data blob, group dedupe, cursor window") {
+    LogSetup ls;
+    Store store("test_comick.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto status = [&](const std::string& v) {
+        const std::string res = host.call("comick", "status_of", "{\"v\":" + v + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(status("1").find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(status("2").find("\"status\":\"Completed\"") != std::string::npos);
+    CHECK(status("3").find("\"status\":\"Hiatus\"") != std::string::npos);
+    CHECK(status("4").find("\"status\":\"Dropped\"") != std::string::npos); // host vocabulary
+    CHECK(status("9").find("\"status\":\"unknown\"") != std::string::npos); // unmapped int
+
+    // Real captured blob (00-live-dungeon): the whole record rides the page as
+    // JSON, so detail needs no API route.
+    const std::string html =
+        R"(<html><body><script id="comic-data" type="application/json"> )"
+        R"({"id":5951,"title":"Live Dungeon!","status":1,"desc":"<p>An old MMORPG.</p>",)"
+        R"("default_thumbnail":"https://cdn1.comicknew.pictures/00-live-dungeon/covers/101b409e.webp",)"
+        R"("md_comic_md_genres":[{"md_genres":{"name":"Isekai"}},{"md_genres":{"name":"Fantasy"}}]})"
+        R"( </script></body></html>)";
+    std::string escaped;
+    for (const char c : html) {
+        if (c == '"') {
+            escaped += "\\\"";
+        } else {
+            escaped += c;
+        }
+    }
+    const std::string blob = host.call("comick", "blob_of", "{\"html\":\"" + escaped + "\"}");
+    CHECK_MESSAGE(blob.find("\"ok\":true") != std::string::npos, blob);
+    CHECK(blob.find("\"title\":\"Live Dungeon!\"") != std::string::npos);
+    CHECK(blob.find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(blob.find("\"tags\":[\"Isekai\",\"Fantasy\"]") != std::string::npos);
+    CHECK(blob.find("covers/101b409e.webp") != std::string::npos);
+    CHECK(host.call("comick", "blob_of", R"({"html":"<html></html>"})").find("blob missing") !=
+          std::string::npos);
+
+    // Real captured chapter-list rows: three groups upload chapter 1, then 2,
+    // then a decimal 0.1 -- one entry per number, ascending, id is the full
+    // release key the pages route feeds back.
+    const char* rows =
+        R"([{"hid":"Iu3BZwK","chap":"1","lang":"en","title":""},)"
+        R"({"hid":"WQrgQ","chap":"1","lang":"en","title":"other group"},)"
+        R"({"hid":"F2h5DiT","chap":"2","lang":"en","title":null},)"
+        R"({"hid":"SJnp67V","chap":"0.1","lang":"en","title":"Prologue"}])";
+    const std::string chs =
+        host.call("comick", "chapters_of", std::string("{\"slug\":\"00-live-dungeon\",\"rows\":") + rows + "}");
+    CHECK_MESSAGE(chs.find("\"ok\":true") != std::string::npos, chs);
+    CHECK(chs.find("00-live-dungeon/Iu3BZwK-chapter-1-en") != std::string::npos);
+    CHECK(chs.find("WQrgQ") == std::string::npos); // duplicate group upload dropped
+    CHECK(chs.find("00-live-dungeon/SJnp67V-chapter-0.1-en") != std::string::npos); // decimal kept
+    CHECK(chs.find("\"title\":\"Chapter 2\"") != std::string::npos); // %g fallback
+    CHECK(chs.find("\"title\":\"Prologue\"") != std::string::npos);
+    CHECK(chs.find("\"number\":0.1") < chs.find("\"number\":1")); // ascending
+
+    // The API answers 50 rows per call regardless of limit/page, so the plugin
+    // walks cursors and slices the requested window locally; pages reports the
+    // next page only while a cursor remains.
+    std::string fifty;
+    for (int i = 0; i < 50; ++i) {
+        if (i != 0) {
+            fifty += ',';
+        }
+        fifty += "{\"name\":\"m" + std::to_string(i) + "\"}";
+    }
+    const auto window = [&](int page, int limit, bool more) {
+        const std::string res = host.call(
+            "comick", "window_of",
+            "{\"rows\":[" + fifty + "],\"page\":" + std::to_string(page) + ",\"limit\":" +
+                std::to_string(limit) + ",\"has_more\":" + (more ? "true" : "false") + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    const std::string w1 = window(1, 12, true);
+    CHECK(w1.find("\"total\":50") != std::string::npos);
+    CHECK(w1.find("\"pages\":2") != std::string::npos);
+    CHECK(w1.find("\"name\":\"m0\"") != std::string::npos);
+    CHECK(w1.find("\"name\":\"m11\"") != std::string::npos);
+    CHECK(w1.find("\"name\":\"m12\"") == std::string::npos); // sliced at limit
+    const std::string w4 = window(4, 12, true);
+    CHECK(w4.find("\"name\":\"m36\"") != std::string::npos);
+    CHECK(w4.find("\"name\":\"m47\"") != std::string::npos);
+    const std::string w5 = window(5, 12, false);
+    CHECK(w5.find("\"name\":\"m48\"") != std::string::npos); // last 2 rows of 50
+    CHECK(w5.find("\"pages\":5") != std::string::npos); // no cursor left
+    const std::string w6 = window(6, 12, false);
+    CHECK(w6.find("\"items\":[]") != std::string::npos); // past the rows
+
+    std::error_code ec;
+    std::filesystem::remove("test_comick.db", ec);
+}
