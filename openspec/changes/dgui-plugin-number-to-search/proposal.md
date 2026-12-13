@@ -1,0 +1,3 @@
+The dgui Plugins table already numbers its filtered rows (#1..n across the two split tables) but the number is inert. Clicking it should be a shortcut into Search with that plugin preselected, so a user who finds a plugin by name never has to re-pick it in the Search combo.
+
+Scope: one click target on an existing cell. No new view, no new route, no state beyond the plugin key the Search page already owns.

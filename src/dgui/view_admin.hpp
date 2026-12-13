@@ -2,6 +2,7 @@
 
 #include "app_state.hpp"
 #include "view_library.hpp"
+#include "view_search.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -86,7 +87,7 @@ struct PluginEntry {
 
 class PluginsView {
 public:
-    void render(AppState& state, LibraryView& library);
+    void render(AppState& state, LibraryView& library, SearchView& search);
 
 private:
     void fetch_plugins(AppState& state);

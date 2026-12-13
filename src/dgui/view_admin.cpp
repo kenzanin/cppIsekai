@@ -37,7 +37,7 @@ void PluginsView::fetch_plugins(AppState& state) {
     });
 }
 
-void PluginsView::render(AppState& state, LibraryView& library) {
+void PluginsView::render(AppState& state, LibraryView& library, SearchView& search) {
     if (state.take_resync(resync_seen_)) {
         loaded_ = false; // REQ-DGUI-37: the table failed to load while the daemon was down
     }
@@ -128,7 +128,24 @@ void PluginsView::render(AppState& state, LibraryView& library) {
             const PluginEntry* p = visible[static_cast<std::size_t>(i)].first;
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            ImGui::TextDisabled("%d", i + 1); // 1..n in filtered order, across the split
+            // REQ-DGUI-45: the filtered-order number is a shortcut into Search with
+            // that plugin preselected. Selecting is all it does -- a search needs a
+            // query, and this row has none to offer.
+            // A Selectable spans the whole # cell: a bare Text item only reacts on its
+            // own glyphs, so a click right of a single digit missed. Height is pinned
+            // to the text line so rows stay as tall as the other text columns.
+            ImGui::PushStyleColor(ImGuiCol_Text, dgui::colors::kTextFaint);
+            const std::string num = std::to_string(i + 1); // 1..n in filtered order, across the split
+            if (ImGui::Selectable(num.c_str(), false, ImGuiSelectableFlags_None,
+                                  ImVec2(0.0f, ImGui::GetTextLineHeight()))) {
+                search.select_plugin(p->key);
+                state.active_view = View::Search;
+            }
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::SetTooltip("Search %s", p->name.c_str());
+            }
             ImGui::TableSetColumnIndex(1);
             // Missing/failed logos draw nothing: /plugin/<key>/logo is optional
             // and SVG ones (3 of them) never decode, so an empty cell beats a

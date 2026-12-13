@@ -34,6 +34,22 @@ struct SearchItem {
 };
 
 /**
+ * \brief REQ-DGUI-45: the plugin key the Search page should show -- \p want when it
+ *        is still an enabled plugin, else the first enabled one (empty list -> empty key).
+ *
+ * A Plugins row number can name a disabled plugin, and the enabled list is refetched
+ * independently, so the selected key has to be resolved against the list, not trusted.
+ */
+[[nodiscard]] inline std::string pick_plugin(const std::vector<PluginInfo>& plugins, const std::string& want) {
+    for (const auto& p : plugins) {
+        if (p.key == want) {
+            return want;
+        }
+    }
+    return plugins.empty() ? std::string{} : plugins.front().key;
+}
+
+/**
  * \brief REQ-DGUI-33: true while the plugin reports more hits than the cards shown.
  *        An unreported total (-1) never offers a page the plugin cannot confirm.
  */
@@ -50,6 +66,12 @@ public:
      * \brief Schedule an asynchronous fetch of enabled plugins from GET /api/plugins.
      */
     void refresh_plugins(const HttpClient& client);
+
+    /**
+     * \brief REQ-DGUI-45: preselect a plugin for the next search without firing one
+     *        (the Plugins view row number is the caller).
+     */
+    void select_plugin(const std::string& plugin_key);
 
     /**
      * \brief Schedule an asynchronous search query against the selected plugin.

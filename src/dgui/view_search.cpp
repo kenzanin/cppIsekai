@@ -123,6 +123,11 @@ bool parse_search_payload(const std::string& body, const std::string& plugin_key
 
 } // namespace
 
+void SearchView::select_plugin(const std::string& plugin_key) {
+    std::lock_guard lock(mutex_);
+    selected_plugin_ = plugin_key;
+}
+
 void SearchView::refresh_plugins(const HttpClient& client) {
     {
         std::lock_guard lock(mutex_);
@@ -154,7 +159,7 @@ void SearchView::refresh_plugins(const HttpClient& client) {
             const bool still_exists = std::any_of(plugins_.begin(), plugins_.end(),
                                                   [this](const PluginInfo& p) { return p.key == selected_plugin_; });
             if (!still_exists) {
-                selected_plugin_ = plugins_.empty() ? std::string{} : plugins_.front().key;
+                selected_plugin_ = pick_plugin(plugins_, selected_plugin_);
             }
             error_.clear();
         } else {

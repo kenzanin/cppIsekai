@@ -1089,6 +1089,14 @@ TEST_CASE("open_url: http(s) accepted, other schemes ignored (REQ-DGUI-44)") {
     dgui::open_url("file:///etc/passwd"); // no fork, silent ignore
 }
 
+TEST_CASE("plugins row number: selecting a plugin resolves against the enabled list (REQ-DGUI-45)") {
+    const std::vector<dgui::PluginInfo> plugins{{.key = "mangadex", .name = "MangaDex", .state = "active", .saved = 0},
+                                                {.key = "manganato", .name = "MangaNato", .state = "active", .saved = 0}};
+    CHECK(dgui::pick_plugin(plugins, "manganato") == "manganato"); // clicked row wins
+    CHECK(dgui::pick_plugin(plugins, "disabled-site") == "mangadex"); // not enabled -> first
+    CHECK(dgui::pick_plugin({}, "manganato").empty());                  // no plugins at all
+}
+
 TEST_CASE("admin extras: migrate request body escapes strings") {
     const auto body = dgui::migrate_request_body("p\"q", "a/b", "to", "s l");
     CHECK(body.find(R"("from_plugin":"p\"q")") != std::string::npos);
