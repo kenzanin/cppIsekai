@@ -9,7 +9,7 @@ return function(params)
   local offset = (page - 1) * limit
 
   local url = c.API
-    .. "/series?sort=popular&type=manga&type=manhwa&type=manhua&adult=true"
+    .. "/series?sort=popular"   -- no type filter (medium comic|manga|novel); adult=true FILTERS to nsfw-only, omit it
     .. "&limit=" .. limit
     .. "&offset=" .. offset
   if q ~= "" then
