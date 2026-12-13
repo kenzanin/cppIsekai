@@ -6,7 +6,12 @@
   "contract_version": 1,
   "site_url": "https://mkissa.to",
   "verify_url": "https://mkissa.to",
-  "capabilities": ["search", "detail", "chapters", "pages"],
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
   "paginates": true,
   "thumb_ratio": 0.703,
   "params": {
@@ -14,5 +19,6 @@
     "img_cdn": "https://aln.youtube-anime.com/",
     "page_cdn": "https://ytimgf.youtube-anime.com/"
   },
-  "image_referer": "https://mkissa.to/"
+  "image_referer": "https://mkissa.to/",
+  "image_concurrency": 3
 }
