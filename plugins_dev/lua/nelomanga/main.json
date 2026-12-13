@@ -1,0 +1,22 @@
+{
+  "id": "nelomanga",
+  "name": "MangaNato (www.nelomanga.net)",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://www.nelomanga.net/",
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ],
+  "params": {
+    "site_url": "https://www.nelomanga.net"
+  },
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "tls_client": {
+    "profile": "chrome_131"
+  },
+  "image_referer": "https://www.nelomanga.net/"
+}
