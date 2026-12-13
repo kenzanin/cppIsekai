@@ -23,8 +23,10 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
+#include <semaphore>
 #include <string>
 #include <unordered_map>
 
@@ -116,6 +118,10 @@ public:
      *  layout + sidecar. nullopt on fetch/write failure. */
     std::optional<std::string> img_ensure(const std::string& key, const CoverCtx& cover_ctx, const PageCtx& page_ctx);
 
+    /** \brief Inject the per-plugin in-flight fetch limit source (manifest
+     *  image_concurrency). Called once at wiring; absent -> serial default. */
+    void set_img_limit(std::function<int(const std::string&)> limit);
+
     /** \brief Drop one manga's disk footprint: the pair's whole page tree
      *  (img/<ns>/manga/<slug_dir>) and every cover hashed from \p cover_urls
      *  (img/<ns>/cover/<sha16>-*). Index entries leave with their bytes;
@@ -161,6 +167,17 @@ private:
     std::int64_t bytes_{};
     std::uint64_t tick_{}; // recency clock; disk seed = mtime order
     std::mutex mu_;
+    std::mutex host_mu_; // guards host_gates_
+    // Per-(host, plugin) gate for remote img misses: CF-hosted CDNs (mkissa's
+    // ytimgf) 403/tarpit bursts, but tolerant CDNs admit a few in-flight
+    // GETs. Each gate is a counting semaphore sized by the plugin manifest
+    // image_concurrency (default 1 = serial). std::map so semaphores stay put
+    // while others are inserted.
+    std::map<std::string, std::counting_semaphore<>> host_gates_;
+    /** \brief In-flight fetch limit for a plugin on one host: manifest
+     *  image_concurrency, default 1. Set from the plugin host at wiring
+     *  time; defaults to serial when unset (tests). */
+    std::function<int(const std::string&)> img_limit_; // plugin -> permits
 };
 
 } // namespace cache

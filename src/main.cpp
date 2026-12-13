@@ -126,6 +126,9 @@ int main(int argc, char** argv) {
                             const auto it = ns.find(id);
                             return it == ns.end() ? id : it->second;
                         }};
+    images.set_img_limit([&plugins](const std::string& id) {
+        return plugins.image_fetch(id).concurrency;
+    });
 
     // auto-update scheduler: started after pools/store are up, joined before drain
     update::Scheduler scheduler{store, db_pool, plugin_pool, plugins, ini_path, overrides};

@@ -1,6 +1,7 @@
 #include "plugin_internal.hpp"
 #include "store/store.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <spdlog/spdlog.h>
@@ -63,6 +64,9 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
         // One image-fetch knob: the profile pin (engine is always wreq now).
         rt.info.image_profile = m.image_profile.value_or("");
         rt.info.image_ua = m.image_ua.value_or(m.user_agent.value_or(""));
+        if (m.image_concurrency) {
+            rt.info.image_concurrency = std::clamp(*m.image_concurrency, 1, 8);
+        }
         if (m.cache_ttl) {
             rt.info.cache_ttl = *m.cache_ttl;
         }

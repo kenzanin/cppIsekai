@@ -22,6 +22,17 @@ bool looks_like_challenge_html(const std::string& b) {
            contains("<html") || contains("cf-chl") ||
            contains("Browser verification");
 }
+
+/** \brief Host of an http(s) URL, between "scheme://" and the next "/";
+ *  the whole key when no scheme separator is present (test fake keys). */
+std::string url_host(const std::string& url) {
+    const auto scheme = url.find("://");
+    if (scheme == std::string::npos) {
+        return url;
+    }
+    const auto end = url.find('/', scheme + 3);
+    return end == std::string::npos ? url.substr(scheme + 3) : url.substr(scheme + 3, end - scheme - 3);
+}
 } // namespace
 
 namespace cache {
@@ -54,6 +65,8 @@ std::optional<std::string> Cache::img_store(const std::string& key, const std::s
     }
     return stored;
 }
+
+void Cache::set_img_limit(std::function<int(const std::string&)> limit) { img_limit_ = std::move(limit); }
 
 std::optional<std::string> Cache::img_ensure(const std::string& key, const CoverCtx& cover_ctx,
                                              const PageCtx& page_ctx) {
@@ -130,7 +143,36 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     }
 
     const std::string plugin = !cover_ctx.plugin.empty() ? cover_ctx.plugin : page_ctx.plugin;
-    const std::optional<std::string> raw = fetch_ ? fetch_(key, plugin) : std::nullopt;
+    // Per-(host, plugin) in-flight gate (REQ-cache-layout-14, was serial per
+    // host in -13): CF-hosted CDNs (mkissa's ytimgf) 403/tarpit bursts, so
+    // the default permit count is 1; tolerant plugins raise it via manifest
+    // image_concurrency. Gate around fetch_() only — hits above never take
+    // it, distinct (host, plugin) pairs gate independently. host_mu_ is
+    // never held across fetch_.
+    std::counting_semaphore<>* gate = nullptr;
+    if (!cover_ctx.cover) { // covers stay parallel: grids fan out, CDNs don't gate them
+        const std::string gkey = url_host(key) + '|' + plugin;
+        const std::scoped_lock hlock(host_mu_);
+        const auto [it, inserted] = host_gates_.try_emplace(gkey, img_limit_ ? img_limit_(plugin) : 1);
+        gate = &it->second;
+    }
+    std::optional<std::string> raw;
+    {
+        struct Permit { // RAII: acquire before fetch, release after (no-op for covers)
+            std::counting_semaphore<>* s{};
+            explicit Permit(std::counting_semaphore<>* sem) : s(sem) {
+                if (s) {
+                    s->acquire();
+                }
+            }
+            ~Permit() {
+                if (s) {
+                    s->release();
+                }
+            }
+        } p(gate);
+        raw = fetch_ ? fetch_(key, plugin) : std::nullopt;
+    }
     if (!raw) {
         spdlog::debug("cache: img fetch failed {} (cover={} plugin={} slug={} ch{} p{})", key, cover_ctx.cover,
                       cover_ctx.plugin, page_ctx.slug, page_ctx.chapter, page_ctx.page);

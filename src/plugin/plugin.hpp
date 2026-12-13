@@ -52,6 +52,7 @@ struct Config {
 
 struct PluginInfo {
     std::string id, name, version, runtime, entry, website, image_referer, image_profile, image_ua;
+    int image_concurrency{1}; // per-host in-flight img fetch limit (clamped 1..8; default serial)
     std::vector<std::string> capabilities;
     std::map<std::string, std::int64_t> cache_ttl; // per-method api_cache TTL override (seconds; absent = host default)
     int api{};
@@ -142,6 +143,7 @@ public:
      *  the UA that solved the challenge, so a jar-fed image fetch echoes it. */
     struct ImageFetch {
         std::string profile, ua;
+        int concurrency{1}; // per-host in-flight fetch limit (manifest image_concurrency)
     };
     [[nodiscard]] ImageFetch image_fetch(const std::string& id) const;
 

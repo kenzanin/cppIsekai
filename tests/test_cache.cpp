@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include "cache/cache.hpp"
 #include "cache/sha1.hpp"
@@ -489,4 +492,138 @@ TEST_CASE("cache: namespace resolver keys the on-disk directory, id is the fallb
     REQUIRE(ok(p2p));
     CHECK(fs::path(*p2p).generic_string().find("img/other/manga/" + cache::slug_dir("solo-leveling") + "/") !=
           std::string::npos);
+}
+
+TEST_CASE("cache v3: page-image misses serialize per URL host") {
+    // REQ-cache-layout-13: CF-hosted CDNs 403 concurrent GETs per host; the
+    // reader fires ~10 /cache/img misses at once (each on its own Crow thread),
+    // so the gate must make same-host fetch_() sections disjoint while
+    // different hosts stay parallel and hits never touch the gate.
+    TempRoot root;
+    struct Overlap {
+        std::mutex mu;
+        int in_flight = 0;
+        int max_seen = 0;
+        int calls = 0;
+        void enter() {
+            const std::scoped_lock l(mu);
+            max_seen = std::max(max_seen, ++in_flight);
+            ++calls;
+        }
+        void leave() {
+            const std::scoped_lock l(mu);
+            --in_flight;
+        }
+    };
+    auto tracked = [](Overlap& o, std::chrono::milliseconds dwell) {
+        return [&o, dwell](const std::string&, const std::string&) -> std::optional<std::string> {
+            o.enter();
+            std::this_thread::sleep_for(dwell);
+            o.leave();
+            return forty('d');
+        };
+    };
+    Overlap one, two; // per-host trackers: the gate is per host, so host "one"
+    auto f1 = tracked(one, std::chrono::milliseconds(150));   // misses must be
+    auto f2 = tracked(two, std::chrono::milliseconds(150));   // disjoint inside
+    cache::Cache gated(cache::Config{root.path.string(), 1 << 20},
+                       [&](const std::string& u, const std::string& p) {
+                           return u.starts_with("http://one/") ? f1(u, p) : f2(u, p);
+                       });
+    cache::Cache::PageCtx pg{.plugin = "p", .slug = "s", .chapter = 1, .page = 1};
+    cache::Cache::PageCtx pg2 = pg;
+    pg2.page = 2;
+    cache::Cache::PageCtx pg3 = pg;
+    pg3.page = 3; // distinct page: a real miss (same page would hit x1's file)
+
+    // Warm one URL so a later call exercises the hit path beside the gated miss.
+    REQUIRE(ok(gated.img_ensure("http://one/x1.jpg", {}, pg)));
+    const int warm_calls = one.calls;
+
+    std::vector<std::thread> ts;
+    ts.emplace_back([&] { CHECK(ok(gated.img_ensure("http://one/x2.jpg", {}, pg2))); });
+    ts.emplace_back([&] { CHECK(ok(gated.img_ensure("http://one/x3.jpg", {}, pg3))); });
+    ts.emplace_back([&] { // different host: its own gate, runs beside the pair
+        cache::Cache::PageCtx other = pg;
+        other.slug = "other";
+        CHECK(ok(gated.img_ensure("http://two/y1.jpg", {}, other)));
+    });
+    ts.emplace_back([&] { // warm URL: hit path, must not wait behind the gate
+        std::this_thread::sleep_for(std::chrono::milliseconds(30)); // let a miss take the gate first
+        const auto hit = gated.img_ensure("http://one/x1.jpg", {}, pg);
+        REQUIRE(hit.has_value());
+        CHECK(*hit == *gated.img_ensure("http://one/x1.jpg", {}, pg));
+    });
+    for (auto& t : ts) t.join();
+    CHECK(one.max_seen <= 1);           // same-host fetch sections never overlap
+    CHECK(two.max_seen <= 1);
+    CHECK(one.calls == warm_calls + 2); // both same-host misses really fetched
+    CHECK(two.calls == 1);
+
+    // Control: an ungated cache (covers) fans out freely on one host.
+    Overlap covers;
+    auto f3 = tracked(covers, std::chrono::milliseconds(300));
+    cache::Cache free_for_all(cache::Config{root.path.string(), 1 << 20}, f3);
+    cache::Cache::CoverCtx cv1{.url = "http://one/c1.jpg", .plugin = "p", .cover = true};
+    cache::Cache::CoverCtx cv2{.url = "http://one/c2.jpg", .plugin = "p", .cover = true};
+    std::thread t1([&] { CHECK(ok(free_for_all.img_ensure("http://one/c1.jpg", cv1, {}))); });
+    std::thread t2([&] { CHECK(ok(free_for_all.img_ensure("http://one/c2.jpg", cv2, {}))); });
+    t1.join();
+    t2.join();
+    CHECK(covers.max_seen == 2); // control proves the tracker would see overlap
+}
+
+TEST_CASE("cache v3: image_concurrency admits N in-flight fetches per (host, plugin)") {
+    // REQ-cache-layout-14: the manifest image_concurrency sizes a per-(host,
+    // plugin) counting semaphore; default 1 stays serial, distinct plugins
+    // sharing a host gate independently.
+    TempRoot root;
+    struct Overlap {
+        std::mutex mu;
+        int in_flight = 0;
+        int max_seen = 0;
+        void enter() {
+            const std::scoped_lock l(mu);
+            max_seen = std::max(max_seen, ++in_flight);
+        }
+        void leave() {
+            const std::scoped_lock l(mu);
+            --in_flight;
+        }
+    };
+    Overlap o;
+    cache::Cache c(cache::Config{root.path.string(), 1 << 20}, [&](const std::string&, const std::string&) {
+        o.enter();
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        o.leave();
+        return forty('e');
+    });
+    // limit 2 for plugin "fast", serial default for "slow"
+    c.set_img_limit([](const std::string& p) { return p == "fast" ? 2 : 1; });
+    cache::Cache::PageCtx fast{.plugin = "fast", .slug = "s", .chapter = 1, .page = 1, .chapter_id = ""};
+    cache::Cache::PageCtx fast2 = fast; fast2.page = 2;
+    cache::Cache::PageCtx fast3 = fast; fast3.page = 3;
+    cache::Cache::PageCtx slow{.plugin = "slow", .slug = "s", .chapter = 1, .page = 1, .chapter_id = ""};
+
+    std::vector<std::thread> ts;
+    ts.emplace_back([&] { CHECK(ok(c.img_ensure("http://h/a.jpg", {}, fast))); });
+    ts.emplace_back([&] { CHECK(ok(c.img_ensure("http://h/b.jpg", {}, fast2))); });
+    ts.emplace_back([&] { CHECK(ok(c.img_ensure("http://h/c.jpg", {}, fast3))); }); // third waits
+    for (auto& t : ts) t.join();
+    CHECK(o.max_seen == 2); // exactly the manifest limit, third really queued
+
+    // Independent gates: a serial plugin on the same host runs beside "fast".
+    Overlap slow_o;
+    cache::Cache c2(cache::Config{root.path.string(), 1 << 20}, [&](const std::string&, const std::string&) {
+        slow_o.enter();
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        slow_o.leave();
+        return forty('f');
+    });
+    c2.set_img_limit([](const std::string& p) { return p == "fast" ? 2 : 1; });
+    std::thread ta([&] { CHECK(ok(c2.img_ensure("http://h/x.jpg", {}, fast))); });
+    std::thread tb([&] { CHECK(ok(c2.img_ensure("http://h/y.jpg", {}, slow))); });
+    ta.join();
+    tb.join();
+    CHECK(slow_o.max_seen == 1); // each plugin held its own permit ceiling
 }

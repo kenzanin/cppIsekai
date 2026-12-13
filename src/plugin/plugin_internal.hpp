@@ -28,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <semaphore>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,11 +38,15 @@ namespace plugin {
 // Per-plugin runtime holder, variant-ready: the loader engages the member
 // matching info.runtime ("lua" today; wasm/js add their state beside it and a
 // dispatch arm in Host::call -- tasks 2.1/3.2). Health bookkeeping, the call
-// mutex, the request envelope and the response-shape rules stay in
+// semaphore, the request envelope and the response-shape rules stay in
 // Host::call, shared by every backend.
 struct Runtime {
     PluginInfo info;
-    std::mutex mu;    // one call at a time per runtime, whatever the backend
+    // Admission control, not mutual exclusion: one permit per parallel call,
+    // sized from manifest `concurrency` (default 1 = today's solo behavior).
+    // http.fetch runs inside a permit, so a slow upstream stalls the plugin
+    // only after N calls are in flight, never the very first one.
+    std::counting_semaphore<> slots{1};
     glz::generic cfg; // parsed config.json; meaningful only when has_cfg
     bool has_cfg = false;
     FetchDefaults fetch_defaults; // manifest pins, overridden by config.json
@@ -61,6 +66,8 @@ struct Runtime {
 struct Manifest {
     std::string name, version, runtime;
     std::optional<std::string> id, entry, website, site_url, image_referer, image_profile, image_ua;
+    std::optional<int> concurrency; // admitted parallel calls per plugin (1..8, default 1)
+    std::optional<int> image_concurrency; // per-host in-flight img fetch limit (clamped 1..8, default 1)
     std::optional<std::vector<std::string>> capabilities;
     std::optional<std::map<std::string, std::int64_t>> cache_ttl; // per-method api_cache TTL (s)
     std::optional<glz::generic> params; // manifest params object
