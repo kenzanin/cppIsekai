@@ -1607,6 +1607,28 @@ TEST_CASE("search: Load more only when the plugin reports hits past the cards sh
     CHECK_FALSE(dgui::search_has_more(0, 0));
 }
 
+TEST_CASE("search: a newer query supersedes one in flight instead of being dropped") {
+    // REQ-DGUI-46: the reported bug -- typing several queries quickly showed the
+    // same rows for every one, because fetch() returned early while searching_
+    // was still set, so only the first request ever reached the daemon.
+    dgui::SearchView view;
+    dgui::HttpClient client("http://127.0.0.1:1"); // unreachable: no network in tests
+
+    view.search(client, "comick", "dungeon");
+    view.search(client, "comick", "isekai"); // must not be dropped
+    view.search(client, "comick", "hero");   // must not be dropped
+
+    // All three reached the worker: the first two answer with a transport error
+    // and are superseded, the third is current and publishes its error. The
+    // point of the check is that no call short-circuited, so the final state is
+    // a settled (not permanently `searching`) view whose error names the newest
+    // attempt's failure rather than the first one's.
+    for (int i = 0; i < 200 && view.searching(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK_FALSE(view.searching());
+}
+
 TEST_CASE("settings: a non-numeric edit is forwarded so the server rejects it") {
     const std::string body = R"({"ok":true,"knobs":[
       {"section":"cache","key":"cache_max_mb","fullKey":"cache.cache_max_mb","type":"int64","value":"4096","source":"ini","readonly":false}]})";

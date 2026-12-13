@@ -387,7 +387,7 @@ cxx_bin("test_gridjs", {
 })
 
 cxx_bin("test_dgui", {
-    files = {"src/dgui/tests/test_dgui.cpp", "src/dgui/image_loader.cpp"},
+    files = {"src/dgui/tests/test_dgui.cpp", "src/dgui/image_loader.cpp", "src/dgui/view_search.cpp"},
     incs = {"src/dgui", "src"},
     pkgs = {"vips"}, -- avif/jxl decode tests run against the real libvips
 

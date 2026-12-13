@@ -84,6 +84,14 @@ public:
     void load_more(const HttpClient& client);
 
     /**
+     * \brief REQ-DGUI-46: true while the newest fetch has not settled.
+     */
+    [[nodiscard]] bool searching() const {
+        std::lock_guard lock(mutex_);
+        return searching_;
+    }
+
+    /**
      * \brief Render the plugin picker, search bar, and search results grid.
      */
     void render(AppState& state);
@@ -100,6 +108,9 @@ private:
     std::uint64_t resync_seen_ = 0;
     bool loading_plugins_ = false;
     bool searching_ = false;
+    // REQ-DGUI-46: monotonic id of the newest fetch. A reply whose id is not
+    // current is a superseded query and never publishes.
+    std::uint64_t fetch_gen_ = 0;
     bool has_online_update_ = false;
     bool last_online_ = false;
     bool mark_library_dirty_ = false;

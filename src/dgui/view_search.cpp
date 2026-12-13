@@ -190,16 +190,19 @@ void SearchView::fetch(const HttpClient& client, const std::string& plugin_key, 
     if (plugin_key.empty()) {
         return;
     }
+    std::uint64_t gen = 0;
     {
         std::lock_guard lock(mutex_);
-        if (searching_) {
-            return;
-        }
+        // REQ-DGUI-46: a new query supersedes the one in flight instead of
+        // being dropped. Dropping left the older result set on screen and
+        // read as "every query returns the same rows" (a fast Enter burst
+        // only ever let the first request through).
+        gen = ++fetch_gen_;
         searching_ = true;
         error_.clear();
     }
 
-    worker_.post([this, client, plugin_key, query, page, append]() {
+    worker_.post([this, client, plugin_key, query, page, append, gen]() {
         const std::string path = "/plugin/" + url_encode(plugin_key) + "/search?title=" + url_encode(query) +
                                  "&page=" + std::to_string(page) + "&limit=24";
         const HttpResponse resp = client.get(path);
@@ -214,6 +217,12 @@ void SearchView::fetch(const HttpClient& client, const std::string& plugin_key, 
         }
 
         std::lock_guard lock(mutex_);
+        // REQ-DGUI-46: a superseded fetch never publishes -- its answer is for
+        // a query the user already replaced, and it must not clear searching_
+        // for the newer one still in flight.
+        if (gen != fetch_gen_) {
+            return;
+        }
         searching_ = false;
         has_online_update_ = true;
         last_online_ = resp.status > 0;
@@ -408,11 +417,14 @@ void SearchView::render(AppState& state) {
                                                         sizeof(query_buf_), ImGuiInputTextFlags_EnterReturnsTrue);
 
     ImGui::SameLine();
-    ImGui::BeginDisabled(selected_plugin.empty() || searching);
+    ImGui::BeginDisabled(selected_plugin.empty());
     const bool search_clicked = ImGui::Button("Search");
     ImGui::EndDisabled();
 
-    if ((enter_pressed || search_clicked) && !selected_plugin.empty() && !searching) {
+    // REQ-DGUI-46: a new query supersedes one in flight, so the button and Enter
+    // stay live while searching -- gating them on `searching` silently dropped
+    // the user's newer query and left the older result set on screen.
+    if ((enter_pressed || search_clicked) && !selected_plugin.empty()) {
         search(state.client, selected_plugin, query_buf_);
     }
 

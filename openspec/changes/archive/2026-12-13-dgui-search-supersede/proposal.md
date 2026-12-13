@@ -1,0 +1,3 @@
+dgui Search drops a new query while the previous one is still in flight: fetch() returns early when searching_ is set, and the Search button/Enter are disabled on the same flag. Typing several queries quickly therefore leaves the first result set on screen for every query, which reads as "every search returns the same rows".
+
+Fix: a monotonic fetch generation supersedes the in-flight request instead of dropping it. A reply whose generation is not current never publishes, so a late answer for an abandoned query cannot overwrite the newest one or clear its searching state. The Search button and Enter stay live while searching.
