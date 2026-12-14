@@ -38,6 +38,7 @@ return function(params)
     local id = mid .. ":" .. r.cs
     if not seen[id] then
       seen[id] = true
+      host.storage.set("ch:" .. id, slug .. "|" .. string.format("%g", r.number)) -- pages() fallback key
       out[#out + 1] = {
         id = id,
         number = r.number,

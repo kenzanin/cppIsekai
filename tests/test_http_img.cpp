@@ -10,6 +10,7 @@
 
 #include "http/img.hpp"
 
+#include "cache/cache_internal.hpp"
 #include "cache/slug.hpp"
 
 namespace fs = std::filesystem;
@@ -184,6 +185,35 @@ TEST_CASE("img: plugin identity rides the fetch (referer plumbing)") {
     CHECK(serve_cached_image(cache, "http://x/bare.jpg").code == 404);
     CHECK(state->calls == calls);
     CHECK(state->last_plugin == "mangadex"); // unchanged: no fetch happened
+}
+
+TEST_CASE("img: page-url fragments split into wire url, range and referer") {
+    // reimanga packed chapters: the slice never reaches the wire.
+    const ImgFragments packed = img_split_fragments("http://x/pack.rpk#bytes=0-999");
+    CHECK(packed.url == "http://x/pack.rpk");
+    CHECK(packed.range == "0-999");
+    CHECK(packed.referer.empty());
+
+    // godacomic fallback: comick CDN wants the comic page as referer.
+    const ImgFragments alt = img_split_fragments("https://cdn1.comicknew.pictures/s/0_1/en/h/0.webp#ref=https://comick.art/comic/s");
+    CHECK(alt.url == "https://cdn1.comicknew.pictures/s/0_1/en/h/0.webp");
+    CHECK(alt.referer == "https://comick.art/comic/s");
+    CHECK(alt.range.empty());
+
+    // Both keys, either order.
+    const ImgFragments both = img_split_fragments("http://x/p.webp#ref=https://r/&bytes=5-9");
+    CHECK(both.range == "5-9");
+    CHECK(both.referer == "https://r/");
+
+    // No fragment: the whole string is the wire url.
+    const ImgFragments plain = img_split_fragments("http://x/p.jpg");
+    CHECK(plain.url == "http://x/p.jpg");
+    CHECK(plain.range.empty());
+    CHECK(plain.referer.empty());
+
+    // A fragment must not steal the extension (the cache names files by it).
+    CHECK(cache::internal::ext_of("http://x/p.webp#ref=https://comick.art/comic/s") == "webp");
+    CHECK(cache::internal::ext_of("http://x/p.webp#bytes=0-9") == "webp");
 }
 
 TEST_CASE("img_looks_image rejects a 2xx interstitial, accepts real bytes") {

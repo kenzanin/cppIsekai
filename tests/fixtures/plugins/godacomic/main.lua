@@ -87,6 +87,16 @@ local function genre_rows(html)
   return out
 end
 
+-- Mirror-fallback seam, pure: the chapter store key chapters() writes and the
+-- slug|number it splits back for comick_pages().
+local function ch_key(id, slug, number)
+  return "ch:" .. tostring(id), tostring(slug) .. "|" .. string.format("%g", number)
+end
+
+local function ch_key_parse(v)
+  return tostring(v or ""):match("^(.-)|([%d.]+)$")
+end
+
 function handle(req)
   local p = req.params or {}
   if req.method == "card_rows" then
@@ -108,6 +118,14 @@ function handle(req)
       slugs[n] = tag_slugs[n]
     end
     return { ok = true, data = { names = names, slugs = slugs } }
+  end
+  if req.method == "ch_key" then
+    local key, val = ch_key(p.id, p.slug, p.number)
+    return { ok = true, data = { key = key, value = val } }
+  end
+  if req.method == "ch_key_parse" then
+    local slug, number = ch_key_parse(p.value)
+    return { ok = true, data = { slug = slug, number = number } }
   end
   return { ok = false, error = "unknown method" }
 end

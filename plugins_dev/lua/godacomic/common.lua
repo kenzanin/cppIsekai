@@ -7,10 +7,15 @@
 -- /chapter/getcontent?m=<mid>&c=<cs>, which needs both ids, so a chapter id is
 -- "<mid>:<cs>". All three fragment endpoints answer 403 without a Referer.
 --
--- Page images live on chapt.top (Cloudflare): a request with the site's
--- referer passes (s3-nl-01 mirrors answer 200 image/webp), a bare one gets a
--- 403 -- hence image_referer in the manifest.
+-- Page images live on chapt.top (Cloudflare), one mirror host per release.
+-- The site rotates them and a dead mirror answers a CF 504 to everything --
+-- curl, the engine and a real browser alike -- so pages() swaps each dead
+-- page for the same page on comick.art, the upstream these releases come from
+-- (comk-w/comick/<slug>/<ch>/<name> == cdnN.comicknew.pictures/<slug>/.../
+-- <n>.<ext>). The comick CDN wants the comick comic page as referer, so every
+-- fallback url carries `#ref=<comick page>` (host image-fetch fragment).
 local SITE = "https://manhuascans.org"
+local COMICK = "https://comick.art"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local OPTS = { timeout_ms = 30000, headers = { ["User-Agent"] = UA } }
 
@@ -131,8 +136,58 @@ local function series_url(slug)
   return SITE .. "/manga/" .. tostring(slug)
 end
 
+-- True when \p u answers image bytes to a one-byte Range GET: cheap probe
+-- (CF tarpits a dead mirror until its own 60s 504, so the probe gives up
+-- early and calls that dead too).
+local function alive(u)
+  local res = host.http.fetch(u, {
+    timeout_ms = 6000,
+    headers = { ["User-Agent"] = UA, ["Referer"] = SITE .. "/", ["Range"] = "bytes=0-0" },
+  })
+  return res ~= nil and (res.status == 200 or res.status == 206)
+end
+
+-- Fallback pages: the same release on comick.art, the upstream these chapters
+-- come from. The godacomic slug may carry a "NN-" disambiguation prefix the
+-- comick one does not, so both spellings are tried. Chapter number -> hid from
+-- the chapter list, then the release's image list in reading order; the comick
+-- CDN 403s without the comic page as referer, so each url pins it in `#ref=`.
+local function comick_pages(slug, number)
+  if slug == "" or number == nil then
+    return nil
+  end
+  local num = string.format("%g", number)
+  for _, s in ipairs({ slug, (slug:gsub("^%d+%-", "")) }) do
+    local list = host.http.get_json(COMICK .. "/api/comics/" .. host.url_encode(s) ..
+      "/chapter-list?lang=en&chapOrder=asc&page=1", { timeout_ms = 30000 })
+    local hid
+    for _, c in ipairs((list and list.data) or {}) do
+      if type(c) == "table" and tonumber(c.chap) == number then
+        hid = c.hid
+        break
+      end
+    end
+    if hid then
+      local rel = host.http.get_json(COMICK .. "/api/comics/" .. host.url_encode(s) .. "/" ..
+        hid .. "-chapter-" .. num .. "-en", { timeout_ms = 30000 })
+      local ref = COMICK .. "/comic/" .. s
+      local out = {}
+      for _, img in ipairs(((rel or {}).chapter or {}).images or {}) do
+        if type(img) == "table" and img.url then
+          out[#out + 1] = tostring(img.url) .. "#ref=" .. ref
+        end
+      end
+      if #out > 0 then
+        return out
+      end
+    end
+  end
+  return nil
+end
+
 return {
   SITE = SITE,
+  COMICK = COMICK,
   get = get,
   clean = clean,
   tag_slugs = tag_slugs,
@@ -142,4 +197,6 @@ return {
   page_urls = page_urls,
   genre_rows = genre_rows,
   series_url = series_url,
+  alive = alive,
+  comick_pages = comick_pages,
 }

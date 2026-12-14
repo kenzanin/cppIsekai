@@ -2,6 +2,10 @@
 -- img data-srcs are the page list in order (the <noscript> twin repeats each
 -- one, and the first img is the site's promo banner). The fragment answers 403
 -- without a referer, so the reader URL is sent as one.
+--
+-- Mirrors die one release at a time (a dead chapt.top host answers CF 504 to
+-- everything), so one probe decides: alive -> the mirror urls stand; dead ->
+-- the same release from comick.art, each url carrying `#ref=` for its CDN.
 local c = require("common")
 
 return function(params)
@@ -22,5 +26,13 @@ return function(params)
   if #pages == 0 then
     return { ok = false, error = "pages: no images for " .. url }
   end
-  return { ok = true, data = pages }
+  if c.alive(pages[1]) then
+    return { ok = true, data = pages }
+  end
+  local slug, number = (host.storage.get("ch:" .. id) or ""):match("^(.-)|([%d.]+)$")
+  local alt = slug and c.comick_pages(slug, tonumber(number))
+  if alt then
+    return { ok = true, data = alt }
+  end
+  return { ok = true, data = pages } -- mirror dead and no fallback: let the host retry
 end

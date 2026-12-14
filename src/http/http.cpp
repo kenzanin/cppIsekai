@@ -23,17 +23,13 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         // Byte-slice convention for packed chapters (reimanga: one .rpk is a
         // concatenation of webp pages): a page URL carries `#bytes=a-b`, the
         // fragment never reaches the wire, and a Range GET pulls one page out.
+        // `#ref=<url>` overrides the referer for one URL (godacomic's fallback
+        // urls live on a comick CDN that wants the comick page as referer).
         // ponytail: the fragment rides inside the /cache/img `url` param, so
         // the cache key already differs per page and no ABI change is needed.
-        std::string url = raw_url;
-        std::string range;
-        if (const auto hash = raw_url.rfind("#bytes="); hash != std::string::npos) {
-            const std::string spec = raw_url.substr(hash + 7);
-            if (spec.find('-') != std::string::npos) {
-                range = spec;
-                url = raw_url.substr(0, hash);
-            }
-        }
+        const ImgFragments frag = img_split_fragments(raw_url);
+        const std::string& url = frag.url;
+        const std::string& range = frag.range;
         const plugin::Host::ImageFetch ifx = plugins.image_fetch(plugin);
         fetch::Request rq;
         rq.url = url;
@@ -46,8 +42,8 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         }
         // cf_clearance is bound to the UA that solved the challenge; echo it.
         rq.ua_header = ifx.ua;
-        if (const std::string referer = plugins.image_referer_for_url(url, plugin);
-            !referer.empty() && referer != "none") { // "none": sentinel, no header
+        const std::string referer = frag.referer.empty() ? plugins.image_referer_for_url(url, plugin) : frag.referer;
+        if (!referer.empty() && referer != "none") { // "none": sentinel, no header
             rq.headers = {{"Referer", referer}};
         }
         if (!range.empty()) {

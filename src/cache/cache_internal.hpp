@@ -20,7 +20,9 @@ namespace fs = std::filesystem;
 
 // Trailing dot-suffix of the key's path, sanitized; "bin" when absent.
 inline std::string ext_of(const std::string& key) {
-    const std::string path = key.substr(0, key.find('?'));
+    // Query and fragment both sit outside the file name: a page url's
+    // `#bytes=`/`#ref=` tail must not turn a .webp into "bin".
+    const std::string path = key.substr(0, key.find_first_of("?#"));
     const auto slash = path.find_last_of('/');
     const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const auto dot = name.find_last_of('.');

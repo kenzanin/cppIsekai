@@ -1,0 +1,5 @@
+D1 page-url fragment: the /cache/img `url` param already carries `#bytes=a-b` for packed chapters; the same fragment slot now also accepts `#ref=<url>`, a per-URL Referer override. img_split_fragments() owns the parse (either key, either order), cache ext_of() cuts at `?` or `#` so the extension survives. No ABI change: the fragment rides inside the existing param.
+D2 liveness probe: alive(url) does a 1-byte Range GET with a 6s cap and accepts 200/206. A dead CF mirror tarpits until its own 60s 504, so the short cap is what makes the probe cheap.
+D3 fallback source: comick.art /api/comics/<slug>/chapter-list (hid per chapter number, both the godacomic slug and its NN- stripped spelling) then /api/comics/<slug>/<hid>-chapter-<n>-en for the ordered image list. The comick CDN 403s a bare request and accepts any referer, so each url pins the comic page.
+D4 chapter->release map: chapters() stores `ch:<id>` = `<slug>|<number>` (%g) in plugin_state; pages() splits it back. Storage keys are the only cross-call channel a plugin has.
+D5 dead mirror with no fallback keeps the mirror urls (the host retries) instead of erroring the reader.

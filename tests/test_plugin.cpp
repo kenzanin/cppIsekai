@@ -1298,6 +1298,18 @@ TEST_CASE("godacomic: cards, chapter rows, detail fields, pages and tag chips") 
     CHECK(gres.find("\"names\":[\"Action\",\"Isekai\",\"Martial Arts\"]") != std::string::npos);
     CHECK(gres.find("\"Martial Arts\":\"martial-arts\"") != std::string::npos);
 
+    // Mirror-fallback seam: chapters() stores "ch:<id>" = "<slug>|<number>" and
+    // pages() splits it back when the release's chapt.top mirror is dead. The
+    // number is %g-formatted so "1" never becomes "1.0".
+    const std::string key = call("ch_key", "{\"id\":\"94:51872\",\"slug\":\"00-isekai-meikyuu-de-harem-wo\",\"number\":1}");
+    CHECK(key.find("\"key\":\"ch:94:51872\"") != std::string::npos);
+    CHECK(key.find("\"value\":\"00-isekai-meikyuu-de-harem-wo|1\"") != std::string::npos);
+    const std::string back = call("ch_key_parse", "{\"value\":\"00-isekai-meikyuu-de-harem-wo|1\"}");
+    CHECK(back.find("\"slug\":\"00-isekai-meikyuu-de-harem-wo\"") != std::string::npos);
+    CHECK(back.find("\"number\":\"1\"") != std::string::npos);
+    CHECK(call("ch_key", "{\"id\":\"38:41489\",\"slug\":\"dungeon-odyssey\",\"number\":100}")
+              .find("\"value\":\"dungeon-odyssey|100\"") != std::string::npos);
+
     std::error_code ec;
     std::filesystem::remove("test_godacomic.db", ec);
 }

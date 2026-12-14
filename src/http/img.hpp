@@ -42,6 +42,38 @@ inline const char* image_mime(std::string_view name) {
     return "application/octet-stream";
 }
 
+/** \brief The page-URL fragment convention split off \p raw: `#bytes=a-b` is
+ *  a Range spec, `#ref=<url>` a per-URL Referer override (a CDN whose referer
+ *  is not the plugin's site, e.g. a comick-backed aggregator's fallback
+ *  urls), and \p url is what goes on the wire. Either key may come first;
+ *  a ref value must be `&`-free (origin or path, no query). */
+struct ImgFragments {
+    std::string url;
+    std::string range;
+    std::string referer;
+};
+
+inline ImgFragments img_split_fragments(std::string_view raw) {
+    ImgFragments f{.url = std::string(raw)};
+    const auto hash = raw.find('#');
+    if (hash == std::string_view::npos) {
+        return f;
+    }
+    f.url = std::string(raw.substr(0, hash));
+    std::string_view rest = raw.substr(hash + 1);
+    while (!rest.empty()) {
+        const auto amp = rest.find('&');
+        const std::string_view kv = rest.substr(0, amp);
+        rest = amp == std::string_view::npos ? std::string_view{} : rest.substr(amp + 1);
+        if (kv.starts_with("bytes=")) {
+            f.range = std::string(kv.substr(6));
+        } else if (kv.starts_with("ref=")) {
+            f.referer = std::string(kv.substr(4));
+        }
+    }
+    return f;
+}
+
 /** \brief True when a fetch answer carries image bytes: a 2xx whose
  *  content-type is an image type (absent counts as unknown, not a refusal).
  *  Some edges answer a bot/hotlink interstitial with 200 text/html, which the
