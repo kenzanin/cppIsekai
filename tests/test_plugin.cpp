@@ -1080,6 +1080,125 @@ TEST_CASE("toonz: cover prefix, chapter id and genre names") {
     std::filesystem::remove("test_toonz.db", ec2);
 }
 
+// mgeko: one JSON browse endpoint plus plain HTML pages. The search fragment
+// carries one <article class="comic-card"> per hit, chapter rows print the
+// label in <strong> and the date in <time datetime>, and the reader inlines
+// every page as img.mgr-page followed by a credits strip. Verbatim helper
+// blocks from plugins_dev/lua/mgeko/common.lua.
+TEST_CASE("mgeko: card rows, chapter rows, detail fields, pages and chips") {
+    LogSetup ls;
+    Store store("test_mgeko.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    // JSON string escaper for multi-line markup.
+    const auto esc = [](const std::string& s) {
+        std::string o;
+        for (const char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; }
+            if (c == '\n') { o += "\\n"; continue; }
+            o += c;
+        }
+        return o;
+    };
+    const auto call = [&](const std::string& method, const std::string& params) {
+        const std::string res = host.call("mgeko", method, params);
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Search fragment: slug from any /manga/ anchor, title from the h3 anchor,
+    // cover from the absolute imgsrv5 src.
+    const std::string cards = R"HTML(<article class="comic-card">
+<div class="comic-card__cover"><a href="/manga/vzw2-players-for-all/"><img src="https://imgsrv5.com/avatar/288x412/media/manga_covers/O878Wv.png" alt="Players for All"></a></div>
+<div class="comic-card__content"><h3 class="comic-card__title">
+  <a href="/manga/vzw2-players-for-all/">
+    Players for All: I can choose the dungeon rewards
+  </a>
+</h3></div>
+</article>
+<article class="comic-card"><h3 class="comic-card__title"><a href="/manga/player-who-returned-10000-years-later/">Player Who Returned, 10,000 Years Later</a></h3></article>)HTML";
+    const std::string card_res = call("card_rows", "{\"html\":\"" + esc(cards) + "\"}");
+    CHECK(card_res.find("\"slug\":\"vzw2-players-for-all\"") != std::string::npos);
+    CHECK(card_res.find("\"name\":\"Players for All: I can choose the dungeon rewards\"") != std::string::npos);
+    CHECK(card_res.find("manga_covers/O878Wv.png") != std::string::npos);
+    CHECK(card_res.find("\"slug\":\"player-who-returned-10000-years-later\"") != std::string::npos);
+
+    // Chapter rows: all-chapters generation carries <time datetime>; the detail
+    // generation carries a relative age inside chapter-number instead. Both
+    // yield the printed number, and the decimal label survives (10.1 -> 10.1).
+    const std::string all_chapters = R"HTML(<ul class="chapter-list" start="1"><li data-chapterno="1" data-volumeno="0" data-orderno="631340">
+<a href="/reader/en/time-stop-brave-chapter-73-eng-li/" title="Chapter time-stop-brave-chapter-73-eng-li">
+<strong class="chapter-title">
+73-eng-li </strong>
+<time class="chapter-update" datetime="Dec. 7, 2026, 9:23 a.m.">6 days, 19 hours</time>
+</a></li>
+<li data-chapterno="1"><a href="/reader/en/time-stop-brave-chapter-10-1-eng-li/"><strong class="chapter-title">
+10.1-eng-li </strong>
+<time class="chapter-update" datetime="March 29, 2021, 4:57 p.m.">5 years</time></a></li></ul>)HTML";
+    const std::string rows = call("chapter_rows", "{\"html\":\"" + esc(all_chapters) + "\"}");
+    CHECK(rows.find("\"number\":73") != std::string::npos);
+    CHECK(rows.find("\"number\":10.1") != std::string::npos);
+    CHECK(rows.find("\"release_at\":1796601600") != std::string::npos); // 2026-12-07 UTC midnight
+    CHECK(rows.find("/reader/en/time-stop-brave-chapter-73-eng-li/") != std::string::npos);
+
+    const std::string detail_rows = R"HTML(<ul class="chapter-list"><li data-chapterno="1"><span class="chapter-no"><i class="far fa-eye-slash"></i></span><a href="/reader/en/time-stop-brave-chapter-72-eng-li/"><div class="chapter-li-data"><div class="chapter-number">
+72-eng-li <span class="chapter-stats">2 weeks, 2 days</span>
+</div></div></a></li></ul>)HTML";
+    const std::string drows = call("chapter_rows", "{\"html\":\"" + esc(detail_rows) + "\"}");
+    CHECK(drows.find("\"number\":72") != std::string::npos);
+    CHECK(drows.find("\"release_at\":0") != std::string::npos); // no <time>: no date, never "2"
+
+    // Detail: title, og:image cover, status word, author, genre chips, and the
+    // description reduced to text (the boilerplate is cut in detail.lua).
+    const std::string detail = R"HTML(<meta property="og:image" content="https://www.mgeko.cc/media/manga_covers/W8DBoJ.jpg">
+<h1 itemprop="name" class="novel-title text2row"> Time Stop Brave </h1>
+<span><strong class="ongoing">Ongoing</strong> <small>Status</small></span>
+<a href='#' title="Updating" class="property-item"><span itemprop="author">Updating</span></a>
+<ul><li><a href="/browse-comics/?genre_included=Adventure&minchaps=0" class="property-item"> Adventure </a></li>
+<li><a href="/browse-comics/?genre_included=Isekai&minchaps=0" class="property-item"> Isekai </a></li></ul>
+<p class="description"> Time Stop Brave is a Manga ... The Summary is <br><br> KUZUNO Sekai was transported. </p>)HTML";
+    const std::string dres = call("detail_fields", "{\"html\":\"" + esc(detail) + "\"}");
+    CHECK(dres.find("\"name\":\"Time Stop Brave\"") != std::string::npos);
+    CHECK(dres.find("\"cover\":\"https://www.mgeko.cc/media/manga_covers/W8DBoJ.jpg\"") != std::string::npos);
+    CHECK(dres.find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(dres.find("\"authors\":[\"Updating\"]") != std::string::npos);
+    CHECK(dres.find("\"tags\":[\"Adventure\",\"Isekai\"]") != std::string::npos);
+    CHECK(dres.find("KUZUNO Sekai was transported.") != std::string::npos);
+    CHECK(dres.find("<br>") == std::string::npos); // markup stripped
+
+    // Reader: every img.mgr-page in document order, the credits strip dropped,
+    // duplicates collapsed.
+    const std::string reader = R"HTML(<div id="chapter-reader">
+<img class="mgr-page" src="https://imgsrv5.com/sv2/comic/time-stop-brave/chapter-73/0.jpg" id="image-1">
+<img class="mgr-page" src="https://imgsrv5.com/sv2/comic/time-stop-brave/chapter-73/1.jpg" id="image-2">
+<img class="mgr-page" src="https://imgsrv5.com/sv2/comic/time-stop-brave/chapter-73/1.jpg" id="image-2b">
+<img width="968" class="mgr-page" src="https://imgsrv5.com/credits-mgeko.png" alt="Mgeko credits">
+</div>)HTML";
+    const std::string pres = call("page_urls", "{\"html\":\"" + esc(reader) + "\"}");
+    CHECK(pres.find("\"pages\":[\"https://imgsrv5.com/sv2/comic/time-stop-brave/chapter-73/0.jpg\",\"https://imgsrv5.com/sv2/comic/time-stop-brave/chapter-73/1.jpg\"]") != std::string::npos);
+    CHECK(pres.find("credits-mgeko") == std::string::npos);
+
+    // Genre chips: browse-page data-value attributes, sorted.
+    const std::string browse = R"HTML(<button type="button" class="chip chip--include" data-group="include_genres" data-value="Isekai">Isekai</button>
+<button type="button" class="chip chip--include" data-group="include_genres" data-value="Action">Action</button>
+<button type="button" class="chip" data-group="exclude_genres" data-value="Horror">Horror</button>)HTML";
+    const std::string gres = call("genre_names", "{\"html\":\"" + esc(browse) + "\"}");
+    CHECK(gres.find("\"names\":[\"Action\",\"Isekai\"]") != std::string::npos);
+
+    // "Dec. 7, 2026" -> epoch; the trailing period after the short month is the
+    // only reason the host's strptime layouts miss it.
+    CHECK(call("date_epoch", R"({"raw":"Dec. 7, 2026, 9:23 a.m."})").find("\"epoch\":1796601600") != std::string::npos);
+    CHECK(call("date_epoch", R"({"raw":""})").find("\"epoch\":0") != std::string::npos);
+
+    // Number falls back to the href slug when the label has none.
+    CHECK(call("chapter_number", R"({"label":"","href":"/reader/en/x-chapter-42-eng-li/"})")
+              .find("\"number\":42") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_mgeko.db", ec);
+}
+
 // kappabeast: the site keys titles by slug but its content API filters on
 // documentId, so a saved id of either shape must normalize to the slug. The
 // reader rewrites blogger's /s<w>/ to /s0/ for full resolution; stored page

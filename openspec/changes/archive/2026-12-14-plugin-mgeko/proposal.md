@@ -1,0 +1,1 @@
+Add a Lua plugin for www.mgeko.cc: title and genre search through its own browse JSON endpoint, HTML detail and chapter pages, inline reader images, and genre chips from the browse filter panel.
