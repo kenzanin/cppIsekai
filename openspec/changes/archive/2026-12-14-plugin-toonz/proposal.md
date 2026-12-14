@@ -1,0 +1,1 @@
+Add a Lua plugin for toonz.to (Next.js manga site): title search, detail, chapters, pages and genres through the site's public JSON endpoints, with the Cloudflare-gated reader harvested by the app-local browser.

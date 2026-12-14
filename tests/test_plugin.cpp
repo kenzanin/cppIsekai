@@ -1037,6 +1037,39 @@ TEST_CASE("dehentai: cover host prefix and pipe-separated tags") {
     std::filesystem::remove("test_dehentai.db", ec);
 }
 
+// toonz: covers are /uploads/-relative, chapter ids carry the gated reader
+// route (comic:series:chapter), and genre chips are plain strings. Verbatim
+// helper blocks from plugins_dev/lua/toonz/common.lua.
+TEST_CASE("toonz: cover prefix, chapter id and genre names") {
+    LogSetup ls;
+    Store store("test_toonz.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    CHECK(host.call("toonz", "cover_of", R"({"path":"covers/x_thumb.webp"})")
+              .find(R"("cover":"https://toonz.to/uploads/covers/x_thumb.webp")") != std::string::npos);
+    CHECK(host.call("toonz", "cover_of", R"({"path":"/uploads/covers/x.webp"})")
+              .find(R"("cover":"https://toonz.to/uploads/covers/x.webp")") != std::string::npos);
+    CHECK(host.call("toonz", "cover_of", R"({"path":"https://cdn/x.webp"})")
+              .find(R"("cover":"https://cdn/x.webp")") != std::string::npos);
+
+    CHECK(host.call("toonz", "slugify", R"({"title":"Isekai, Cheat!"})")
+              .find(R"("slug":"isekai-cheat")") != std::string::npos);
+    CHECK(host.call("toonz", "chapter_id", R"({"comic":1076911,"slug":"broken-bloodline","chslug":"chapter-43"})")
+              .find(R"("id":"1076911:broken-bloodline:chapter-43")") != std::string::npos);
+    CHECK(host.call("toonz", "parse_chapter_id", R"({"id":"1076911:broken-bloodline:chapter-43"})")
+              .find(R"("chslug":"chapter-43")") != std::string::npos);
+    CHECK(host.call("toonz", "parse_chapter_id", R"({"id":"bad"})")
+              .find(R"("error":"toonz: bad chapter id bad")") != std::string::npos);
+
+    const std::string genres =
+        host.call("toonz", "genre_names", R"({"doc":{"genres":[{"name":"Action"},{"title":"Fantasy"}]}})");
+    CHECK(genres.find(R"("names":["Action","Fantasy"])") != std::string::npos);
+
+    std::error_code ec2;
+    std::filesystem::remove("test_toonz.db", ec2);
+}
+
 // kappabeast: the site keys titles by slug but its content API filters on
 // documentId, so a saved id of either shape must normalize to the slug. The
 // reader rewrites blogger's /s<w>/ to /s0/ for full resolution; stored page
