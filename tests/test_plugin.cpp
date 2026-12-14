@@ -1199,6 +1199,220 @@ TEST_CASE("mgeko: card rows, chapter rows, detail fields, pages and chips") {
     std::filesystem::remove("test_mgeko.db", ec);
 }
 
+// godacomic: Astro HTML site, three lists (search cards, chapter fragment,
+// reader fragment) plus tag chips. The chapter fragment's rows carry
+// data-cs and a printed label; the detail h1 wraps the status chip in a
+// nested span; the reader repeats every page in a <noscript> twin and starts
+// with a promo banner. Verbatim helpers from plugins_dev/lua/godacomic.
+TEST_CASE("godacomic: cards, chapter rows, detail fields, pages and tag chips") {
+    LogSetup ls;
+    Store store("test_godacomic.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto esc = [](const std::string& s) {
+        std::string o;
+        for (const char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; }
+            if (c == '\n') { o += "\\n"; continue; }
+            o += c;
+        }
+        return o;
+    };
+    const auto call = [&](const std::string& method, const std::string& params) {
+        const std::string res = host.call("godacomic", method, params);
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Search cards: one div.pb-2 per hit, the anchor carries the manga url,
+    // img.card the cover and h3.cardtitle the title (three parallel lists).
+    const std::string cards = R"HTML(<div class="md:grid-cols-6 grid-cols-3 cardlist">
+<div class="pb-2"><a href="https://manhuascans.org/manga/dungeon-odyssey">
+<div class="text-center"><div class="aspect-3-4 rounded-lg">
+<img alt="dungeon-odyssey" class="card" src="https://all1.chapt.top/encover/asura/dungeon-odyssey/dungeonOdyCover03.webp">
+</div><h3 class="cardtitle">Dungeon Odyssey</h3></div></a></div>
+<div class="pb-2"><a href="https://manhuascans.org/manga/00-dungeon-reset">
+<div class="text-center"><div class="aspect-3-4 rounded-lg">
+<img alt="00-dungeon-reset" class="card" src="https://all1.chapt.top/encover/comick/00-dungeon-reset/L5Lbn.webp">
+</div><h3 class="cardtitle">Dungeon Reset</h3></div></a></div></div>)HTML";
+    const std::string card_res = call("card_rows", "{\"html\":\"" + esc(cards) + "\"}");
+    CHECK(card_res.find("\"slug\":\"dungeon-odyssey\"") != std::string::npos);
+    CHECK(card_res.find("\"name\":\"Dungeon Odyssey\"") != std::string::npos);
+    CHECK(card_res.find("dungeonOdyCover03.webp") != std::string::npos);
+    CHECK(card_res.find("\"slug\":\"00-dungeon-reset\"") != std::string::npos);
+    CHECK(card_res.find("\"name\":\"Dungeon Reset\"") != std::string::npos);
+
+    // Chapter fragment: data-cs is the content id pages() needs, the label is
+    // the number source ("Chapter 1 Starting Village" -> 1, "Chapter 100" ->
+    // 100). The printed date span ("May 17") has no year, so release_at is
+    // never derived here.
+    const std::string chapters = R"HTML(<div id="allchapterlist" data-mid="94">
+<div class="chapteritem w-full" data-index="0"><a href="/manga/00-isekai-meikyuu-de-harem-wo/19147_1" data-ms="94" data-cs="51872" data-ct="Chapter 1 Starting Village" data-mslug="00-isekai-meikyuu-de-harem-wo">
+<div class="flex flex-row justify-between"><span class="chaptertitle text-sm font-medium truncate"> Chapter 1 Starting Village </span>
+<span class="text-sm italic text-default-500"> May 17 </span></div></a></div>
+<div class="chapteritem w-full" data-index="1"><a href="/manga/00-isekai-meikyuu-de-harem-wo/94-8679125-100" data-ms="94" data-cs="671475">
+<div class="flex flex-row justify-between"><span class="chaptertitle text-sm font-medium truncate"> Chapter 100 </span>
+<span class="text-sm italic text-default-500"> Oct 25 </span></div></a></div></div>)HTML";
+    const std::string rows = call("chapter_rows", "{\"html\":\"" + esc(chapters) + "\"}");
+    CHECK(rows.find("\"cs\":\"51872\"") != std::string::npos);
+    CHECK(rows.find("\"number\":1") != std::string::npos);
+    CHECK(rows.find("\"title\":\"Chapter 1 Starting Village\"") != std::string::npos);
+    CHECK(rows.find("\"cs\":\"671475\"") != std::string::npos);
+    CHECK(rows.find("\"number\":100") != std::string::npos);
+
+    // Detail: the h1 holds the name followed by the status chip, so the name
+    // capture must stop at the nested span; mid feeds chapters().
+    const std::string detail = R"HTML(<div id="bookmarkData" data-mid="94" data-lastv="Isekai Meikyuu de Harem o">
+<div class="gap-unit-xs"><h1 class="mb-2 text-xl font-medium"> Isekai Meikyuu de Harem o  <span class="text-xs font-medium mb-2 mr-2 px-2.5 text-center py-0.5 rounded-lg whitespace-nowrap bg-green-100 text-green-800"> Ongoing </span> </h1></div>
+<div class="text-small py-1 pb-2"><span class="font-medium">Author:</span> <a href="/manga-author/sogano-shachi" class="p-1"> <span> Sogano Shachi  </span> </a></div>
+<a href="/manga-tag/action"> <span class="text-xs font-medium"> #Action </span> </a><a href="/manga-tag/isekai"> <span class="text-xs font-medium"> #Isekai </span> </a>
+<div class="aspect-3-4"><img alt="Isekai Meikyuu de Harem o" src="https://all1.chapt.top/encover/comick/00-isekai-meikyuu-de-harem-wo/gprv2.webp"></div>
+<p class="text-medium line-clamp-4 my-unit-md">A man was about to commit suicide and decides to search for a way to die.</p>)HTML";
+    const std::string dres = call("detail_fields", "{\"html\":\"" + esc(detail) + "\"}");
+    CHECK(dres.find("\"mid\":\"94\"") != std::string::npos);
+    CHECK(dres.find("\"name\":\"Isekai Meikyuu de Harem o\"") != std::string::npos);
+    CHECK(dres.find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(dres.find("\"author\":\"Sogano Shachi\"") != std::string::npos);
+    CHECK(dres.find("\"tags\":[\"Action\",\"Isekai\"]") != std::string::npos);
+    CHECK(dres.find("gprv2.webp") != std::string::npos);
+    CHECK(dres.find("about to commit suicide") != std::string::npos);
+
+    // Reader fragment: every data-src page in order, the /comk/offer/ promo
+    // banner dropped, the <noscript> twin collapsed.
+    const std::string reader = R"HTML(<div id="chapcontent">
+<div><img src="https://f03-wt.chapt.top/comk/offer/0-mgsearch.webp" alt="1 Chapter 1"></div>
+<div><img data-src="https://f03-wt.chapt.top/comk-w/comick/00-isekai-meikyuu-de-harem-wo/1/1-Mqo.webp" src="data:image/gif;base64,R0lGOD" alt="2 Chapter 1">
+<noscript><img src="https://f03-wt.chapt.top/comk-w/comick/00-isekai-meikyuu-de-harem-wo/1/1-Mqo.webp"></noscript></div>
+<div><img data-src="https://f03-wt.chapt.top/comk-w/comick/00-isekai-meikyuu-de-harem-wo/1/2-yejR.webp" alt="3 Chapter 1"></div></div>)HTML";
+    const std::string pres = call("page_urls", "{\"html\":\"" + esc(reader) + "\"}");
+    CHECK(pres.find("\"pages\":[\"https://f03-wt.chapt.top/comk-w/comick/00-isekai-meikyuu-de-harem-wo/1/1-Mqo.webp\",\"https://f03-wt.chapt.top/comk-w/comick/00-isekai-meikyuu-de-harem-wo/1/2-yejR.webp\"]") != std::string::npos);
+    CHECK(pres.find("/comk/offer/") == std::string::npos);
+
+    // Tag chips: href slug + printed label, sorted, and the slug map survives
+    // for search()'s tag filter.
+    const std::string allmanga = R"HTML(<a href="/manga-tag/isekai"><button type="button" class="abutton">  #Isekai </button> </a>
+<a href="/manga-tag/action"><button type="button" class="abutton">  #Action </button> </a>
+<a href="/manga-tag/martial-arts"><button type="button" class="abutton">  #Martial Arts </button> </a>)HTML";
+    const std::string gres = call("genre_rows", "{\"html\":\"" + esc(allmanga) + "\"}");
+    CHECK(gres.find("\"names\":[\"Action\",\"Isekai\",\"Martial Arts\"]") != std::string::npos);
+    CHECK(gres.find("\"Martial Arts\":\"martial-arts\"") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_godacomic.db", ec);
+}
+
+// linkmanga: WordPress Madara behind Cloudflare. The autocomplete feed answers
+// JSON to plain curl (title + url only); the SERP page carries cards, a count
+// heading and a pager; chapter rows print "chapter 40.2" and a
+// "December 10, 2026" date; reader srcs print with leading tabs/newlines.
+TEST_CASE("linkmanga: feed rows, SERP cards, chapter rows, detail, pages, genres") {
+    LogSetup ls;
+    Store store("test_linkmanga.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto esc = [](const std::string& s) {
+        std::string o;
+        for (const char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; }
+            if (c == '\n') { o += "\\n"; continue; }
+            if (c == '\t') { o += "\\t"; continue; }
+            o += c;
+        }
+        return o;
+    };
+    const auto call = [&](const std::string& method, const std::string& params) {
+        const std::string res = host.call("linkmanga", method, params);
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+
+    // Autocomplete feed: {success, data:[{title,url,type}]}; the slug is the
+    // url's last segment.
+    const std::string feed = R"JSON({"success":true,"data":[
+{"title":"Isekai Demo Bunan ni Ikitai Shoukougun","url":"https:\/\/linkmanga.com\/manga\/isekai-demo-bunan-ni-ikitai-shoukougun-2\/","type":"manga"},
+{"title":"Dungeon House","url":"https:\/\/linkmanga.com\/manga\/dungeon-house\/","type":"manga"}]})JSON";
+    const std::string fres = call("feed_rows", "{\"doc\":" + feed + "}");
+    CHECK(fres.find("\"slug\":\"isekai-demo-bunan-ni-ikitai-shoukougun-2\"") != std::string::npos);
+    CHECK(fres.find("\"name\":\"Isekai Demo Bunan ni Ikitai Shoukougun\"") != std::string::npos);
+    CHECK(fres.find("\"slug\":\"dungeon-house\"") != std::string::npos);
+
+    // SERP: 10 cards per page, the heading count, the pager's last link.
+    const std::string serp = R"HTML(<div class="c-search-header__wrapper"><h1> 10 RESULTS FOR "ISEKAI" </h1></div>
+<div class="row c-tabs-item__content">
+<div class="tab-thumb c-image-hover"><a href="https://linkmanga.com/manga/isekai-demo-bunan-ni-ikitai-shoukougun-2/" title="Isekai Demo Bunan">
+<img width="193" height="278" src="https://linkmanga.com/wp-content/uploads/images/cover-10023-193x278.jpg"></a></div>
+<div class="tab-summary"><div class="post-title"><h3 class="h4"><a href="https://linkmanga.com/manga/isekai-demo-bunan-ni-ikitai-shoukougun-2/">Isekai Demo Bunan ni Ikitai Shoukougun</a></h3></div></div></div>
+<nav class="navigation paging-navigation"><div class="nav-links">
+<div class="nav-previous"><a href="https://linkmanga.com/page/2/?s=isekai&#038;post_type=wp-manga">Older Posts</a></div>
+<div class="nav-previous"><a href="https://linkmanga.com/page/3/?s=isekai">Older Posts</a></div></div></nav>)HTML";
+    const std::string cres = call("card_rows", "{\"html\":\"" + esc(serp) + "\"}");
+    CHECK(cres.find("\"slug\":\"isekai-demo-bunan-ni-ikitai-shoukougun-2\"") != std::string::npos);
+    CHECK(cres.find("\"name\":\"Isekai Demo Bunan ni Ikitai Shoukougun\"") != std::string::npos);
+    CHECK(cres.find("cover-10023-193x278.jpg") != std::string::npos);
+    CHECK(call("total_of", "{\"html\":\"" + esc(serp) + "\"}").find("\"total\":10") != std::string::npos);
+
+    // Chapter rows: printed label is the number source (40.2 survives, and a
+    // titled row keeps its number), the row date is "%B %d, %Y".
+    const std::string chaps = R"HTML(<ul class="main version-chap">
+<li class="wp-manga-chapter  "><a href="https://linkmanga.com/manga/isekai-demo-bunan-ni-ikitai-shoukougun-2/ch-040-2/">
+									chapter 40.2								</a>
+<span class="chapter-release-date"><i>December 10, 2026</i></span></li>
+<li class="wp-manga-chapter  "><a href="https://linkmanga.com/manga/tatoeba-last-dungeon/ch-001/">
+									chapter 1 - Lloyd wants to become a Soldier								</a>
+<span class="chapter-release-date"><i>December 10, 2026</i></span></li></ul>)HTML";
+    const std::string rres = call("chapter_rows", "{\"html\":\"" + esc(chaps) + "\"}");
+    CHECK(rres.find("\"number\":40.2") != std::string::npos);
+    CHECK(rres.find("\"number\":1") != std::string::npos);
+    CHECK(rres.find("\"title\":\"chapter 1 - Lloyd wants to become a Soldier\"") != std::string::npos);
+    CHECK(rres.find("\"release_at\":1796860800") != std::string::npos); // 2026-12-10 UTC midnight
+
+    // Detail: h1 title, summary_image cover, author, genre links, synopsis.
+    const std::string detail = R"HTML(<div class="post-title"><h1> Isekai Demo Bunan ni Ikitai Shoukougun </h1></div>
+<div class="summary_image"><a href="https://linkmanga.com/manga/isekai-demo-bunan-ni-ikitai-shoukougun-2/">
+<img width="193" height="278" src="https://linkmanga.com/wp-content/uploads/images/cover-10023-193x278.jpg"></a></div>
+<div class="post-content_item"><div class="summary-heading"><h5> Author(s) </h5></div><div class="summary-content"><div class="author-content">
+<a href="https://linkmanga.com/manga-author/antai/" rel="tag">Antai</a></div></div></div>
+<div class="post-content_item"><div class="summary-heading"><h5> Genre(s) </h5></div><div class="summary-content"><div class="genres-content">
+<a href="https://linkmanga.com/manga-genre/action/" rel="tag">Action</a>, <a href="https://linkmanga.com/manga-genre/fantasy/" rel="tag">Fantasy</a></div></div></div>
+<div class="post-status"><div class="post-content_item"><div class="summary-heading"><h5> Status </h5></div><div class="summary-content"> OnGoing </div></div></div>
+<div class="description-summary"><div class="summary__content show-more"><p>Undeerstandiing iis Strongeer than a Sword!</p></div></div>)HTML";
+    const std::string dres = call("detail_fields", "{\"html\":\"" + esc(detail) + "\"}");
+    CHECK(dres.find("\"name\":\"Isekai Demo Bunan ni Ikitai Shoukougun\"") != std::string::npos);
+    CHECK(dres.find("\"status\":\"Ongoing\"") != std::string::npos);
+    CHECK(dres.find("\"author\":\"Antai\"") != std::string::npos);
+    CHECK(dres.find("\"tags\":[\"Action\",\"Fantasy\"]") != std::string::npos);
+    CHECK(dres.find("cover-10023-193x278.jpg") != std::string::npos);
+    CHECK(dres.find("Undeerstandiing iis Strongeer") != std::string::npos);
+
+    // Reader: the src prints with tabs/newlines around it (trimmed here), and
+    // duplicates collapse.
+    const std::string reader = R"HTML(<div class="reading-content">
+<div class="page-break no-gaps"><img id="image-0" src="
+			https://linkmanga.com/wp-content/uploads/WP-manga/data/manga_6b1ac7d2d44be/ch-001/b20190304_18b225_1231.jpg" class="wp-manga-chapter-img"></div>
+<div class="page-break no-gaps"><img id="image-1" src="
+			https://linkmanga.com/wp-content/uploads/WP-manga/data/manga_6b1ac7d2d44be/ch-001/b20190304_185225_1190.jpg" class="wp-manga-chapter-img"></div>
+<div class="page-break no-gaps"><img id="image-1b" src="
+			https://linkmanga.com/wp-content/uploads/WP-manga/data/manga_6b1ac7d2d44be/ch-001/b20190304_185225_1190.jpg" class="wp-manga-chapter-img"></div>
+<img src="https://linkmanga.com/wp-content/themes/linkmanga/images/logo.png" class="site-logo"></div>)HTML";
+    const std::string pres = call("page_urls", "{\"html\":\"" + esc(reader) + "\"}");
+    CHECK(pres.find("\"pages\":[\"https://linkmanga.com/wp-content/uploads/WP-manga/data/manga_6b1ac7d2d44be/ch-001/b20190304_18b225_1231.jpg\",\"https://linkmanga.com/wp-content/uploads/WP-manga/data/manga_6b1ac7d2d44be/ch-001/b20190304_185225_1190.jpg\"]") != std::string::npos);
+    CHECK(pres.find("site-logo") == std::string::npos);
+
+    // Advanced-search genre checkboxes: the served HTML prints " />", the
+    // browser-serialized DOM drops it, so both shapes parse.
+    const std::string adv = R"HTML(<form class="search-advanced-form">
+<div class="checkbox col-6"><input id="action" value="action" name="genre[]" type="checkbox" />
+<label for="action"> Action </label></div>
+<div class="checkbox col-6"><input id="romance" value="romance" name="genre[]" type="checkbox">
+<label for="romance"> Romance </label></div></form>)HTML";
+    CHECK(call("genre_rows", "{\"html\":\"" + esc(adv) + "\"}").find("\"names\":[\"Action\",\"Romance\"]") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_linkmanga.db", ec);
+}
+
 // kappabeast: the site keys titles by slug but its content API filters on
 // documentId, so a saved id of either shape must normalize to the slug. The
 // reader rewrites blogger's /s<w>/ to /s0/ for full resolution; stored page

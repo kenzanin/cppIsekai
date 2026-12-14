@@ -1,0 +1,18 @@
+{
+  "id": "linkmanga",
+  "name": "Linkmanga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "contract_version": 1,
+  "site_url": "https://linkmanga.com",
+  "website": "https://linkmanga.com",
+  "verify_url": "https://linkmanga.com/",
+  "image_referer": "https://linkmanga.com/",
+  "logo": "logo.png",
+  "thumb_ratio": 0.694,
+  "paginates": true,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "timeout": 60,
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+}

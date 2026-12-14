@@ -1,0 +1,1 @@
+Add Lua plugins for manhuascans.org (GodaComic) and linkmanga.com: HTML/Astro scraping for search, detail, chapters, reader pages and tag chips on the first; a Cloudflare-gated WordPress Madara site where an open autocomplete JSON feed covers search and the app browser clears the challenge for detail, chapters and reader pages on the second.
