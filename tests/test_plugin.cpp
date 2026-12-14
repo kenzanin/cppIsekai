@@ -1310,6 +1310,19 @@ TEST_CASE("godacomic: cards, chapter rows, detail fields, pages and tag chips") 
     CHECK(call("ch_key", "{\"id\":\"38:41489\",\"slug\":\"dungeon-odyssey\",\"number\":100}")
               .find("\"value\":\"dungeon-odyssey|100\"") != std::string::npos);
 
+    // A dead mirror with no fallback must NOT persist urls that tarpit every
+    // /cache/img for 30s: the reader shows 'No pages.' instead of freezing.
+    const std::string live = call("fallback_pages",
+                                  "{\"pages\":[\"https://m/1.webp\"],\"alive\":true,\"alt\":null}");
+    CHECK(live.find("\"pages\":[\"https://m/1.webp\"]") != std::string::npos);
+    const std::string swapped = call("fallback_pages",
+                                     "{\"pages\":[\"https://m/1.webp\"],\"alive\":false,"
+                                     "\"alt\":[\"https://c/1.webp#ref=x\"]}");
+    CHECK(swapped.find("\"pages\":[\"https://c/1.webp#ref=x\"]") != std::string::npos);
+    const std::string dead = call("fallback_pages",
+                                  "{\"pages\":[\"https://m/1.webp\"],\"alive\":false,\"alt\":null}");
+    CHECK(dead.find("\"pages\":[]") != std::string::npos);
+
     std::error_code ec;
     std::filesystem::remove("test_godacomic.db", ec);
 }

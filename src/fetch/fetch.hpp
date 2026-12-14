@@ -31,6 +31,7 @@ struct Request {
     // Per-plugin profile pin from the manifest; wins over `profile`.
     std::string tls_profile;
     bool follow_redirects = true; // wreq follows up to 5; kept for callers
+    bool no_retry = false;        // transport failure fails once (dead image hosts)
     std::int64_t max_body = 0;    // 0 = untruncated
 };
 

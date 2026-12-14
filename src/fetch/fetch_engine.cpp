@@ -561,7 +561,7 @@ Result engine_fetch(const Request& req, std::string_view profile, const std::str
         }
         out.error = take_error();
         // Keep-alive makes this rare; one retry on an idempotent request.
-        if (attempt >= 1 || method != "GET") {
+        if (req.no_retry || attempt >= 1 || method != "GET") {
             return out;
         }
     }

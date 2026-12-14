@@ -26,13 +26,10 @@ return function(params)
   if #pages == 0 then
     return { ok = false, error = "pages: no images for " .. url }
   end
-  if c.alive(pages[1]) then
-    return { ok = true, data = pages }
-  end
+  local alive = c.alive(pages[1])
   local slug, number = (host.storage.get("ch:" .. id) or ""):match("^(.-)|([%d.]+)$")
-  local alt = slug and c.comick_pages(slug, tonumber(number))
-  if alt then
-    return { ok = true, data = alt }
-  end
-  return { ok = true, data = pages } -- mirror dead and no fallback: let the host retry
+  local alt = (not alive and slug) and c.comick_pages(slug, tonumber(number)) or nil
+  -- No working source yields NO urls: a dead mirror persisted in chapter_pages
+  -- is served verbatim and tarpits every /cache/img; empty renders 'No pages.'
+  return { ok = true, data = c.fallback_pages(pages, alive, alt) }
 end

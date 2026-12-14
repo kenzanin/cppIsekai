@@ -33,6 +33,11 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         const plugin::Host::ImageFetch ifx = plugins.image_fetch(plugin);
         fetch::Request rq;
         rq.url = url;
+        // A dead image host can accept the connection and never answer (CF
+        // tarpit), so bound page-image waits well below the global 30s plugin
+        // timeout: the reader shows a failed image instead of freezing.
+        rq.timeout_ms = 8000;
+        rq.no_retry = true; // a dead host gets ONE short wait, not engine retry x2
         rq.profile = ifx.profile; // manifest pin; empty -> engine default
         // CF challenge zones mint httpOnly cookies in the host browser; the
         // image fetch shares the plugin jar so cf_clearance keeps working.
@@ -56,6 +61,12 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         };
         if (r.error.empty() && img_looks_image(r.status, content_type(r))) {
             return r.body;
+        }
+        // No response at all (timeout/reset): the plain retry would only repeat
+        // the same dead wait, so fail once. The retry below is for a RESPONSE
+        // that was a bot interstitial, which a transport error never is.
+        if (!r.error.empty()) {
+            return std::nullopt;
         }
         // Browser-fingerprinted requests get a bot/hotlink interstitial from some
         // edges (uploads.mangadex.org answers 200 text/html to a Chrome profile),

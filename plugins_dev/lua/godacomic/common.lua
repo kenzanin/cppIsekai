@@ -136,6 +136,19 @@ local function series_url(slug)
   return SITE .. "/manga/" .. tostring(slug)
 end
 
+-- Source choice for a parsed page list: a live mirror stands; a dead one swaps
+-- in the fallback; with neither, return NO urls -- persisting dead ones would
+-- serve them verbatim from chapter_pages and tarpit every /cache/img.
+local function fallback_pages(pages, alive, alt)
+  if alive then
+    return pages
+  end
+  if alt then
+    return alt
+  end
+  return {}
+end
+
 -- True when \p u answers image bytes to a one-byte Range GET: cheap probe
 -- (CF tarpits a dead mirror until its own 60s 504, so the probe gives up
 -- early and calls that dead too).
@@ -197,6 +210,7 @@ return {
   page_urls = page_urls,
   genre_rows = genre_rows,
   series_url = series_url,
+  fallback_pages = fallback_pages,
   alive = alive,
   comick_pages = comick_pages,
 }

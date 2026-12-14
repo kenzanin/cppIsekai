@@ -97,6 +97,18 @@ local function ch_key_parse(v)
   return tostring(v or ""):match("^(.-)|([%d.]+)$")
 end
 
+-- Source choice: live mirror stands, dead mirror swaps in the fallback, and
+-- with neither NO urls are returned (dead urls would tarpit /cache/img).
+local function fallback_pages(pages, alive, alt)
+  if alive then
+    return pages
+  end
+  if alt then
+    return alt
+  end
+  return {}
+end
+
 function handle(req)
   local p = req.params or {}
   if req.method == "card_rows" then
@@ -126,6 +138,9 @@ function handle(req)
   if req.method == "ch_key_parse" then
     local slug, number = ch_key_parse(p.value)
     return { ok = true, data = { slug = slug, number = number } }
+  end
+  if req.method == "fallback_pages" then
+    return { ok = true, data = { pages = fallback_pages(p.pages, p.alive, p.alt) } }
   end
   return { ok = false, error = "unknown method" }
 end
