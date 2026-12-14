@@ -77,12 +77,26 @@ inline ImgFragments img_split_fragments(std::string_view raw) {
 /** \brief True when a fetch answer carries image bytes: a 2xx whose
  *  content-type is an image type (absent counts as unknown, not a refusal).
  *  Some edges answer a bot/hotlink interstitial with 200 text/html, which the
- *  image fetch retries instead of storing. */
-inline bool img_looks_image(long status, std::string_view content_type) {
+ *  image fetch retries instead of storing. Packed/range-sliced images (the
+ *  reimanga .rpk chapters) arrive as application/octet-stream, so that type
+ *  is accepted only when \p body carries a known image magic. Other types
+ *  are never sniffed: a `text/html` interstitial stays a refusal. */
+inline bool img_looks_image(long status, std::string_view content_type, std::string_view body = {}) {
     if (status < 200 || status >= 300) {
         return false;
     }
-    return content_type.empty() || content_type.starts_with("image/");
+    if (content_type.empty() || content_type.starts_with("image/")) {
+        return true;
+    }
+    if (!content_type.starts_with("application/octet-stream") &&
+        !content_type.starts_with("binary/octet-stream")) {
+        return false;
+    }
+    if (body.starts_with("RIFF") || body.starts_with("\x89PNG") || body.starts_with("\xFF\xD8\xFF") ||
+        body.starts_with("GIF8")) {
+        return true;
+    }
+    return body.size() >= 12 && body.substr(4, 4) == "ftyp"; // AVIF/HEIF ISO-BMFF box
 }
 
 // Status / body / mime of the /cache/img answer.

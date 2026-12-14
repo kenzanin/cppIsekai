@@ -224,3 +224,17 @@ TEST_CASE("img_looks_image rejects a 2xx interstitial, accepts real bytes") {
     // uploads.mangadex.org: 200 text/html bot/hotlink challenge
     CHECK_FALSE(img_looks_image(200, "text/html"));
 }
+
+TEST_CASE("img_looks_image sniffs octet-stream packed/Range bodies") {
+    const std::string webp = "RIFF\x00\x00\x00\x00WEBP", png = "\x89PNG\r\n\x1a\n", jpg = "\xFF\xD8\xFF\xE0";
+    CHECK(img_looks_image(206, "application/octet-stream", webp));
+    CHECK(img_looks_image(206, "binary/octet-stream", png));
+    CHECK(img_looks_image(200, "application/octet-stream", jpg));
+    CHECK(img_looks_image(200, "application/octet-stream", "GIF89a"));
+    const std::string avif("\x00\x00\x00\x18" "ftypavif", 12);
+    CHECK(img_looks_image(200, "application/octet-stream", avif));
+    CHECK_FALSE(img_looks_image(200, "application/octet-stream", "<html>challenge</html>"));
+    CHECK_FALSE(img_looks_image(200, "application/octet-stream")); // 2-arg callers stay strict
+    CHECK_FALSE(img_looks_image(200, "text/html", webp)); // a lie in the header never gets sniffed
+    CHECK_FALSE(img_looks_image(404, "application/octet-stream", webp));
+}

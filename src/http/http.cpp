@@ -59,7 +59,7 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             const auto it = res.headers.find("content-type");
             return it == res.headers.end() ? std::string{} : it->second;
         };
-        if (r.error.empty() && img_looks_image(r.status, content_type(r))) {
+        if (r.error.empty() && img_looks_image(r.status, content_type(r), r.body)) {
             return r.body;
         }
         // No response at all (timeout/reset): the plain retry would only repeat
@@ -82,7 +82,7 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             honest.headers.emplace_back("Range", "bytes=" + range);
         }
         const fetch::Result r2 = fetch::sync(honest, proxy);
-        if (r2.error.empty() && img_looks_image(r2.status, content_type(r2))) {
+        if (r2.error.empty() && img_looks_image(r2.status, content_type(r2), r2.body)) {
             return r2.body;
         }
         return std::nullopt;
