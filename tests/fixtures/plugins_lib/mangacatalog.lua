@@ -1,0 +1,1 @@
+../../../plugins_dev/lib/mangacatalog.lua

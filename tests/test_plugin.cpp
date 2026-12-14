@@ -1831,6 +1831,40 @@ TEST_CASE("theme engines: page extraction, generation detection, monochrome ids"
     // negative controls: the grid selector must not fire on a hash page
     CHECK(call("catalog_gen", "{\"html\":\"" + esc(hash) + "\"}").find("blue-lock") == std::string::npos);
 
+    // Table row metadata readopm regression: the href carries ww7, so the
+    // host's first-number fallback would number EVERY row 7. The row's <td>
+    // text is authoritative for number, title and release date.
+    const std::string opm_row = "One Punch Man Chapter 245 Dec 03, 2026 Read";
+    const auto opm = call("catalog_table_row", "{\"row\":\"" + esc(opm_row) + "\"}");
+    CHECK(opm.find("\"number\":245") != std::string::npos);
+    CHECK(opm.find("\"title\":\"One Punch Man Chapter 245\"") != std::string::npos);
+    CHECK(opm.find("\"release_at\":\"2026-12-03\"") != std::string::npos);
+    const std::string opm_zero = "One Punch Man Chapter 001 Jan 02, 2026 Read";
+    const auto oz = call("catalog_table_row", "{\"row\":\"" + esc(opm_zero) + "\"}");
+    CHECK(oz.find("\"number\":1") != std::string::npos);
+    CHECK(oz.find("\"release_at\":\"2026-01-02\"") != std::string::npos);
+    const std::string no_date = "Berserk Chapter 386 Read";
+    const auto nd = call("catalog_table_row", "{\"row\":\"" + esc(no_date) + "\"}");
+    CHECK(nd.find("\"number\":386") != std::string::npos);
+    CHECK(nd.find("\"release_at\":0") != std::string::npos);
+    // A row with no chapter number must NOT borrow one from the date
+    // ("Bonus Chapter: Sonic" + Aug 02, 2018 used to become chapter 2). Lua
+    // nil drops the key entirely, so assert absence.
+    const std::string bonus = "One Punch Man Bonus Chapter: Sonic Aug 02, 2018 Read";
+    const auto bo = call("catalog_table_row", "{\"row\":\"" + esc(bonus) + "\"}");
+    CHECK(bo.find("\"number\"") == std::string::npos);
+    CHECK(bo.find("\"release_at\":\"2018-08-02\"") != std::string::npos);
+    CHECK(bo.find("\"title\":\"One Punch Man Bonus Chapter: Sonic\"") != std::string::npos);
+
+    // Href fallback (rows with no number) must read the slug, not the host:
+    // ww7.readopm.com makes the host's first-number rule return 7.
+    CHECK(call("catalog_href_num", "{\"href\":\"https://ww7.readopm.com/chapter/one-punch-man-chapter-245/\"}")
+              .find("\"data\":245") != std::string::npos);
+    // chapter_num reads the chapter marker's number; a trailing -5 suffix is
+    // not a decimal (site prints the same chapter as 78).
+    CHECK(call("catalog_href_num", "{\"href\":\"https://ww7.readopm.com/chapter/one-punch-man-chapter-078-5/\"}")
+              .find("\"data\":78") != std::string::npos);
+
     // MangaCatalog pages: generation picked by marker, lazy urls resolved.
     const std::string js_page = R"HTML(<div class="js-pages-container"><img src="https://cdn.example/1.jpg" class="mb-3 mx-auto js-page" alt="Blue Lock Chapter 371 - Page 1"><img data-src="https://cdn.example/2.jpg" src="data:image/gif" class="mb-3 mx-auto js-page lazy-load" alt="Page 2"></div>)HTML";
     const std::string pi_page = R"HTML(<div class="pages text-center"><img class="pages__img" src="https://cdn.example/1.jpeg" alt="Page 1"><img class="pages__img lazy-load" src="data:image/gif" data-src="https://cdn.example/2.jpeg" alt="Page 2"></div>)HTML";

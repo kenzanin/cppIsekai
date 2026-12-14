@@ -4,6 +4,10 @@
 --   * the site-chrome denylist (header art is not page 1),
 --   * generation auto-detection (grid/hash/table selectors are exclusive),
 --   * Monochrome's chapter-id round trip (manga~chapter~version~length).
+-- The table-row parser is required from the real lib (not copied) so a drift in
+-- number/title/date extraction fails the suite. The lib installs a global
+-- `handle`; this fixture defines its own below, so that one wins.
+local catalog = require("mangacatalog")
 local function img_url(tag)
   for _, pat in ipairs({ 'data%-src="([^"]+)"', 'data%-lazy%-src="([^"]+)"', 'srcset="([^",%s]+)', 'src="([^"]+)"' }) do
     local u = tag:match(pat)
@@ -120,6 +124,15 @@ function handle(req)
   local p = req.params or {}
   if req.method == "solo_pages" then
     return { ok = true, data = solo_pages(p.html or "") }
+  end
+  if req.method == "catalog_table_row" then
+    return { ok = true, data = catalog.table_row_meta(tostring(p.row or "")) }
+  end
+  if req.method == "catalog_href_num" then
+    -- same fallback rule as plugins_dev/lib/mangacatalog.lua chapters()
+    local href = tostring(p.href or "")
+    local slug = href:match("([^/]+)/*$") or href
+    return { ok = true, data = host.text.chapter_num(slug) }
   end
   if req.method == "catalog_gen" then
     local gen, hrefs = catalog_gen(p.html or "")

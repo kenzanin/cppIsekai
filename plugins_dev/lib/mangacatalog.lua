@@ -36,6 +36,23 @@ local function clean(s)
   return host.text.clean(tostring(s or ""))
 end
 
+-- Table-generation rows print the label and the date in sibling <td>s while
+-- the anchor says only "Read". Never derive the number from the href: the
+-- host's first-number fallback then picks the "7" in ww7.readopm.com and every
+-- chapter becomes 7. Date layout here is "%b %d, %Y" (Dec 03, 2026).
+-- number is nil when the row text carries none ("Bonus Chapter: Sonic"): the
+-- date must never be parsed as the chapter number, so the caller keeps the
+-- href fallback for those rows.
+local function table_row_meta(raw)
+  local row = clean(raw)
+  local iso = row:match("%a+ %d+, %d+") or row:match("%a+ %d+ %d+") or ""
+  local release_at = iso ~= "" and (host.text.date_to_iso(iso) or 0) or 0
+  local head = clean(row:match("^(.-)%s+%a+ %d+, %d+") or row)
+  head = clean(head:gsub("Read%s*$", ""))
+  local num = host.text.chapter_num(head)
+  return { number = num, title = head ~= "" and head or ("Chapter " .. tostring(num or 0)), release_at = release_at }
+end
+
 -- First real url in an <img> tag: lazy variants win over the data: placeholder.
 local function img_url(tag)
   for _, pat in ipairs({ 'data%-src="([^"]+)"', 'srcset="([^",%s]+)', 'src="([^"]+)"' }) do
@@ -185,21 +202,31 @@ methods.chapters = function(params)
   end
 
   local out, seen = {}, {}
+  -- Row text is only usable when it lines up 1:1 with the anchors; a table with
+  -- rows lacking a Read button would otherwise shift every number by one.
+  local rows = {}
+  if sel == "tbody > tr a.btn-primary" then
+    local cand = host.html.select(body, "tbody > tr") or {}
+    if #cand == #hrefs then
+      rows = cand
+    end
+  end
   for i, href in ipairs(hrefs) do
     local id = href
     if not seen[id] then
       seen[id] = true
       local raw_label = clean(labels[i] or "")
       local label, tail = mangalabel.split(raw_label)
-      local num = host.text.chapter_num(label)
-      if num == nil then
-        num = host.text.chapter_num(href) or 0
-      end
+      local meta = sel == "tbody > tr a.btn-primary" and rows[i] and table_row_meta(rows[i]) or nil
+      -- Fallback number from the href SLUG, never the whole url: the host's
+      -- first-number rule would grab the "7" in ww7.readopm.com.
+      local slug = href:match("([^/]+)/*$") or href
+      local num = meta and meta.number or host.text.chapter_num(label) or host.text.chapter_num(slug) or 0
       out[#out + 1] = {
         id = id,
         number = tonumber(num) or 0,
-        title = label ~= "" and label or ("Chapter " .. tostring(num)),
-        release_at = tail ~= "" and mangalabel.release_at(tail, host.now()) or 0,
+        title = meta and meta.title or (label ~= "" and label or ("Chapter " .. tostring(num))),
+        release_at = meta and meta.release_at or (tail ~= "" and mangalabel.release_at(tail, host.now()) or 0),
         pages = 0,
       }
     end
@@ -265,6 +292,10 @@ local M = {
   genres = methods.genres,
 }
 
+function M.table_row_meta(raw)
+  return table_row_meta(raw)
+end
+
 function handle(req)
   local fn = M[req.method]
   if not fn then
@@ -272,3 +303,5 @@ function handle(req)
   end
   return fn(req.params or {})
 end
+
+return M
