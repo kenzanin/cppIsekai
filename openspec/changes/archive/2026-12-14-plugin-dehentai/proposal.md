@@ -1,0 +1,1 @@
+Add a Lua plugin for app.dehentai.com derived from tmp/dehentai.har. The HAR captured only SPA shell + JS bundles; the real data API was recovered from the bundles (api.dehentai.com/v1) and verified live: search/title/tags, detail, pages and tags endpoints all answer 200 with a Referer header. Ship search, detail, chapters, pages and genres.

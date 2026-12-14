@@ -1009,6 +1009,34 @@ TEST_CASE("credit line: first status segment wins, age gate and byline ignored")
     std::filesystem::remove("test_creditstatus.db", ec);
 }
 
+// dehentai: API cover paths are host-relative and tags are pipe-separated.
+// Verbatim helper blocks from plugins_dev/lua/dehentai/common.lua.
+TEST_CASE("dehentai: cover host prefix and pipe-separated tags") {
+    LogSetup ls;
+    Store store("test_dehentai.db");
+    plugin::Host host(test_conf());
+    host.load_all(store);
+
+    const auto cover_of = [&](const std::string& book) {
+        const std::string res = host.call("dehentai", "cover_of", "{\"book\":" + book + "}");
+        CHECK_MESSAGE(res.find("\"ok\":true") != std::string::npos, res);
+        return res;
+    };
+    CHECK(cover_of(R"({"cover":"/2026/12/a.jpg","host":"https://media.dehentai.com"})")
+              .find(R"("cover":"https://media.dehentai.com/2026/12/a.jpg")") != std::string::npos);
+    CHECK(cover_of(R"({"cover":"/x.jpg"})")
+              .find(R"("cover":"https://media.dehentai.com/x.jpg")") != std::string::npos);
+    CHECK(cover_of(R"({"cover":"https://other/x.jpg"})")
+              .find(R"("cover":"https://other/x.jpg")") != std::string::npos);
+    CHECK(cover_of("{}").find(R"("cover":"")") != std::string::npos);
+
+    const std::string tags = host.call("dehentai", "split_tags", R"({"tags":"a|b||c|"})");
+    CHECK(tags.find(R"("tags":["a","b","c"])") != std::string::npos);
+
+    std::error_code ec;
+    std::filesystem::remove("test_dehentai.db", ec);
+}
+
 // kappabeast: the site keys titles by slug but its content API filters on
 // documentId, so a saved id of either shape must normalize to the slug. The
 // reader rewrites blogger's /s<w>/ to /s0/ for full resolution; stored page
