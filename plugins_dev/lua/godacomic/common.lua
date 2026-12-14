@@ -160,38 +160,73 @@ local function alive(u)
   return res ~= nil and (res.status == 200 or res.status == 206)
 end
 
+-- Search words for the comick fallback. The disambiguation prefix differs
+-- per site (godacomic "00-01-", comick "03-"), so stripping it and turning
+-- dashes into spaces finds the same release in /api/search.
+local function comick_query(slug)
+  return (tostring(slug):gsub("^%d+%-", ""):gsub("%-", " "))
+end
+
+-- Chapter number -> hid from a comick chapter-list payload.
+local function comick_hid(list, number)
+  for _, c in ipairs((list and list.data) or {}) do
+    if type(c) == "table" and tonumber(c.chap) == number then
+      return c.hid
+    end
+  end
+  return nil
+end
+
 -- Fallback pages: the same release on comick.art, the upstream these chapters
--- come from. The godacomic slug may carry a "NN-" disambiguation prefix the
--- comick one does not, so both spellings are tried. Chapter number -> hid from
--- the chapter list, then the release's image list in reading order; the comick
--- CDN 403s without the comic page as referer, so each url pins it in `#ref=`.
+-- come from. Try the godacomic spelling and its prefix-stripped form first;
+-- if neither has the chapter, search comick by words and walk its hits until
+-- one has it (godacomic "00-01-" vs comick "03-" cannot be guessed locally).
+-- Each url pins the comic page as referer: the comick CDN 403s without it.
 local function comick_pages(slug, number)
   if slug == "" or number == nil then
     return nil
   end
   local num = string.format("%g", number)
-  for _, s in ipairs({ slug, (slug:gsub("^%d+%-", "")) }) do
-    local list = host.http.get_json(COMICK .. "/api/comics/" .. host.url_encode(s) ..
-      "/chapter-list?lang=en&chapOrder=asc&page=1", { timeout_ms = 30000 })
-    local hid
-    for _, c in ipairs((list and list.data) or {}) do
-      if type(c) == "table" and tonumber(c.chap) == number then
-        hid = c.hid
-        break
+  local tried = {}
+  local function try(s)
+    if s == "" or tried[s] then
+      return nil
+    end
+    tried[s] = true
+    local base = COMICK .. "/api/comics/" .. host.url_encode(s)
+    local hid = comick_hid(host.http.get_json(base ..
+      "/chapter-list?lang=en&chapOrder=asc&page=1", { timeout_ms = 20000 }), number)
+    if not hid then
+      return nil
+    end
+    local rel = host.http.get_json(base .. "/" .. hid .. "-chapter-" .. num .. "-en",
+      { timeout_ms = 20000 })
+    local ref = COMICK .. "/comic/" .. s
+    local out = {}
+    for _, img in ipairs(((rel or {}).chapter or {}).images or {}) do
+      if type(img) == "table" and img.url then
+        out[#out + 1] = tostring(img.url) .. "#ref=" .. ref
       end
     end
-    if hid then
-      local rel = host.http.get_json(COMICK .. "/api/comics/" .. host.url_encode(s) .. "/" ..
-        hid .. "-chapter-" .. num .. "-en", { timeout_ms = 30000 })
-      local ref = COMICK .. "/comic/" .. s
-      local out = {}
-      for _, img in ipairs(((rel or {}).chapter or {}).images or {}) do
-        if type(img) == "table" and img.url then
-          out[#out + 1] = tostring(img.url) .. "#ref=" .. ref
-        end
-      end
-      if #out > 0 then
+    return #out > 0 and out or nil
+  end
+  local stripped = slug:gsub("^%d+%-", "")
+  local out = try(slug) or try(stripped)
+  if out then
+    return out
+  end
+  local found = host.http.get_json(COMICK .. "/api/search?q=" ..
+    host.url_encode(comick_query(slug)), { timeout_ms = 15000 })
+  local n = 0
+  for _, c in ipairs((found and found.data) or {}) do
+    if type(c) == "table" and type(c.slug) == "string" then
+      out = try(c.slug)
+      if out then
         return out
+      end
+      n = n + 1
+      if n >= 6 then
+        break
       end
     end
   end
@@ -212,5 +247,7 @@ return {
   series_url = series_url,
   fallback_pages = fallback_pages,
   alive = alive,
+  comick_query = comick_query,
+  comick_hid = comick_hid,
   comick_pages = comick_pages,
 }

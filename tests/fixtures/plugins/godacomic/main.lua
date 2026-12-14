@@ -97,6 +97,21 @@ local function ch_key_parse(v)
   return tostring(v or ""):match("^(.-)|([%d.]+)$")
 end
 
+-- The comick fallback resolves a differently-prefixed slug through search;
+-- these two pure steps are the whole local decision (the rest is JSON HTTP).
+local function comick_query(slug)
+  return (tostring(slug):gsub("^%d+%-", ""):gsub("%-", " "))
+end
+
+local function comick_hid(list, number)
+  for _, c in ipairs((list and list.data) or {}) do
+    if type(c) == "table" and tonumber(c.chap) == number then
+      return c.hid
+    end
+  end
+  return nil
+end
+
 -- Source choice: live mirror stands, dead mirror swaps in the fallback, and
 -- with neither NO urls are returned (dead urls would tarpit /cache/img).
 local function fallback_pages(pages, alive, alt)
@@ -141,6 +156,12 @@ function handle(req)
   end
   if req.method == "fallback_pages" then
     return { ok = true, data = { pages = fallback_pages(p.pages, p.alive, p.alt) } }
+  end
+  if req.method == "comick_query" then
+    return { ok = true, data = { query = comick_query(p.slug) } }
+  end
+  if req.method == "comick_hid" then
+    return { ok = true, data = { hid = comick_hid(p.list, p.number) } }
   end
   return { ok = false, error = "unknown method" }
 end

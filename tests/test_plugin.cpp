@@ -1323,6 +1323,18 @@ TEST_CASE("godacomic: cards, chapter rows, detail fields, pages and tag chips") 
                                   "{\"pages\":[\"https://m/1.webp\"],\"alive\":false,\"alt\":null}");
     CHECK(dead.find("\"pages\":[]") != std::string::npos);
 
+    // Prefix drift: godacomic "00-01-..." and comick "03-..." never match
+    // by string equality, so the fallback searches by stripped slug words.
+    const std::string ryuu =
+        "00-01-ryuu-to-ayumu-nariagari-boukensha-dou";
+    const std::string query = call("comick_query", "{\"slug\":\"" + ryuu + "\"}");
+    CHECK(query.find("ryuu to ayumu nariagari boukensha dou") != std::string::npos);
+    CHECK(query.find("00-01-") == std::string::npos);
+    const std::string hid = call("comick_hid",
+        "{\"list\":{\"data\":[{\"chap\":\"1\",\"hid\":\"x\"},"
+        "{\"chap\":\"1.1\",\"hid\":\"xmVEJ\"}]},\"number\":1.1}");
+    CHECK(hid.find("\"hid\":\"xmVEJ\"") != std::string::npos);
+
     std::error_code ec;
     std::filesystem::remove("test_godacomic.db", ec);
 }
