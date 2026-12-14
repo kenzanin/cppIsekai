@@ -50,6 +50,25 @@ local function parse_chapter_id(s)
   return comic, slug, chslug
 end
 
+local function page_paths(html)
+  local out, seen, numeric = {}, {}, true
+  for path in tostring(html or ""):gmatch("chapters/%d+/%d+/%w[%w._-]*%.%a+") do
+    if not seen[path] then
+      seen[path] = true
+      if not path:match("/%d+%.%a+$") then
+        numeric = false
+      end
+      out[#out + 1] = path
+    end
+  end
+  if numeric then
+    table.sort(out, function(a, b)
+      return tonumber(a:match("/(%d+)%.%a+$")) < tonumber(b:match("/(%d+)%.%a+$"))
+    end)
+  end
+  return out
+end
+
 function handle(req)
   if req.method == "cover_of" then
     return { ok = true, data = { cover = cover_of(req.params.path) } }
@@ -72,6 +91,9 @@ function handle(req)
       out.error = slug
     end
     return { ok = true, data = out }
+  end
+  if req.method == "page_paths" then
+    return { ok = true, data = { paths = page_paths(req.params.html) } }
   end
   return { ok = false, error = "unknown method" }
 end

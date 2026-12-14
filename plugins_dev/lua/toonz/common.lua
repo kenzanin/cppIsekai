@@ -34,6 +34,29 @@ local function get_json(path)
   return doc, nil
 end
 
+-- The reader renders only one (paged) or the first few (vertical) images, but
+-- the Next.js RSC payload inside the HTML carries every chapter image filename.
+local function page_paths(html)
+  local out, seen, numeric = {}, {}, true
+  for path in tostring(html or ""):gmatch("chapters/%d+/%d+/%w[%w._-]*%.%a+") do
+    if not seen[path] then
+      seen[path] = true
+      if not path:match("/%d+%.%a+$") then
+        numeric = false
+      end
+      out[#out + 1] = path
+    end
+  end
+  -- ponytail: numeric stems are toonz's sortOrder; hash-named releases keep the
+  -- payload order. Extend with a real sortOrder parse if the site ever emits one.
+  if numeric then
+    table.sort(out, function(a, b)
+      return tonumber(a:match("/(%d+)%.%a+$")) < tonumber(b:match("/(%d+)%.%a+$"))
+    end)
+  end
+  return out
+end
+
 -- API cover paths are relative to /uploads/ (`covers/<slug>_thumb.webp`).
 local function cover_of(path)
   local p = tostring(path or "")
@@ -114,4 +137,5 @@ return {
   series_slug = series_slug,
   chapter_id = chapter_id,
   parse_chapter_id = parse_chapter_id,
+  page_paths = page_paths,
 }

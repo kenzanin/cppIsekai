@@ -1,0 +1,1 @@
+The toonz reader renders only the current page (paged mode) or the first pages (vertical mode), so the old `img[src^="/uploads/chapters/"]` harvest returned 1 page per chapter. The full image list is present in the Next.js RSC payload embedded in the HTML; harvest from that instead.

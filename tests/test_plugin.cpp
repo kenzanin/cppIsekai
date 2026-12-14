@@ -1066,6 +1066,16 @@ TEST_CASE("toonz: cover prefix, chapter id and genre names") {
         host.call("toonz", "genre_names", R"({"doc":{"genres":[{"name":"Action"},{"title":"Fantasy"}]}})");
     CHECK(genres.find(R"("names":["Action","Fantasy"])") != std::string::npos);
 
+    // The DOM renders 5, the RSC payload carries all 17 (here 3, out of order).
+    const std::string paths =
+        host.call("toonz", "page_paths",
+                  R"({"html":"<img src=\"/uploads/chapters/1011353/10140425/001.webp\"> chapters/1011353/10140425/003.webp chapters/1011353/10140425/001.webp chapters/1011353/10140425/002.webp"})");
+    CHECK(paths.find(R"("paths":["chapters/1011353/10140425/001.webp","chapters/1011353/10140425/002.webp","chapters/1011353/10140425/003.webp"])") != std::string::npos);
+
+    const std::string hash = host.call("toonz", "page_paths",
+                                       R"({"html":"chapters/1/2/abc.webp chapters/1/2/def.webp"})");
+    CHECK(hash.find(R"("paths":["chapters/1/2/abc.webp","chapters/1/2/def.webp"])") != std::string::npos);
+
     std::error_code ec2;
     std::filesystem::remove("test_toonz.db", ec2);
 }
