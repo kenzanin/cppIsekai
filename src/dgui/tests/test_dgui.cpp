@@ -1492,6 +1492,11 @@ TEST_CASE("fonts: Latin/icons face is merged with a CJK face so odd titles do no
     // title like "دەستپێکردنەوەی" draws boxes.
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x062F))); // د
     CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x06D5))); // ە
+    // Thai titles need their own merge; without it 'ความสามารถสั่งตาย' draws boxes.
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x0E01))); // ก
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x0E32))); // า
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x0E30))); // ะ
+    CHECK(font->IsGlyphInFont(static_cast<ImWchar>(0x0E38))); // ุ
 
     ImGui::DestroyContext();
 }

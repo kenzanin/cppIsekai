@@ -202,6 +202,26 @@ inline void init_style_and_fonts(float scale = 1.0f) {
             break;
         }
     }
+
+    // Thai titles are in none of the faces above. Merge Noto Sans Thai into the same
+    // font; ImGui does no shaping, so combining vowels/tone marks are sequential, but
+    // at least the glyphs render instead of boxes.
+    static constexpr const char* kThaiCandidates[] = {
+        "/usr/share/fonts/noto/NotoSansThai-Regular.ttf",
+        "/usr/share/fonts/win10/tahoma.ttf",
+    };
+    for (const char* path : kThaiCandidates) {
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) {
+            continue;
+        }
+        ImFontConfig merge;
+        merge.MergeMode = true;
+        merge.FontNo = 0;
+        if (io.Fonts->AddFontFromFileTTF(path, font_size, &merge) != nullptr) {
+            break;
+        }
+    }
 }
 
 /**

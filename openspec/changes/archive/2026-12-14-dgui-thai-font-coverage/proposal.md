@@ -1,0 +1,1 @@
+Thai-language manga titles (e.g. 'ความสามารถสั่งตายสุดโกง...') render as tofu boxes in the DGUI because the shared ImFont merges Latin/icons, CJK and Arabic faces but no Thai face. Merge an installed Noto Sans Thai face into the same ImFont so Thai glyphs are covered without a second PushFont.
