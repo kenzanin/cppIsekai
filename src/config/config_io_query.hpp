@@ -33,6 +33,8 @@ struct Describe {
     std::string section, key, full_key, doc, flag, env, def, value, source;
     Type type{};
     bool readonly{};
+    std::string options; // comma-separated allowed values ("" = free text)
+    bool restart{};      // a change needs a daemon restart
 };
 
 inline std::vector<Describe> describe(
@@ -54,6 +56,8 @@ inline std::vector<Describe> describe(
         d.def = e.def;
         d.type = e.type;
         d.readonly = e.readonly;
+        d.options = e.options;
+        d.restart = e.restart;
         d.value = e.def;
         d.source = "default";
         if (have_ini) {
@@ -87,6 +91,44 @@ inline std::vector<Describe> describe(
         out.push_back(std::move(d));
     }
     return out;
+}
+
+/** \brief The built-in fetch-profile choices, used when the ini sets no
+ *  `[plugin] fetch_profiles` list. */
+inline std::vector<std::string> fetch_profile_fallback() {
+    return {
+        "chrome99",  "chrome100", "chrome101", "chrome104",  "chrome107",  "chrome110",
+        "chrome116", "edge99",    "edge101",   "safari15_3", "safari15_5", "ff91esr",
+        "ff95",      "ff98",      "ff100",     "ff102",      "ff109",      "ff117",
+    };
+}
+
+/** \brief Dropdown feed for `plugin.fetch_profile`: the `[plugin]
+ *  fetch_profiles` ini list (comma-separated, whitespace trimmed), falling
+ *  back to \ref fetch_profile_fallback when the ini sets nothing. A UI-only
+ *  list, deliberately not a registry knob. */
+inline std::vector<std::string> fetch_profiles(const std::string& ini_path) {
+    CSimpleIniA ini;
+    std::vector<std::string> out;
+    if (ini.LoadFile(ini_path.c_str()) >= 0) {
+        if (const char* v = ini.GetValue("plugin", "fetch_profiles", nullptr)) {
+            std::string tok;
+            for (const char c : std::string(v)) {
+                if (c == ',') {
+                    if (!tok.empty()) {
+                        out.push_back(tok);
+                        tok.clear();
+                    }
+                } else if (c != ' ' && c != '\t') {
+                    tok += c;
+                }
+            }
+            if (!tok.empty()) {
+                out.push_back(tok);
+            }
+        }
+    }
+    return out.empty() ? fetch_profile_fallback() : out;
 }
 
 /** \brief POST /config body coercion: JSON object -> updates map in string

@@ -1,13 +1,5 @@
 <script>
 function settingsPage() {
-  const RESTART = new Set(['server.port', 'paths.library', 'paths.log_file', 'paths.data_dir', 'paths.templates_dir',
-                           'cache.cache_max_mb', 'cache.image_format', 'cache.cover_max_px', 'log.level', 'assets.path']);
-  const LIVE = new Set(['plugin.fetch_profile', 'update.interval_days', 'update.per_plugin_limit', 'update.request_delay_ms',
-                         'backup.interval_h', 'backup.keep']);
-  // fetch_profile options come from the ini ([plugin] fetch_profiles), surfaced as
-  // j.fetch_profiles; fall back to ENUMS if the server didn't send any.
-  const ENUMS = { 'cache.image_format': ['webp', 'avif', 'jxl', 'none'],
-                  'log.level': ['trace', 'debug', 'info', 'warning', 'error'] };
   return {
     knobs: [], fetchProfiles: [], dirty: {}, reveal: {}, loading: true, saving: false, err: '', note: '', restarting: false,
     clearingApi: false, clearingImg: false,
@@ -15,18 +7,18 @@ function settingsPage() {
       try {
         const j = await (await fetch('/config')).json();
         this.fetchProfiles = j.fetch_profiles || [];
-        this.knobs = (j.knobs || []).map(k => ({
-          ...k,
-          fullKey: k.fullKey,
-          restart: RESTART.has(k.fullKey),
-          live: LIVE.has(k.fullKey),
-        }));
+        this.knobs = j.knobs || [];
       } catch (e) { this.err = String(e); }
       this.loading = false;
     },
     sections() { return [...new Set(this.knobs.map(k => k.section))]; },
     sourceOf(k) { return k.source; },
-    enumOf(k) { return k.fullKey === 'plugin.fetch_profile' ? this.fetchProfiles : (ENUMS[k.fullKey] || null); },
+    // Dropdown choices: cache.image_format / log.level declare theirs in the
+    // registry (k.options); fetch_profile's list is the ini-fed feed.
+    enumOf(k) {
+      if (k.fullKey === 'plugin.fetch_profile') return this.fetchProfiles;
+      return k.options ? k.options.split(',') : null;
+    },
     readOnly(k) { return k.source === 'env' || k.source === 'flag' || k.readonly === true; },
     patched() {
       const out = {};

@@ -1520,11 +1520,11 @@ TEST_CASE("settings: /config projection keeps provenance and editable flags") {
     // Trimmed real envelope: one ini-owned knob, one env-owned knob, one readonly knob.
     const std::string body = R"({"ok":true,"fetch_profiles":["chrome116","edge101"],"knobs":[
       {"section":"cache","key":"image_format","fullKey":"cache.image_format","doc":"Stored image format",
-       "type":"str","value":"webp","source":"ini","readonly":false},
+       "type":"str","value":"webp","source":"ini","readonly":false,"options":"webp,avif,jxl,none","restart":true},
       {"section":"server","key":"port","fullKey":"server.port","doc":"TCP listen port",
-       "type":"int","value":"9000","source":"env","readonly":false},
+       "type":"int","value":"9000","source":"env","readonly":false,"options":"","restart":true},
       {"section":"assets","key":"path","fullKey":"assets.path","doc":"Asset zip",
-       "type":"str","value":"data/assets.zip","source":"default","readonly":true}]})";
+       "type":"str","value":"data/assets.zip","source":"default","readonly":true,"options":"","restart":false}]})";
     dgui::ConfigPage page;
     std::string err;
     REQUIRE(dgui::parse_config(body, page, err));
@@ -1534,10 +1534,12 @@ TEST_CASE("settings: /config projection keeps provenance and editable flags") {
     CHECK(page.knobs[0].numeric == false);
     CHECK(dgui::config_editable(page.knobs[0]));
     CHECK(dgui::config_enum(page, page.knobs[0]) == std::vector<std::string>{"webp", "avif", "jxl", "none"});
+    CHECK(page.knobs[0].restart); // registry flag rides the payload
 
     CHECK(page.knobs[1].numeric == true);
     CHECK(!dgui::config_editable(page.knobs[1])); // env layer wins; the UI must not offer an edit
     CHECK(!dgui::config_editable(page.knobs[2])); // readonly knob
+    CHECK(!page.knobs[2].restart);
 
     CHECK(dgui::config_enum(page, page.knobs[1]).empty()); // free text, not a dropdown
 }

@@ -123,6 +123,8 @@ struct ConfigKnob {
     std::string source;
     bool readonly = false;
     bool numeric = false;
+    std::string options; // comma-separated allowed values ("" = free text)
+    bool restart = false; // a change needs a daemon restart
 };
 
 /**
@@ -167,6 +169,8 @@ struct ConfigPage {
         k.value = json_str(row, "value");
         k.source = json_str(row, "source", "default");
         k.readonly = json_bool(row, "readonly", false);
+        k.options = json_str(row, "options");
+        k.restart = json_bool(row, "restart", false);
         k.numeric = k.type != "str";
         if (k.full_key.empty()) {
             continue;
@@ -193,13 +197,22 @@ struct ConfigPage {
     if (k.full_key == "plugin.fetch_profile") {
         return page.fetch_profiles;
     }
-    if (k.full_key == "cache.image_format") {
-        return {"webp", "avif", "jxl", "none"};
+    std::vector<std::string> out;
+    std::string tok;
+    for (const char c : k.options) {
+        if (c == ',') {
+            if (!tok.empty()) {
+                out.push_back(tok);
+                tok.clear();
+            }
+        } else {
+            tok += c;
+        }
     }
-    if (k.full_key == "log.level") {
-        return {"trace", "debug", "info", "warning", "error"};
+    if (!tok.empty()) {
+        out.push_back(tok);
     }
-    return {};
+    return out;
 }
 
 /**

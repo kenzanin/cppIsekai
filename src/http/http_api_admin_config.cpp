@@ -2,8 +2,6 @@
 
 #include "img.hpp"
 
-#include <SimpleIni.h>
-
 #include <fstream>
 #include <filesystem>
 #include <map>
@@ -32,39 +30,9 @@ void register_admin_config(Ctx& c) {
     // Config read (settings page): registry projection with layer provenance.
     // Re-resolves per request (ini may change on disk); no writes.
     CROW_ROUTE(app, "/config").methods(crow::HTTPMethod::GET)([&] {
-        // Profile dropdown feed: [plugin] fetch_profiles = a,b,c in the ini
-        // (not a registry knob, no flag/env -- UI-only list).
-        std::vector<std::string> fetch_profiles;
-        {
-            CSimpleIniA ini;
-            if (ini.LoadFile(ini_path.c_str()) >= 0) {
-                if (const char* v = ini.GetValue("plugin", "fetch_profiles", nullptr)) {
-                    std::string tok;
-                    for (const char c : std::string(v)) {
-                        if (c == ',') {
-                            if (!tok.empty()) {
-                                fetch_profiles.push_back(tok);
-                                tok.clear();
-                            }
-                        } else if (c != ' ' && c != '\t') {
-                            {
-                                tok += c;
-                            }
-                        }
-                    }
-                    if (!tok.empty()) {
-                        fetch_profiles.push_back(tok);
-                    }
-                }
-            }
-        }
-        if (fetch_profiles.empty()) {
-            fetch_profiles = {
-                "chrome99",  "chrome100", "chrome101", "chrome104",  "chrome107",  "chrome110",
-                "chrome116", "edge99",    "edge101",   "safari15_3", "safari15_5", "ff91esr",
-                "ff95",      "ff98",      "ff100",     "ff102",      "ff109",      "ff117",
-            };
-        }
+        // Profile dropdown feed: [plugin] fetch_profiles from the ini, or the
+        // registry fallback list (UI-only feed, not a knob).
+        const std::vector<std::string> fetch_profiles = config::fetch_profiles(ini_path);
         crow::json::wvalue list(crow::json::type::List);
         int p = 0;
         for (const auto& x : fetch_profiles) {
@@ -86,6 +54,8 @@ void register_admin_config(Ctx& c) {
             k["value"] = d.value;
             k["source"] = d.source;
             k["readonly"] = d.readonly;
+            k["options"] = d.options;
+            k["restart"] = d.restart;
             knobs[i++] = std::move(k);
         }
         crow::json::wvalue out;

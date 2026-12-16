@@ -24,6 +24,8 @@ struct Entry {
     Type type;
     long long min_value = 0; // lower bound for numeric knobs; 0 = no bound (docs/tests rely on designated initializers)
     bool readonly = false;   // UI shows the value but never lets it be edited/saved
+    const char* options = ""; // comma-separated allowed values for a str knob; "" = free text (UI hint only, not enforced on save)
+    bool restart = false;     // a change only takes effect after a daemon restart
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
@@ -40,6 +42,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "8090",
             .doc = "TCP listen port",
             .type = Type::Int,
+            .restart = true,
         },
         {
             .section = "server",
@@ -100,6 +103,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "2048",
             .doc = "Image cache cap (MiB); 2048 MiB = 2 GiB, 4096 MiB = 4 GiB",
             .type = Type::Int64,
+            .restart = true,
         },
         {
             .section = "cache",
@@ -110,6 +114,8 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "webp",
             .doc = "Stored image format (webp|avif|jxl|none)",
             .type = Type::Str,
+            .options = "webp,avif,jxl,none",
+            .restart = true,
         },
         {
             .section = "cache",
@@ -120,6 +126,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "800",
             .doc = "Cover longest-side cap (px)",
             .type = Type::Int64,
+            .restart = true,
         },
         {
             .section = "paths",
@@ -180,6 +187,8 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "info",
             .doc = "Log level (trace|debug|info|warning|error)",
             .type = Type::Str,
+            .options = "trace,debug,info,warning,error",
+            .restart = true,
         },
         {
             .section = "update",

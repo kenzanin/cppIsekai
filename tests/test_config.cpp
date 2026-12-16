@@ -390,3 +390,25 @@ TEST_CASE("config: describe() projects registry with layer provenance (D1/D3)") 
             CHECK(x.source == "flag");
         }
 }
+
+TEST_CASE("config: registry carries enum options and restart flags; fetch_profiles helper") {
+    Overrides none;
+    auto ini = tmp_ini("[plugin]\nfetch_profiles = chrome116, edge101\n");
+    const auto d = describe(ini, none, fake_env({}));
+    const auto by_full = [&](const char* f) -> const Describe& {
+        for (const auto& x : d)
+            if (x.full_key == f) return x;
+        throw 1;
+    };
+    // The UI dropdown lists live on the entry, not in a script.
+    CHECK(by_full("cache.image_format").options == "webp,avif,jxl,none");
+    CHECK(by_full("log.level").options == "trace,debug,info,warning,error");
+    CHECK(by_full("plugin.fetch_profile").options.empty()); // choices come from fetch_profiles
+    CHECK(by_full("server.port").options.empty());           // numeric knob: no list
+    CHECK(by_full("server.port").restart);
+    CHECK(by_full("cache.image_format").restart);
+    CHECK(!by_full("plugin.fetch_profile").restart); // applied live
+
+    CHECK(fetch_profiles(ini) == std::vector<std::string>{"chrome116", "edge101"});
+    CHECK(fetch_profiles(tmp_ini("")) == fetch_profile_fallback());
+}

@@ -54,7 +54,8 @@ struct ImgFragments {
 };
 
 inline ImgFragments img_split_fragments(std::string_view raw) {
-    ImgFragments f{.url = std::string(raw)};
+    ImgFragments f;
+    f.url = std::string(raw);
     const auto hash = raw.find('#');
     if (hash == std::string_view::npos) {
         return f;

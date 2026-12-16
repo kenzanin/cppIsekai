@@ -382,6 +382,10 @@ void SettingsView::render(AppState& state) {
                 if (ImGui::IsItemHovered()) {
                     ImGui::SetTooltip("%s", k.doc.c_str());
                 }
+                if (k.restart) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(colors::kWarn, "restart to apply");
+                }
 
                 ImGui::TableSetColumnIndex(1);
                 const auto choices = config_enum(page_, k);

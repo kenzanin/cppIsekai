@@ -91,7 +91,7 @@ TEST_CASE("img: miss fetches+stores+serves; second view comes from disk") {
     state->bodies = {{"http://x/a.jpg", "JPEGBYTES"}};
     cache::Cache cache = fake_cache(root.path.string(), state);
 
-    const ImgReply first = serve_cached_image(cache, "http://x/a.jpg", {}, {"mangadex", "slug-x", 3, 1});
+    const ImgReply first = serve_cached_image(cache, "http://x/a.jpg", {}, {"mangadex", "slug-x", 3, 1, ""});
     CHECK(first.code == 200);
     CHECK(first.body == "JPEGBYTES");
     CHECK(first.mime == "image/jpeg");
@@ -99,7 +99,7 @@ TEST_CASE("img: miss fetches+stores+serves; second view comes from disk") {
 
     // fetcher now fails: the second view must be served from disk regardless
     state->bodies.clear();
-    const ImgReply again = serve_cached_image(cache, "http://x/a.jpg", {}, {"mangadex", "slug-x", 3, 1});
+    const ImgReply again = serve_cached_image(cache, "http://x/a.jpg", {}, {"mangadex", "slug-x", 3, 1, ""});
     CHECK(again.code == 200);
     CHECK(again.body == "JPEGBYTES");
     CHECK(again.mime == "image/jpeg");
@@ -111,7 +111,7 @@ TEST_CASE("img: offline miss is 404 with empty body") {
     auto state = std::make_shared<FakeState>();
     cache::Cache cache = fake_cache(root.path.string(), state);
 
-    const ImgReply miss = serve_cached_image(cache, "http://x/none.webp", {}, {"mangadex", "slug-x", 3, 1});
+    const ImgReply miss = serve_cached_image(cache, "http://x/none.webp", {}, {"mangadex", "slug-x", 3, 1, ""});
     CHECK(miss.code == 404);
     CHECK(miss.body.empty());
     CHECK(state->calls == 1);
@@ -145,7 +145,7 @@ TEST_CASE("img: page-context miss fetches and lands in the v3 tree") {
 
     // Regression (reader-page live smoke): a complete page context used to
     // 404 on miss -- the context branch returned before the fetch ran.
-    const cache::Cache::PageCtx ctx{"mangadex", "slug-x", 2, 1};
+    const cache::Cache::PageCtx ctx{"mangadex", "slug-x", 2, 1, ""};
     const ImgReply first = serve_cached_image(cache, "http://x/p1.jpg", {}, ctx);
     CHECK(first.code == 200);
     CHECK(first.body == "PAGEBYTES");
@@ -174,7 +174,7 @@ TEST_CASE("img: plugin identity rides the fetch (referer plumbing)") {
     cache::Cache cache = fake_cache(root.path.string(), state);
 
     // Page-context fetch: the fetcher sees the owning plugin (referer source).
-    const cache::Cache::PageCtx ctx{"mangadex", "slug-x", 2, 1};
+    const cache::Cache::PageCtx ctx{"mangadex", "slug-x", 2, 1, ""};
     REQUIRE(serve_cached_image(cache, "http://x/p1.jpg", {}, ctx).code == 200);
     CHECK(state->last_plugin == "mangadex");
 

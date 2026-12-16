@@ -1,0 +1,7 @@
+The config registry (src/config/registry.hpp) is the declared single source of config truth, but three things consumers still hardcode outside it:
+
+1. Allowed values for string knobs -- `cache.image_format` {webp,avif,jxl,none} and `log.level` {trace,debug,info,warning,error} are repeated as literal lists in the web settings script (templates/settings_script.mustache ENUMS) and the desktop settings view (src/dgui/view_admin.hpp config_enum). A registry change silently desyncs both UIs.
+2. The `[plugin] fetch_profiles` dropdown feed -- a non-knob ini list parsed inside the HTTP handler (src/http/http_api_admin_config.cpp) with a hardcoded fallback list.
+3. The restart/live classification of knobs -- RESTART and LIVE sets live in the web settings script only (templates/settings_script.mustache), so the desktop Settings page cannot show the same "restart to apply" hint the web page has.
+
+Move all three into the registry: a per-entry `options` list, `restart` flag, plus `describe()` projecting `options` and `restart`, and `fetch_profiles(ini)` + `fetch_profile_fallback()` helpers. GET /config then carries `options` and `restart` per knob (and the fetch_profiles list from the registry helper); the web and desktop scripts drop their local tables and read the payload. No behaviour change: the projected values are exactly today's literals.
