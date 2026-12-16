@@ -69,7 +69,7 @@ TEST_CASE("engine profiles: the library owns canonical spelling") {
     CHECK(fetch::resolve_profile("nope") == "chrome149");
 }
 
-TEST_CASE("engine switch: curl has no emulation, a retired name falls back to wreq") {
+TEST_CASE("engine switch: curl has no emulation, rci carries chrome150") {
     if (!std::filesystem::exists(engine_lib())) {
         MESSAGE("engine library missing, skipping engine switch");
         return;
@@ -78,12 +78,13 @@ TEST_CASE("engine switch: curl has no emulation, a retired name falls back to wr
     CHECK(fetch::engine_id() == "curl");
     CHECK(fetch::resolve_profile("chrome_131").empty());
 
-    fetch::configure_engine(engine_lib(), "rci"); // dropped engine: warn + wreq
-    CHECK(fetch::engine_id() == "wreq");
-    CHECK(fetch::resolve_profile("chrome_150") == "chrome149");
+    fetch::configure_engine(engine_lib(), "rci");
+    CHECK(fetch::engine_id() == "rci");
+    CHECK(fetch::resolve_profile("chrome_150") == "chrome150"); // rci goes past wreq's ceiling
 
     fetch::configure_engine(engine_lib(), "wreq"); // leave the default for later cases
     CHECK(fetch::engine_id() == "wreq");
+    CHECK(fetch::resolve_profile("chrome_150") == "chrome149");
 }
 
 TEST_CASE("checked_profile keeps the manifest pin as written") {

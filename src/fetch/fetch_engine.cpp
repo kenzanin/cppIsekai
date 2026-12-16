@@ -42,8 +42,9 @@ using IsekaiNew = void* (*)(const char*, const char*, const char*, void*); // en
 using IsekaiFree = void (*)(void*);
 using IsekaiRequest = int (*)(void*, const char*, const char*, const char*, const char*, size_t, const IsekaiOpts*,
                              IsekaiResponse*);
-using IsekaiCanonical = char* (*)(const char*, int); // name, engine number (1 wreq)
+using IsekaiCanonical = char* (*)(const char*, int); // name, engine number (1 wreq, 3 rci)
 using IsekaiProfiles = char* (*)();
+using IsekaiRciProfiles = char* (*)();
 using IsekaiLastError = char* (*)();
 using IsekaiFreeStr = void (*)(char*);
 using IsekaiFreeBytes = void (*)(unsigned char*, size_t);
@@ -56,6 +57,7 @@ struct Api {
     IsekaiRequest request{};
     IsekaiCanonical canonical{};
     IsekaiProfiles profiles{};
+    IsekaiRciProfiles rci_profiles{};
     IsekaiLastError last_error{};
     IsekaiFreeStr free_str{};
     IsekaiFreeBytes free_bytes{};
@@ -65,18 +67,33 @@ struct Api {
 
 Api g_api;               // NOLINT(cppcoreguidelines-avoid-non-const-global-variables): one engine per process
 std::string g_lib_path;  // set at boot, before any request
-std::string g_engine = "wreq"; // [fetch] engine: wreq | curl
+std::string g_engine = "wreq"; // [fetch] engine: wreq | curl | rci
 std::once_flag g_load_once;
-int g_max_chrome = 0; // highest chrome<N> the wreq engine carries, 0 = unknown
+int g_max_chrome = 0; // highest chrome<N> the selected engine carries, 0 = unknown
 
-/** \brief Learn the wreq Chrome ceiling from the library's own profile list, so
+/** \brief Engine number the library expects: 1 wreq, 2 plain curl, 3 rci. */
+int engine_number(std::string_view id) {
+    if (id == "rci") {
+        return 3;
+    }
+    if (id == "curl") {
+        return 2;
+    }
+    return 1;
+}
+
+/** \brief Learn the Chrome ceiling from the selected engine's own profile list, so
  *  a newer pin (chrome150) is clamped without calling the resolver that logs an
  *  ERROR for a name the engine does not have. */
 void learn_profile_ceiling() {
-    if (g_api.profiles == nullptr) {
+    IsekaiProfiles list = g_api.profiles;
+    if (engine_number(g_engine) == 3 && g_api.rci_profiles != nullptr) {
+        list = g_api.rci_profiles;
+    }
+    if (list == nullptr) {
         return;
     }
-    char* raw = g_api.profiles();
+    char* raw = list();
     if (raw == nullptr) {
         return;
     }
@@ -97,9 +114,13 @@ void learn_profile_ceiling() {
     }
 }
 
-/** \brief Newest emulation profile wreq carries (chrome149 until the library says otherwise). */
+/** \brief Newest emulation profile the selected engine carries (chrome149
+ *  until the library says otherwise). */
 std::string default_profile() {
-    return g_max_chrome > 0 ? "chrome" + std::to_string(g_max_chrome) : "chrome149";
+    if (g_max_chrome > 0) {
+        return "chrome" + std::to_string(g_max_chrome);
+    }
+    return engine_number(g_engine) == 3 ? "chrome150" : "chrome149";
 }
 
 /** \brief chrome version a pin names ("chrome_150" / "Chrome 150" -> 150), else 0. */
@@ -168,6 +189,7 @@ void load_library() {
     g_api.request = reinterpret_cast<IsekaiRequest>(dlsym(h, "isekai_request_opts"));
     g_api.canonical = reinterpret_cast<IsekaiCanonical>(dlsym(h, "isekai_profile_canonical"));
     g_api.profiles = reinterpret_cast<IsekaiProfiles>(dlsym(h, "isekai_profiles"));
+    g_api.rci_profiles = reinterpret_cast<IsekaiRciProfiles>(dlsym(h, "isekai_rci_profiles"));
     g_api.last_error = reinterpret_cast<IsekaiLastError>(dlsym(h, "isekai_last_error"));
     g_api.free_str = reinterpret_cast<IsekaiFreeStr>(dlsym(h, "isekai_free_str"));
     g_api.free_bytes = reinterpret_cast<IsekaiFreeBytes>(dlsym(h, "isekai_free_bytes"));
@@ -429,17 +451,31 @@ struct Client {
 };
 
 std::mutex g_clients_mu;
-std::map<std::string, Client> g_clients; // engine + profile + jar
+std::map<std::string, Client> g_clients; // engine + profile + jar (+ proxy on rci)
 
-/** \brief Proxy and timeout are per request on wreq and curl, so a client is
- *  shared by profile and jar alone. */
-void* client_for(const std::string& profile, const std::string& jar) {
-    const std::string key = g_engine + '\x1f' + profile + '\x1f' + jar;
+/** \brief rci takes proxy/timeout at construction, so its options ride the client
+ *  key; wreq and curl take them per request. */
+std::string client_options(const std::string& proxy, long timeout_ms) {
+    // ponytail: the proxy is not JSON-escaped; add when a proxy URL carries a quote.
+    std::string out = "{\"timeout_ms\":" + std::to_string(timeout_ms > 0 ? timeout_ms : 30000);
+    if (!proxy.empty()) {
+        out += ",\"proxy\":\"" + proxy + '"';
+    }
+    return out + '}';
+}
+
+/** \brief Proxy and timeout are per request on wreq and curl, so there a client is
+ *  shared by profile and jar alone; rci needs them at construction. */
+void* client_for(const std::string& profile, const std::string& jar, const std::string& proxy) {
+    const int eng = engine_number(g_engine);
+    const std::string key = g_engine + '\x1f' + profile + '\x1f' + jar + '\x1f' + (eng == 3 ? proxy : std::string{});
     const std::scoped_lock lock(g_clients_mu);
     if (const auto it = g_clients.find(key); it != g_clients.end()) {
         return it->second.handle;
     }
-    void* h = g_api.client_new(g_engine.c_str(), profile.empty() ? nullptr : profile.c_str(), nullptr, nullptr);
+    const std::string opts = eng == 3 ? client_options(proxy, 30000) : std::string{};
+    void* h = g_api.client_new(g_engine.c_str(), eng == 2 || profile.empty() ? nullptr : profile.c_str(),
+                               opts.empty() ? nullptr : opts.c_str(), nullptr);
     if (h == nullptr) {
         spdlog::warn("[fetch] {}: client('{}') failed: {}", g_engine, profile, take_error());
         return nullptr;
@@ -456,19 +492,24 @@ void configure_engine(std::string lib_path, std::string engine) {
     if (engine.empty()) {
         return;
     }
-    // rci (engine 3, curl-impersonate) is gone: an old ini keeps booting on wreq.
-    if (engine != "wreq" && engine != "curl") {
+    // An unknown engine keeps the wreq default rather than failing boot.
+    if (engine != "wreq" && engine != "curl" && engine != "rci") {
         spdlog::warn("[fetch] engine '{}' is not available, running wreq", engine);
         return;
     }
     g_engine = std::move(engine);
+    if (g_api.profiles != nullptr) { // already loaded: the ceiling belongs to the new engine
+        g_max_chrome = 0;
+        learn_profile_ceiling();
+    }
 }
 
 std::string_view engine_id() { return g_engine; }
 
 std::string resolve_profile(std::string_view profile) {
     std::call_once(g_load_once, load_library);
-    if (g_engine == "curl") {
+    const int eng = engine_number(g_engine);
+    if (eng == 2) {
         return {}; // system libcurl has no emulation profiles
     }
     const std::string fallback = default_profile();
@@ -483,7 +524,7 @@ std::string resolve_profile(std::string_view profile) {
     }
     const std::string name(profile);
     if (g_api.canonical != nullptr) {
-        if (char* p = g_api.canonical(name.c_str(), 1)) {
+        if (char* p = g_api.canonical(name.c_str(), eng)) {
             std::string canonical(p);
             g_api.free_str(p);
             return canonical;
@@ -495,7 +536,7 @@ std::string resolve_profile(std::string_view profile) {
     std::ranges::transform(low, low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (low.starts_with("ff") || low.starts_with("tor")) {
         if (g_api.canonical != nullptr) {
-            if (char* p = g_api.canonical("firefox147", 1)) {
+            if (char* p = g_api.canonical("firefox147", eng)) {
                 std::string canonical(p);
                 g_api.free_str(p);
                 return canonical;
@@ -515,16 +556,17 @@ Result engine_fetch(const Request& req, std::string_view profile, const std::str
         return error_result("fetch engine failed to load: " + g_lib_path);
     }
 
+    const int eng = engine_number(g_engine);
     // plain = no emulation; a per-plugin tls_profile pin wins over the caller profile.
     std::string emulation;
-    if (!req.plain && g_engine != "curl") {
+    if (!req.plain && eng != 2) {
         const std::string_view want = req.tls_profile.empty() ? profile : std::string_view(req.tls_profile);
         emulation = resolve_profile(want);
         if (emulation != want) {
             spdlog::debug("[fetch] {}: profile '{}' -> '{}'", g_engine, want, emulation);
         }
     }
-    void* client = client_for(emulation, req.cookie_jar);
+    void* client = client_for(emulation, req.cookie_jar, proxy);
     if (client == nullptr) {
         return error_result(g_engine + " client unavailable for profile '" + emulation + "'");
     }
@@ -549,13 +591,16 @@ Result engine_fetch(const Request& req, std::string_view profile, const std::str
 
     const std::string method = req.method.empty() ? "GET" : req.method;
     IsekaiOpts opts{proxy.empty() ? nullptr : proxy.c_str(), req.timeout_ms > 0 ? req.timeout_ms : 30000, 0};
+    // rci: proxy/timeout are construction-time (client_options), so a non-NULL
+    // per-request opts is an error on that engine.
+    const IsekaiOpts* opts_ptr = eng == 3 ? nullptr : &opts;
     IsekaiResponse resp{};
 
     Result out;
     for (int attempt = 0;; ++attempt) {
         resp = {};
         const int rc = g_api.request(client, method.c_str(), req.url.c_str(), headers_json.c_str(), req.body.data(),
-                                     req.body.size(), &opts, &resp);
+                                     req.body.size(), opts_ptr, &resp);
         if (rc == 0) {
             break;
         }

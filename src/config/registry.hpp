@@ -394,7 +394,7 @@ inline constexpr std::array<Entry, 35> kEntries{
             .alias = "",
             .env = "CPPISEKAI_FETCH_ENGINE",
             .def = "wreq",
-            .doc = "HTTP engine for every fetch: wreq (browser emulation, default) | curl (no fingerprint); anything else runs wreq",
+            .doc = "HTTP engine for every fetch: wreq (browser emulation, default) | curl (no fingerprint) | rci (curl-impersonate, needs librust_curl_impersonate_ffi.so); anything else runs wreq",
             .type = Type::Str,
         },
     },
