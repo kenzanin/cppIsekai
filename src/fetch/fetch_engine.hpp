@@ -20,10 +20,10 @@ void configure_engine(std::string lib_path, std::string engine);
 /** \brief Engine id in use ("wreq" by default). */
 std::string_view engine_id();
 
-/** \brief Canonical profile key for \p want on the configured engine (the
- *  library owns the spelling), else that engine's newest profile. Empty on the
- *  plain-curl engine, which has no emulation. */
-std::string resolve_profile(std::string_view want);
+/** \brief Canonical profile key for \p want on \p engine (the library owns the
+ *  spelling), else that engine's newest profile. Empty engine = the configured
+ *  one; empty result on the plain-curl engine, which has no emulation. */
+std::string resolve_profile(std::string_view want, std::string_view engine = {});
 
 /** \brief Run one request; \p profile is a raw caller value (resolved here). */
 Result engine_fetch(const Request& req, std::string_view profile, const std::string& proxy);

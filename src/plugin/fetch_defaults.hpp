@@ -6,7 +6,7 @@
  *
  *  Example (main.json defaults, override the same keys in gitignored config.json):
  *  \code
- *  {"fetch_profile": "chrome_131", "user_agent": "Agent/1",
+ *  {"fetch_engine": "rci", "fetch_profile": "chrome_131", "user_agent": "Agent/1",
  *   "tls_client": {"profile": "firefox_147",
  *                  "follow_redirects": false, "max_body": 0}}
  *  \endcode
@@ -28,6 +28,7 @@ namespace plugin {
 /** \brief Optional per-plugin fetch pins. Empty fields mean "unset": the
  *  caller's explicit opts, then host ini/live default, still win. */
 struct FetchDefaults {
+    std::string engine; // wreq | curl | rci; empty = host [fetch] engine
     std::string profile;
     std::string user_agent;
     std::string proxy;
@@ -48,6 +49,11 @@ inline const glz::generic* member(const glz::generic::object_t* obj, const char*
 }
 
 inline void apply_object(FetchDefaults& d, const glz::generic::object_t& obj) {
+    if (const auto* v = member(&obj, "fetch_engine")) {
+        if (const auto* s = std::get_if<std::string>(&v->data)) {
+            d.engine = *s;
+        }
+    }
     if (const auto* v = member(&obj, "fetch_profile")) {
         if (const auto* s = std::get_if<std::string>(&v->data)) {
             d.profile = *s;
@@ -65,6 +71,11 @@ inline void apply_object(FetchDefaults& d, const glz::generic::object_t& obj) {
     }
     if (const auto* v = member(&obj, "tls_client")) {
         if (const auto* t = std::get_if<glz::generic::object_t>(&v->data)) {
+            if (const auto* s = member(t, "engine")) {
+                if (const auto* p = std::get_if<std::string>(&s->data)) {
+                    d.engine = *p;
+                }
+            }
             if (const auto* s = member(t, "profile")) {
                 if (const auto* p = std::get_if<std::string>(&s->data)) {
                     d.tls_profile = *p;

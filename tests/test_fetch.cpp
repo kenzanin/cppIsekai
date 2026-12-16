@@ -131,6 +131,52 @@ TEST_CASE("per-plugin fetch defaults: precedence and invalid values") {
     CHECK(plugin::effective_timeout_ms(30000, d) == 30000);
 }
 
+TEST_CASE("engine pin: a request names its engine, the ceiling follows it") {
+    if (!std::filesystem::exists(engine_lib())) {
+        MESSAGE("engine library missing, skipping engine pin");
+        return;
+    }
+    fetch::configure_engine(engine_lib(), "wreq");
+    CHECK(fetch::resolve_profile("chrome_150") == "chrome149");
+    // The same pin against rci resolves on rci's own list, not wreq's.
+    CHECK(fetch::resolve_profile("chrome_150", "rci") == "chrome150");
+    CHECK(fetch::resolve_profile("chrome_131", "rci") == "chrome131");
+    CHECK(fetch::resolve_profile("chrome_131") == "chrome131");
+}
+
+TEST_CASE("per-plugin engine pin: manifest and config.json override") {
+    plugin::FetchDefaults d;
+    glz::generic g;
+    auto& root = g.data.emplace<glz::generic::object_t>();
+    glz::generic engine;
+    engine.data = std::string("rci");
+    root.insert({"fetch_engine", engine});
+    plugin::apply_fetch_defaults(d, g);
+    CHECK(d.engine == "rci");
+
+    // config.json wins over the manifest value, tls_client.engine too.
+    glz::generic cfg;
+    auto& croot = cfg.data.emplace<glz::generic::object_t>();
+    glz::generic tls;
+    auto& tls_obj = tls.data.emplace<glz::generic::object_t>();
+    glz::generic tls_engine;
+    tls_engine.data = std::string("wreq");
+    tls_obj.insert({"engine", tls_engine});
+    croot.insert({"tls_client", tls});
+    plugin::apply_fetch_defaults(d, cfg);
+    CHECK(d.engine == "wreq");
+
+    // Wrong type is skipped, never a load failure.
+    plugin::FetchDefaults e;
+    glz::generic bad;
+    auto& broot = bad.data.emplace<glz::generic::object_t>();
+    glz::generic num;
+    num.data = 42.0;
+    broot.insert({"fetch_engine", num});
+    plugin::apply_fetch_defaults(e, bad);
+    CHECK(e.engine.empty());
+}
+
 TEST_CASE("browser: no fd outlives exec (xvfb listen-fd regression)") {
     const int fd = ::open("/dev/null", O_RDONLY);
     REQUIRE(fd >= 3);

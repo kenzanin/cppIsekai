@@ -69,7 +69,8 @@ Api g_api;               // NOLINT(cppcoreguidelines-avoid-non-const-global-vari
 std::string g_lib_path;  // set at boot, before any request
 std::string g_engine = "wreq"; // [fetch] engine: wreq | curl | rci
 std::once_flag g_load_once;
-int g_max_chrome = 0; // highest chrome<N> the selected engine carries, 0 = unknown
+// Highest chrome<N> each engine carries, learned once per engine (0 = unknown).
+std::map<std::string, int> g_max_chrome_by_engine;
 
 /** \brief Engine number the library expects: 1 wreq, 2 plain curl, 3 rci. */
 int engine_number(std::string_view id) {
@@ -82,23 +83,24 @@ int engine_number(std::string_view id) {
     return 1;
 }
 
-/** \brief Learn the Chrome ceiling from the selected engine's own profile list, so
+/** \brief Learn the Chrome ceiling from \p engine's own profile list, so
  *  a newer pin (chrome150) is clamped without calling the resolver that logs an
  *  ERROR for a name the engine does not have. */
-void learn_profile_ceiling() {
+int learn_profile_ceiling(std::string_view engine) {
     IsekaiProfiles list = g_api.profiles;
-    if (engine_number(g_engine) == 3 && g_api.rci_profiles != nullptr) {
+    if (engine_number(engine) == 3 && g_api.rci_profiles != nullptr) {
         list = g_api.rci_profiles;
     }
     if (list == nullptr) {
-        return;
+        return 0;
     }
     char* raw = list();
     if (raw == nullptr) {
-        return;
+        return 0;
     }
     const std::string json(raw);
     g_api.free_str(raw);
+    int max_chrome = 0;
     constexpr std::string_view kTag = "\"chrome";
     for (std::size_t at = json.find(kTag); at != std::string::npos; at = json.find(kTag, at)) {
         at += kTag.size();
@@ -109,18 +111,30 @@ void learn_profile_ceiling() {
             ++i;
         }
         if (i > at && (i >= json.size() || json[i] == '"')) {
-            g_max_chrome = std::max(g_max_chrome, version);
+            max_chrome = std::max(max_chrome, version);
         }
     }
+    return max_chrome;
 }
 
-/** \brief Newest emulation profile the selected engine carries (chrome149
- *  until the library says otherwise). */
-std::string default_profile() {
-    if (g_max_chrome > 0) {
-        return "chrome" + std::to_string(g_max_chrome);
+/** \brief Ceiling of \p engine, learned on first use and cached per engine. */
+int max_chrome(std::string_view engine) {
+    const std::string key(engine);
+    if (const auto it = g_max_chrome_by_engine.find(key); it != g_max_chrome_by_engine.end()) {
+        return it->second;
     }
-    return engine_number(g_engine) == 3 ? "chrome150" : "chrome149";
+    const int ceiling = learn_profile_ceiling(engine);
+    g_max_chrome_by_engine.emplace(key, ceiling);
+    return ceiling;
+}
+
+/** \brief Newest emulation profile \p engine carries (chrome149
+ *  until the library says otherwise). */
+std::string default_profile(std::string_view engine) {
+    if (const int max = max_chrome(engine); max > 0) {
+        return "chrome" + std::to_string(max);
+    }
+    return engine_number(engine) == 3 ? "chrome150" : "chrome149";
 }
 
 /** \brief chrome version a pin names ("chrome_150" / "Chrome 150" -> 150), else 0. */
@@ -208,7 +222,7 @@ void load_library() {
     if (g_api.set_level != nullptr) {
         g_api.set_level(lib_level());
     }
-    learn_profile_ceiling();
+    max_chrome(g_engine); // learn the configured engine's ceiling once at load
 }
 
 std::string take_error() {
@@ -465,22 +479,22 @@ std::string client_options(const std::string& proxy, long timeout_ms) {
 }
 
 /** \brief Proxy and timeout are per request on wreq and curl, so there a client is
- *  shared by profile and jar alone; rci needs them at construction. */
-void* client_for(const std::string& profile, const std::string& jar, const std::string& proxy) {
-    const int eng = engine_number(g_engine);
-    const std::string key = g_engine + '\x1f' + profile + '\x1f' + jar + '\x1f' + (eng == 3 ? proxy : std::string{});
+ *  shared by engine, profile and jar alone; rci needs them at construction. */
+void* client_for(const std::string& engine, const std::string& profile, const std::string& jar, const std::string& proxy) {
+    const int eng = engine_number(engine);
+    const std::string key = engine + '\x1f' + profile + '\x1f' + jar + '\x1f' + (eng == 3 ? proxy : std::string{});
     const std::scoped_lock lock(g_clients_mu);
     if (const auto it = g_clients.find(key); it != g_clients.end()) {
         return it->second.handle;
     }
     const std::string opts = eng == 3 ? client_options(proxy, 30000) : std::string{};
-    void* h = g_api.client_new(g_engine.c_str(), eng == 2 || profile.empty() ? nullptr : profile.c_str(),
+    void* h = g_api.client_new(engine.c_str(), eng == 2 || profile.empty() ? nullptr : profile.c_str(),
                                opts.empty() ? nullptr : opts.c_str(), nullptr);
     if (h == nullptr) {
-        spdlog::warn("[fetch] {}: client('{}') failed: {}", g_engine, profile, take_error());
+        spdlog::warn("[fetch] {}: client('{}') failed: {}", engine, profile, take_error());
         return nullptr;
     }
-    spdlog::debug("[fetch] {}: new client profile='{}' jar='{}'", g_engine, profile, jar);
+    spdlog::debug("[fetch] {}: new client profile='{}' jar='{}'", engine, profile, jar);
     g_clients.emplace(key, Client{h});
     return h;
 }
@@ -499,27 +513,29 @@ void configure_engine(std::string lib_path, std::string engine) {
     }
     g_engine = std::move(engine);
     if (g_api.profiles != nullptr) { // already loaded: the ceiling belongs to the new engine
-        g_max_chrome = 0;
-        learn_profile_ceiling();
+        g_max_chrome_by_engine.clear();
+        max_chrome(g_engine);
     }
 }
 
 std::string_view engine_id() { return g_engine; }
 
-std::string resolve_profile(std::string_view profile) {
+std::string resolve_profile(std::string_view profile, std::string_view engine) {
     std::call_once(g_load_once, load_library);
-    const int eng = engine_number(g_engine);
+    const std::string_view eng_id = engine.empty() ? std::string_view(g_engine) : engine;
+    const int eng = engine_number(eng_id);
     if (eng == 2) {
         return {}; // system libcurl has no emulation profiles
     }
-    const std::string fallback = default_profile();
+    const std::string fallback = default_profile(eng_id);
     if (profile.empty()) {
         return fallback;
     }
     // A pin newer than this engine (manifest chrome150 on wreq) takes the
     // default directly; asking the resolver would log an ERROR for a name the
     // engine never had.
-    if (g_max_chrome > 0 && chrome_pin(profile) > g_max_chrome) {
+    const int ceiling = max_chrome(eng_id);
+    if (ceiling > 0 && chrome_pin(profile) > ceiling) {
         return fallback;
     }
     const std::string name(profile);
@@ -556,19 +572,29 @@ Result engine_fetch(const Request& req, std::string_view profile, const std::str
         return error_result("fetch engine failed to load: " + g_lib_path);
     }
 
-    const int eng = engine_number(g_engine);
+    // Per-plugin pin (manifest/config.json): the request names its engine, an
+    // unknown name warns once per call and keeps the configured engine.
+    std::string engine = g_engine;
+    if (!req.engine.empty() && req.engine != g_engine) {
+        if (req.engine == "wreq" || req.engine == "curl" || req.engine == "rci") {
+            engine = req.engine;
+        } else {
+            spdlog::warn("[fetch] plugin engine '{}' is not available, running {}", req.engine, g_engine);
+        }
+    }
+    const int eng = engine_number(engine);
     // plain = no emulation; a per-plugin tls_profile pin wins over the caller profile.
     std::string emulation;
     if (!req.plain && eng != 2) {
         const std::string_view want = req.tls_profile.empty() ? profile : std::string_view(req.tls_profile);
-        emulation = resolve_profile(want);
+        emulation = resolve_profile(want, engine);
         if (emulation != want) {
-            spdlog::debug("[fetch] {}: profile '{}' -> '{}'", g_engine, want, emulation);
+            spdlog::debug("[fetch] {}: profile '{}' -> '{}'", engine, want, emulation);
         }
     }
-    void* client = client_for(emulation, req.cookie_jar, proxy);
+    void* client = client_for(engine, emulation, req.cookie_jar, proxy);
     if (client == nullptr) {
-        return error_result(g_engine + " client unavailable for profile '" + emulation + "'");
+        return error_result(engine + " client unavailable for profile '" + emulation + "'");
     }
 
     const UrlParts parts = split_url(req.url);

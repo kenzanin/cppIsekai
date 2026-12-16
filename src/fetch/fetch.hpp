@@ -33,6 +33,8 @@ struct Request {
     bool follow_redirects = true; // wreq follows up to 5; kept for callers
     bool no_retry = false;        // transport failure fails once (dead image hosts)
     std::int64_t max_body = 0;    // 0 = untruncated
+    // Per-plugin engine pin (manifest/config.json); empty = [fetch] engine.
+    std::string engine;
 };
 
 /** \brief Transfer outcome; error non-empty means no response at all. */

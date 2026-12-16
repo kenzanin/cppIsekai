@@ -125,6 +125,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
             }
         }
         rt.info.dir = item.path().string();
+        if (m.fetch_engine) { rt.fetch_defaults.engine = *m.fetch_engine; }
         if (m.fetch_profile) { rt.fetch_defaults.profile = *m.fetch_profile; }
         if (m.user_agent) { rt.fetch_defaults.user_agent = *m.user_agent; }
         if (m.tls_client) { apply_fetch_defaults(rt.fetch_defaults, *m.tls_client); }

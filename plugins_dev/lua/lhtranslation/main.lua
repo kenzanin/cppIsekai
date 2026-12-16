@@ -128,7 +128,8 @@ local function chapters(params)
   end
 
   local out = {}
-  for _, li in ipairs(host.re2.find_all([[(?s)<li class="wp%-manga%-chapter[^>]*>(.-)</li>]], body)) do
+  for _, m in ipairs(host.re2.find_all([[(?s)<li class="wp-manga-chapter[^>]*>(.*?)</li>]], body)) do
+    local li = m[2] or "" -- find_all rows are 1-based group arrays, not strings
     local href = li:match('href="([^"]+/manga/[^"]+/chapter%-[^"]+)"')
     local label = li:match("<a[^>]*>%s*([^<]-)%s*</a>")
     if href and label and label ~= "" then

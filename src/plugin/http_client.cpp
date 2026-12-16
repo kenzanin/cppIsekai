@@ -19,6 +19,7 @@ FetchResult fetch_sync(const std::string& url, long timeout_ms, const std::strin
     req.cookie_jar = cookie_jar;
     req.plain = plain;
     if (defaults != nullptr) {
+        req.engine = defaults->engine;
         if (req.ua_header.empty()) { req.ua_header = defaults->user_agent; }
         req.tls_profile = defaults->tls_profile;
         req.follow_redirects = defaults->follow_redirects;

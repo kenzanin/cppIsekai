@@ -71,7 +71,7 @@ struct Manifest {
     std::optional<std::vector<std::string>> capabilities;
     std::optional<std::map<std::string, std::int64_t>> cache_ttl; // per-method api_cache TTL (s)
     std::optional<glz::generic> params; // manifest params object
-    std::optional<std::string> fetch_profile, user_agent; // fetch pins
+    std::optional<std::string> fetch_engine, fetch_profile, user_agent; // fetch pins
     std::optional<glz::generic> tls_client;               // nested tls_client object
     int api{};
 };
