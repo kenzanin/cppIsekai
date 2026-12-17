@@ -1,8 +1,7 @@
 #pragma once
 
-// Pure library model + JSON/URL helpers: no ImGui, no GLFW, no FLTK. Both
-// desktop shells (src/dgui on ImGui, src/dgui2 on FLTK) include this header, so
-// their filter/sort/paging behaviour cannot drift apart.
+// Pure library model + JSON/URL helpers: no ImGui, no GLFW. The ImGui shell
+// (src/dgui) includes this header for its filter/sort/paging behaviour.
 
 #include <glaze/glaze.hpp>
 
