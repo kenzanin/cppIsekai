@@ -212,7 +212,9 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
         row["last_read_at"] = static_cast<double>(m.last_read_at);
         row["added_at"] = static_cast<double>(m.added_at);
         row["dup"] = m.dup_group; // library-dedup 3.1: grid duplicate filter/sort marker
-        row["pinned"] = m.pinned; // library-pin: client splits the grid into Pinned/Library
+        // library-pin: a bool, not 0/1 -- crow's mustache treats ANY number as a
+        // truthy section, so `{{#pinned}}` rendered the chip on every row for 0.
+        row["pinned"] = m.pinned != 0;
         row["updated_at"] = static_cast<double>(m.updated_at);
         // library-search 1.1: client-side match corpus — display synopsis (D4
         // fallback, same rule as detail) + source alt titles verbatim JSON.
