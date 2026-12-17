@@ -25,10 +25,12 @@
 #include <atomic>
 #include <csignal>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <unistd.h> // fork/exec/raise/getcwd
+#include <sys/wait.h> // waitpid: reap the detached child's first fork
 
 #if defined(__linux__) && !defined(CPP_ISEKAI_NO_TRAY)
 #define CPP_ISEKAI_TRAY 1
@@ -45,19 +47,28 @@ inline std::atomic<bool> restart_requested{false}; // set by the tray, consumed 
 
 namespace detail {
 
-// Detach a shell line from the gtk callback thread: double-fork so the
-// daemon exit cannot take the spawned process with it.
-inline void spawn(const std::string& cmd) {
-    if (pid_t pid = fork(); pid == 0) {
+// Detach a child from the gtk callback thread: double-fork so the daemon
+// exit cannot take the spawned process with it, and the immediate child is
+// reaped here -- a single fork leaves a zombie under the daemon until it dies.
+inline void detach(const std::function<void()>& child) {
+    const pid_t pid = fork();
+    if (pid == 0) {
         setsid();
         if (pid_t pid2 = fork(); pid2 == 0) {
             for (int fd = 3; fd < 64; ++fd) close(fd); // drop inherited listen fd etc,
             // else run-cppIsekai's kill-holders sees this sh as an :8090 holder
-            execlp("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr));
+            child();
             _exit(127);
         }
         _exit(0);
     }
+    if (pid > 0) {
+        waitpid(pid, nullptr, 0);
+    }
+}
+
+inline void spawn(const std::string& cmd) {
+    detach([cmd] { execlp("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr)); });
 }
 
 } // namespace detail
@@ -111,20 +122,13 @@ inline void start(const config::Config& cfg) {
             t.addEntry(Tray::Label(status));
             t.addEntry(Tray::Separator());
             t.addEntry(Tray::Button(open_label, [base] {
-                if (pid_t pid = fork(); pid == 0) {
-                    setsid();
-                    execlp("xdg-open", "xdg-open", base.c_str(), static_cast<char*>(nullptr));
-                    _exit(127); // exec failed
-                }
+                detail::detach([base] { execlp("xdg-open", "xdg-open", base.c_str(), static_cast<char*>(nullptr)); });
             }));
             if (!dgui.empty()) {
                 // execl (not sh): the path is config text, so no shell quoting to get wrong.
                 t.addEntry(Tray::Button(dgui_label, [dgui, base] {
-                    if (pid_t pid = fork(); pid == 0) {
-                        setsid();
-                        execl(dgui.c_str(), dgui.c_str(), base.c_str(), static_cast<char*>(nullptr));
-                        _exit(127);
-                    }
+                    detail::detach(
+                        [dgui, base] { execl(dgui.c_str(), dgui.c_str(), base.c_str(), static_cast<char*>(nullptr)); });
                 }));
             }
             t.addEntry(Tray::Button(restart_label, [] {
