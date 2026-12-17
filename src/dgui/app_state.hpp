@@ -2,6 +2,7 @@
 
 #include "http_client.hpp"
 #include "image_loader.hpp"
+#include "library_model.hpp"
 
 #include <GLFW/glfw3.h>
 #include <glaze/glaze.hpp>
@@ -415,121 +416,6 @@ public:
 }
 
 /**
- * \brief Percent-encode a string for use in URL query parameters.
- */
-[[nodiscard]] inline std::string url_encode(std::string_view input) {
-    static constexpr char kHex[] = "0123456789ABCDEF";
-    std::string out;
-    out.reserve(input.size() * 3 / 2 + 4);
-    for (const unsigned char c : input) {
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-            c == '.' || c == '~') {
-            out.push_back(static_cast<char>(c));
-        } else {
-            out.push_back('%');
-            out.push_back(kHex[(c >> 4U) & 0x0FU]);
-            out.push_back(kHex[c & 0x0FU]);
-        }
-    }
-    return out;
-}
-
-/**
- * \brief Build the daemon /cache/img request path for a cover URL.
- */
-[[nodiscard]] inline std::string cover_cache_path(std::string_view cover_url, std::string_view plugin,
-                                                  std::string_view slug = {}) {
-    if (cover_url.empty()) {
-        return {};
-    }
-    if (cover_url.starts_with("/cache/img")) {
-        return std::string(cover_url);
-    }
-    std::string path = "/cache/img?url=" + url_encode(cover_url) + "&cover=1&plugin=" + url_encode(plugin);
-    if (!slug.empty()) {
-        path += "&slug=" + url_encode(slug);
-    }
-    return path;
-}
-
-/**
- * \brief Return true if haystack contains needle using ASCII case-insensitive matching.
- */
-[[nodiscard]] inline bool contains_icase(std::string_view haystack, std::string_view needle) {
-    if (needle.empty()) {
-        return true;
-    }
-    auto it = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
-                          [](char a, char b) {
-                              return std::tolower(static_cast<unsigned char>(a)) ==
-                                     std::tolower(static_cast<unsigned char>(b));
-                          });
-    return it != haystack.end();
-}
-
-/**
- * \brief Extract a string field from a glaze generic JSON object, or return fallback.
- */
-[[nodiscard]] inline std::string json_str(const glz::generic::object_t& obj, const char* key,
-                                          std::string fallback = {}) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) {
-        return fallback;
-    }
-    if (const auto* s = std::get_if<std::string>(&it->second.data); s != nullptr) {
-        return *s;
-    }
-    return fallback;
-}
-
-/**
- * \brief Extract an integer field from a glaze generic JSON object, or return fallback.
- */
-[[nodiscard]] inline int json_int(const glz::generic::object_t& obj, const char* key, int fallback = 0) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) {
-        return fallback;
-    }
-    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
-        return static_cast<int>(*n);
-    }
-    return fallback;
-}
-
-/**
- * \brief Extract a floating-point field from a glaze generic JSON object, or return fallback.
- */
-[[nodiscard]] inline double json_double(const glz::generic::object_t& obj, const char* key, double fallback = 0.0) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) {
-        return fallback;
-    }
-    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
-        return *n;
-    }
-    return fallback;
-}
-
-/**
- * \brief Extract a boolean field from a glaze generic JSON object, or return fallback.
- */
-[[nodiscard]] inline bool json_bool(const glz::generic::object_t& obj, const char* key, bool fallback = false) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) {
-        return fallback;
-    }
-    if (const auto* b = std::get_if<bool>(&it->second.data); b != nullptr) {
-        return *b;
-    }
-    // crow's json serializes some bool columns as 0/1 (e.g. /api/library pinned),
-    // so a numeric flag is the same boolean, not a type error.
-    if (const auto* n = std::get_if<double>(&it->second.data); n != nullptr) {
-        return *n != 0.0;
-    }
-    return fallback;
-}
-
-/**
  * \brief Clear a one-shot request latch on its reply, then say whether the reply is still live.
  *
  * Every view keeps a bool latch ("a request is in flight") beside a generation counter. The latch
@@ -691,20 +577,6 @@ struct GridMetrics {
     m.cover_h = m.cover_w * 1.42f;
     m.card_h = m.cover_h + footer_h;
     return m;
-}
-
-/**
- * \brief Byte offset of the UTF-8 codepoint boundary after n codepoints (never splits a char).
- */
-[[nodiscard]] inline std::size_t utf8_prefix_bytes(std::string_view s, std::size_t n) {
-    std::size_t i = 0;
-    while (i < s.size() && n > 0) {
-        const unsigned char c = static_cast<unsigned char>(s[i]);
-        const std::size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 1;
-        i += len;
-        --n;
-    }
-    return std::min(i, s.size());
 }
 
 /**

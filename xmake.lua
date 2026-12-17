@@ -123,21 +123,37 @@ local function cxx_bin(name, cfg)
             -- raw tool is not.
             if cfg.pkgconfig then
                 local pc = find_program("pkg-config")
+                local names = table.concat(cfg.pkgconfig, " ")
+                local cf, lf
                 if pc then
-                    local names = table.concat(cfg.pkgconfig, " ")
-                    local cf = os.iorun(pc .. " --cflags " .. names)
-                    local lf = os.iorun(pc .. " --libs " .. names)
-                    if cf and #cf > 0 then
-                        local flags = {} -- split shlex-ish on spaces
-                        for f in cf:gmatch("%S+") do flags[#flags + 1] = f end
-                        t:add("cflags", flags, {force = true})
-                        t:add("cxxflags", flags, {force = true})
+                    local ok = try { function() return os.iorun(pc .. " --exists " .. names) end }
+                    if ok then
+                        cf = os.iorun(pc .. " --cflags " .. names)
+                        lf = os.iorun(pc .. " --libs " .. names)
                     end
-                    if lf and #lf > 0 then
-                        local libs = {}
-                        for f in lf:gmatch("%S+") do libs[#libs + 1] = f end
-                        t:add("ldflags", libs, {force = true})
+                end
+                -- Packages without a .pc file (fltk on Arch) keep their flags in a
+                -- config script: <name>-config --cxxflags/--ldflags is the same data.
+                if not cf then
+                    local script = find_program(cfg.pkgconfig[1] .. "-config")
+                    if script then
+                        cf = os.iorun(script .. " --cxxflags")
+                        lf = os.iorun(script .. " --ldflags")
+                        for _, extra in ipairs(cfg.pkgconfig_extra or {}) do
+                            lf = lf .. " " .. extra
+                        end
                     end
+                end
+                if cf and #cf > 0 then
+                    local flags = {} -- split shlex-ish on spaces
+                    for f in cf:gmatch("%S+") do flags[#flags + 1] = f end
+                    t:add("cflags", flags, {force = true})
+                    t:add("cxxflags", flags, {force = true})
+                end
+                if lf and #lf > 0 then
+                    local libs = {}
+                    for f in lf:gmatch("%S+") do libs[#libs + 1] = f end
+                    t:add("ldflags", libs, {force = true})
                 end
             end
         end)
@@ -193,7 +209,7 @@ target("cdp-cpp")
 
 --- daemon ---
 cxx_bin("cppIsekai", {
-    files = {"src/**.cpp|dgui/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
+    files = {"src/**.cpp|dgui/**.cpp|dgui2/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
     incs = {"src", TP .. "/traypp/tray/include"},
     deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
     pkgs = {"vips"},
@@ -392,6 +408,26 @@ cxx_bin("test_dgui", {
     pkgs = {"vips"}, -- avif/jxl decode tests run against the real libvips
 
     reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
+    test = true,
+})
+
+--- FLTK desktop shell (dgui2, opt-in like cppIsekai-dgui) ---
+-- FLTK ships no pkg-config file on this system, so its flags come from the raw
+-- fltk-config tool (see the pkgconfig knob in cxx_bin's on_load).
+cxx_bin("cppIsekai-dgui2", {
+    files = {"src/dgui2/**.cpp"},
+    incs = {"src", "src/dgui"},
+    pkgs = {"vips"}, -- cover decode: the daemon transcodes to avif/webp
+    reqs = {"glaze", "cpp-httplib", "thread-pool"},
+    pkgconfig = {"fltk"},
+    default = false,
+})
+
+-- Pure math + shared model of the FLTK shell; the widgets themselves need a display.
+cxx_bin("test_dgui2", {
+    files = {"src/dgui2/tests/test_dgui2.cpp"},
+    incs = {"src", "src/dgui"},
+    reqs = {"glaze"},
     test = true,
 })
 
