@@ -3,10 +3,10 @@
 function gridPage() {
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('grid_prefs') || '{}'); } catch (_) { prefs = {}; }
-  const V2 = prefs.v === 2; // v2: default sort is recent-read; older prefs fall back to defaults once
+  const V2 = prefs.v === 2 || prefs.v === 3; // v2: default sort is recent-read; older prefs fall back to defaults once
   return {
     q: prefs.q || '', plugin: V2 ? (prefs.plugin || '') : '', sort: V2 ? (prefs.sort || 'read') : 'read',
-    sortDir: V2 ? (prefs.sortDir || {}) : { read: 'desc' }, dup: V2 && !!prefs.dup,
+    sortDir: V2 ? (prefs.sortDir || {}) : { read: 'desc' }, dup: V2 && !!prefs.dup, pinOnly: prefs.v === 3 && !!prefs.pinOnly,
     filterState: Object.assign({ new: 'off', done: 'off', ongoing: 'off', hiatus: 'off', canceled: 'off', completed: 'off', orphan: 'off' }, prefs.filterState || {}),
     page: 1, perPage: 30,
     pages: 1, count: 0, total: 0, pins: 0, hasDup: false, hasStats: false,
@@ -35,13 +35,14 @@ function gridPage() {
     syncSidebar() { document.querySelectorAll('[data-grid-plugin]').forEach(el => el.classList.toggle('bg-zinc-800', (el.dataset.gridPlugin || '') === this.plugin)); },
     rescan() {
       this.cards = typeof document !== 'undefined'
-        ? Array.from(document.querySelectorAll('#pinned-cards > li, #saved-cards > li'))
+        ? Array.from(document.querySelectorAll('#saved-cards > li'))
         : [];
       this.total = this.cards.length;
       this.hasDup = this.cards.some(c => (+c.dataset.dup || 0) > 0);
       this.hasStats = this.cards.some(c => (+c.dataset.total || 0) > 0);
     },
-    save() { try { localStorage.setItem('grid_prefs', JSON.stringify({ v: 2, q: this.q, plugin: this.plugin, sort: this.sort, sortDir: this.sortDir, dup: this.dup, filterState: this.filterState })); } catch (_) {} },
+    save() { try { localStorage.setItem('grid_prefs', JSON.stringify({ v: 3, q: this.q, plugin: this.plugin, sort: this.sort, sortDir: this.sortDir, dup: this.dup, pinOnly: this.pinOnly, filterState: this.filterState })); } catch (_) {} },
+    togglePinned() { this.pinOnly = !this.pinOnly; this.page = 1; this.apply(); },
     fromUrl() { // shareable grid state: ?q&plugin&sort&dir&dup&f=new:show,done:hide&page
       const sp = new URLSearchParams(location.search);
       if (sp.has('q')) this.q = sp.get('q');
@@ -52,6 +53,7 @@ function gridPage() {
         if (s === 'dup') this.dup = true;
       }
       if (sp.get('dup') === '1') { this.dup = true; if (this.sort === 'read') this.sort = 'dup'; }
+      if (sp.get('pin') === '1') this.pinOnly = true;
       const f = sp.get('f');
       if (f) for (const kv of f.split(',')) {
         const [k, v] = kv.split(':');
@@ -66,6 +68,7 @@ function gridPage() {
       if (this.plugin) p.plugin = this.plugin;
       if (this.sort !== 'read' || (this.sortDir.read || 'desc') !== 'desc') { p.sort = this.sort; p.dir = this.sortDir[this.sort] || 'asc'; }
       if (this.dup) p.dup = '1';
+      if (this.pinOnly) p.pin = '1';
       const f = Object.keys(this.filterState).filter(k => this.filterState[k] && this.filterState[k] !== 'off').map(k => k + ':' + this.filterState[k]);
       if (f.length) p.f = f.join(',');
       if (this.page > 1) p.page = this.page;
@@ -97,7 +100,7 @@ function gridPage() {
     scls(k) { return this.sort === k ? 'text-zinc-50 bg-zinc-800 rounded' : 'text-zinc-500 hover:text-zinc-200'; },
     sarrow(k) { return this.sort === k ? ((this.sortDir[k] || 'asc') === 'desc' ? ' \u2193' : ' \u2191') : ''; },
     reset() { this.q = ''; const i = document.getElementById('lib-q'); if (i) i.value = '';
-      this.plugin = ''; this.sort = 'read'; this.sortDir = { read: 'desc' }; this.dup = false;
+      this.plugin = ''; this.sort = 'read'; this.sortDir = { read: 'desc' }; this.dup = false; this.pinOnly = false;
       this.filterState = { new: 'off', done: 'off', ongoing: 'off', hiatus: 'off', canceled: 'off', completed: 'off', orphan: 'off' }; this.page = 1; this.apply(); },
     hasOrphan() { return this.cards.some(c => c.dataset.state === 'orphan'); },
     ratio(c) { const t = +c.dataset.total || 0; return t > 0 ? (+c.dataset.read || 0) / t : -1; },
@@ -115,6 +118,7 @@ function gridPage() {
       return c._hay;
     },
     matches(c) {
+      if (this.pinOnly && !this.isPinned(c)) return false;
       if (this.plugin && c.dataset.plugin !== this.plugin) return false;
       const q = this.q.trim().toLowerCase();
       if (q && !this.haystack(c).includes(q)) return false;
@@ -153,30 +157,24 @@ function gridPage() {
     isPinned(c) { return c.dataset.pinned === '1' || c.dataset.pinned === 'true'; },
     apply() {
       const ul = document.getElementById('saved-cards');
-      const pinUl = document.getElementById('pinned-cards');
       if (!ul) return;
       const cmp = this.cmpFn();
       const vis = this.cards.filter(c => this.matches(c)).sort(cmp);
-      const pin = vis.filter(c => this.isPinned(c));
-      const lib = vis.filter(c => !this.isPinned(c));
-      const pinSet = new Set(pin), libSet = new Set(lib);
-      this.pins = pin.length;
+      this.pins = vis.filter(c => this.isPinned(c)).length;
       this.count = vis.length;
-      // library-pin: two sections — sorted append keeps cmp order in BOTH lists
-      // (regressed to source order in the pin split); filtered-out cards hide in place
-      for (const c of pin) { pinUl.appendChild(c); c.style.display = ''; } // pins render unpaged
-      for (const c of lib) ul.appendChild(c); // display decided by the page slice below
+      // one grid, like dgui: pins stay in the natural order and only carry the
+      // chip; the Pinned view narrows the same row set (library-pinned-page D1/D2).
+      for (const c of vis) ul.appendChild(c);
+      const visSet = new Set(vis);
       for (const c of this.cards) {
-        if (pinSet.has(c) || libSet.has(c)) continue;
-        if (pinUl && pinUl.contains(c)) { c.style.display = 'none'; }
-        else { ul.appendChild(c); c.style.display = 'none'; }
+        if (!visSet.has(c)) { ul.appendChild(c); c.style.display = 'none'; }
       }
-      const pages = Math.max(1, Math.ceil(lib.length / this.perPage));
+      const pages = Math.max(1, Math.ceil(vis.length / this.perPage)); // pins are paged too: no unbounded cover burst
       this.pages = pages;
       if (this.page > pages) this.page = pages;
       const start = (this.page - 1) * this.perPage, end = this.page * this.perPage;
-      const shown = new Set(lib.slice(start, end));
-      for (const c of lib) c.style.display = shown.has(c) ? '' : 'none';
+      const shown = new Set(vis.slice(start, end));
+      for (const c of vis) c.style.display = shown.has(c) ? '' : 'none';
       this.syncSidebar();
       this.save();
       this.sync(); // URL mirrors the visible state so any grid view can be shared
@@ -209,13 +207,12 @@ function gridPage() {
   No manga matches
   <button @click="reset()" class="underline underline-offset-2 hover:text-zinc-300">Reset filters</button>
 </div>
- <div x-show="pins > 0" x-cloak>
-  <h2 class="text-sm font-semibold text-zinc-300 mb-2">Pinned</h2>
-  <ul id="pinned-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6"></ul>
+ <div class="flex items-center gap-2 mb-2">
+  <h2 class="text-sm font-semibold text-zinc-300" x-text="pinOnly ? 'Pinned' : 'Library'"></h2>
+  <button @click="togglePinned()" class="px-2.5 py-1 text-xs rounded-full border" :class="pinOnly ? 'border-amber-500 bg-amber-900/40 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'" :title="pinOnly ? 'show all titles' : 'pinned only'" x-text="pinOnly ? 'pinned only' : 'pinned (' + pins + ')'"></button>
  </div>
- <h2 class="text-sm font-semibold text-zinc-300 mb-2">Library</h2>
 <ul id="saved-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-  <li data-name="One Piece" data-plugin="mangadex" data-status="" data-total="" data-read="" data-status-flags="" data-added="" data-lastread="" data-updated="" data-dup="3" data-pinned="" data-syn="" data-alt="" data-state="">
+  <li data-name="One Piece" data-plugin="mangadex" data-status="" data-total="" data-read="" data-status-flags="" data-added="" data-lastread="" data-updated="" data-dup="3" data-pinned="1" data-syn="" data-alt="" data-state="">
     <a href="&#x2F;view&#x2F;manga&#x2F;mangadex&#x2F;one-piece" class="group block min-w-0">
       <div class="relative">
           <img src="/cache/img?url=http%3A%2F%2Fexample%2Fcover.jpg&cover=1&plugin=mangadex&slug=one-piece"
@@ -224,6 +221,7 @@ function gridPage() {
         <div class="aspect-[2/3] w-full rounded-lg flex items-center justify-center text-center text-2xl text-zinc-400 bg-zinc-800" data-fallback
              style="display:none;">One Piece</div>
         <div class="absolute left-2 top-2 flex items-center gap-1">
+          <span class="rounded bg-amber-500/85 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-amber-950" title="pinned">Pin</span>
           <span x-show="badge($el.closest('li')).news" class="rounded bg-red-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">New</span>
           <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-400 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-emerald-950">Done</span>
           <span x-show="$el.closest('li').dataset.state === 'orphan'" class="rounded bg-amber-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white" title="plugin not installed">Orphan</span>
@@ -248,6 +246,7 @@ function gridPage() {
         <div class="aspect-[2/3] w-full rounded-lg flex items-center justify-center text-center text-2xl text-zinc-400 bg-zinc-800" data-fallback
              style="display:none;">No Cover</div>
         <div class="absolute left-2 top-2 flex items-center gap-1">
+          
           <span x-show="badge($el.closest('li')).news" class="rounded bg-red-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">New</span>
           <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-400 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-emerald-950">Done</span>
           <span x-show="$el.closest('li').dataset.state === 'orphan'" class="rounded bg-amber-600/70 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white" title="plugin not installed">Orphan</span>

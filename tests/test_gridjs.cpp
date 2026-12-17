@@ -55,8 +55,7 @@ var document = {
   body: null,
   getElementById: function(id) { return __els[id] || null; },
   querySelectorAll: function(sel) {
-    if (sel === '#pinned-cards > li, #saved-cards > li')
-      return __els['pinned-cards'].children.concat(__els['saved-cards'].children);
+    if (sel === '#saved-cards > li') return __els['saved-cards'].children;
     if (sel === '[data-grid-plugin]') return __side.slice();
     return [];
   }
@@ -89,16 +88,17 @@ function URLSearchParams(s) {
 }
 URLSearchParams.prototype.get = function(k) { return k in this.m ? this.m[k] : null; };
 URLSearchParams.prototype.has = function(k) { return k in this.m; };
-// world(cards, prefs): fresh DOM; cards = [{name, plugin, dup, added, ... pinned:'1' => pin section}]
+// world(cards, prefs): fresh DOM; cards = [{name, plugin, dup, added, ... pinned:'1' => pinned row}]
+// One list like dgui: pinned rows stay in #saved-cards and only carry data-pinned.
 function __world(cards, prefs) {
-  __els = { 'saved-cards': new El('ul'), 'pinned-cards': new El('ul'), 'lib-q': new El('input') };
+  __els = { 'saved-cards': new El('ul'), 'lib-q': new El('input') };
   __side = []; document.body = new El('body'); __L = {};
   localStorage._s = {};
   if (prefs) localStorage.setItem('grid_prefs', JSON.stringify(prefs));
   cards.forEach(function(c) {
     var e = new El('li');
     for (var k in c) e.dataset[k] = String(c[k]);
-    (c.pinned !== undefined ? __els['pinned-cards'] : __els['saved-cards']).appendChild(e);
+    __els['saved-cards'].appendChild(e);
   });
   return gridPage();
 }
@@ -179,11 +179,12 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
   __expect(c.dup === false && c.sort === 'read', 'initial defaults');
   c.toggleDup();
   __expect(c.dup === true && c.sort === 'dup', 'chip engages dup sort, got ' + c.sort);
-  const names = __els['saved-cards'].children.map(x => x.dataset.name);
-  __expect(JSON.stringify(names) === JSON.stringify(['Alpha', 'Beta', 'Zeta']), 'dup order adjacent, got ' + names);
+  const vis = __els['saved-cards'].children.filter(x => x.style.display !== 'none').map(x => x.dataset.name);
+  __expect(JSON.stringify(vis) === JSON.stringify(['Alpha', 'Beta', 'Pin1']), 'dup order adjacent, got ' + vis);
   const zeta = __els['saved-cards'].children.find(x => x.dataset.name === 'Zeta');
   __expect(zeta.style.display === 'none', 'single filtered out, got ' + zeta.style.display);
-  __expect(__els['pinned-cards'].children.filter(x => x.style.display === '').map(x => x.dataset.name).join() === 'Pin1', 'pin section intact');
+  const pin2 = __els['saved-cards'].children.find(x => x.dataset.name === 'Pin2');
+  __expect(pin2.style.display === 'none', 'dup0 pin filtered out too');
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "chip-on: ", out);
@@ -197,7 +198,7 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
   __expect(c.dup === false && c.sort === 'read', 'chip off restores read');
   __expect(c.sortDir.read === 'desc', 'read desc restored');
   const names = __els['saved-cards'].children.map(x => x.dataset.name);
-  __expect(JSON.stringify(names) === JSON.stringify(['Zeta', 'Alpha', 'Beta']), 'read order, got ' + names);
+  __expect(JSON.stringify(names) === JSON.stringify(['Zeta', 'Alpha', 'Pin2', 'Beta', 'Pin1']), 'read order, got ' + names);
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "chip-off: ", out);
@@ -209,8 +210,8 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
                            kCards + R"js(, { v: 2, dup: true, sort: 'read' });
   c.init();
   __expect(c.dup === true && c.sort === 'dup', 'init engages dup for restored chip, got ' + c.sort);
-  const names = __els['saved-cards'].children.map(x => x.dataset.name);
-  __expect(JSON.stringify(names) === JSON.stringify(['Alpha', 'Beta', 'Zeta']), 'cluster order on load, got ' + names);
+  const vis = __els['saved-cards'].children.filter(x => x.style.display !== 'none').map(x => x.dataset.name);
+  __expect(JSON.stringify(vis) === JSON.stringify(['Alpha', 'Beta', 'Pin1']), 'cluster order on load, got ' + vis);
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "restore: ", out);
@@ -232,19 +233,54 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
         CHECK_MESSAGE(out == "ok", "dom-order: ", out);
     }
 
-    SUBCASE("filtered pinned card hides in place, pin section keeps order") {
+    SUBCASE("filtered pinned card hides in place, one grid keeps order") {
         auto out = js.eval(std::string{"(function(){\n"
                                       "  const c = __world("} +
                            kCards + R"js();
   c.init(); c.toggleDup(); // dup on: Pin2 (dup0) filtered
-  const pin = __els['pinned-cards'].children;
-  const pin2 = pin.find(x => x.dataset.name === 'Pin2');
-  __expect(pin.includes(pin2), 'Pin2 stays in pin section');
+  const all = __els['saved-cards'].children;
+  const pin2 = all.find(x => x.dataset.name === 'Pin2');
+  __expect(all.includes(pin2), 'Pin2 stays in the single grid');
   __expect(pin2.style.display === 'none', 'filtered pin hidden in place');
-  __expect(pin.find(x => x.dataset.name === 'Pin1').style.display === '', 'dup pin visible');
+  __expect(all.find(x => x.dataset.name === 'Pin1').style.display === '', 'dup pin visible');
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "pin-filter: ", out);
+    }
+
+    SUBCASE("pinned view narrows the same rows to pins only") {
+        auto out = js.eval(std::string{"(function(){\n"
+                                      "  const c = __world("} +
+                           kCards + R"js();
+  c.init();
+  c.togglePinned();
+  __expect(c.pinOnly === true, 'pinned view engaged');
+  const vis = __els['saved-cards'].children.filter(x => x.style.display !== 'none').map(x => x.dataset.name).sort();
+  __expect(JSON.stringify(vis) === JSON.stringify(['Pin1', 'Pin2']), 'only pinned rows, got ' + vis);
+  c.togglePinned();
+  const all = __els['saved-cards'].children.filter(x => x.style.display !== 'none').length;
+  __expect(all === 5, 'back to every row, got ' + all);
+  return 'ok';})()
+)js");
+        CHECK_MESSAGE(out == "ok", "pinned-view: ", out);
+    }
+
+    SUBCASE("pinned rows are paged like every other row") {
+        auto out = js.eval(R"js(
+(function(){
+  const many = [];
+  for (let i = 0; i < 40; i++) many.push({ name: 'P' + i, plugin: 'p', added: i, pinned: '1' });
+  const c = __world(many);
+  c.init(); c.togglePinned();
+  __expect(c.perPage === 30 && c.pages === 2, 'pinned set pages, got ' + c.pages);
+  const shown = __els['saved-cards'].children.filter(x => x.style.display !== 'none').length;
+  __expect(shown === 30, 'page 1 renders one page of pinned covers, got ' + shown);
+  c.page = 2; c.apply();
+  const shown2 = __els['saved-cards'].children.filter(x => x.style.display !== 'none').length;
+  __expect(shown2 === 10, 'page 2 renders the rest, got ' + shown2);
+  return 'ok';})()
+)js");
+        CHECK_MESSAGE(out == "ok", "pinned-page: ", out);
     }
 
     SUBCASE("prefs persist through save()") {        auto out = js.eval(std::string{"(function(){\n"
@@ -252,7 +288,7 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
                            kCards + R"js();
   c.init(); c.toggleDup();
   const p = JSON.parse(localStorage.getItem('grid_prefs'));
-  __expect(p.v === 2 && p.dup === true && p.sort === 'dup', 'prefs saved, got ' + JSON.stringify(p));
+  __expect(p.v === 3 && p.dup === true && p.sort === 'dup' && p.pinOnly === false, 'prefs saved, got ' + JSON.stringify(p));
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "prefs: ", out);
@@ -290,5 +326,21 @@ TEST_CASE("grid component: state mirrors into a shareable URL (reader parity)") 
   return 'ok';})()
 )js");
         CHECK_MESSAGE(out == "ok", "url-restore: ", out);
+    }
+
+    SUBCASE("the pinned view round-trips through the URL") {
+        auto out = js.eval(std::string{"(function(){\n"
+                                      "  const c = __world("} +
+                           kCards + R"js();
+  c.init();
+  c.togglePinned();
+  __expect(__history.url.indexOf('pin=1') > 0, 'pin state in URL, got ' + __history.url);
+  location.search = '?pin=1';
+  c.pinOnly = false; c.fromUrl(); c.apply();
+  __expect(c.pinOnly === true, 'pin=1 restores the view');
+  location.search = '';
+  return 'ok';})()
+)js");
+        CHECK_MESSAGE(out == "ok", "url-pin: ", out);
     }
 }
