@@ -8,10 +8,12 @@
 #include "reader/cover_worker.hpp"
 #include "reader/worker.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 // The image-cache fetcher rides the same one engine as every plugin fetch
@@ -114,5 +116,8 @@ void serve(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool, 
     http::register_pages(app, store, db, logs, covers);
     http::register_api(app, store, db, plugin_pool, plugins, images, prefetch, covers, ini_path, overrides);
 
-    app.port(port).concurrency(4).run();
+    // 4 threads starve the reader: page-image requests block their IO thread
+    // for the CDN fetch, so a few slow images froze every other route (health
+    // waited ~6s). One thread per core keeps non-image routes responsive.
+    app.port(port).concurrency(std::max(8u, std::thread::hardware_concurrency())).run();
 }

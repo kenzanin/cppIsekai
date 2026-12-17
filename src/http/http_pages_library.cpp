@@ -43,13 +43,13 @@ void register_pages_library(crow::SimpleApp& app, Store& store, BS::thread_pool<
     CROW_ROUTE(app, "/read/<string>/<string>")
     ([&](const crow::request&, const std::string& plugin, const std::string& slug) {
         const auto pos = on_pool(db, [&] { return store.position_get(plugin, slug); });
-        int ch = 1;
+        double resume_ch = 1; // ch 0 is valid; fractional numbers (1.3) must survive the seed
         int page = 1;
         std::string mode;
         std::string dir;
         std::string zoom;
         if (pos) {
-            ch = std::max(0, static_cast<int>(pos->chapter_number)); // ch 0 is valid
+            resume_ch = std::max(0.0, pos->chapter_number);
             page = std::max(1, pos->page);
             mode = pos->mode;
             dir = pos->direction;
@@ -77,7 +77,7 @@ void register_pages_library(crow::SimpleApp& app, Store& store, BS::thread_pool<
         });
         auto ctx = layout(store, db, "library");
         ctx["reader_title"] = reader_title;
-        ctx["resume_ch"] = ch;
+        ctx["resume_ch"] = resume_ch;
         ctx["resume_page"] = page;
         ctx["resume_mode"] = mode;
         ctx["resume_dir"] = dir;
