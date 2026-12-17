@@ -122,6 +122,7 @@ crow::json::wvalue home_ctx() {
         row["cover_q"] = plugin::url_encode("http://example/cover.jpg"); // grid src is server-built -> fully encoded
         row["url"] = "/view/manga/mangadex/one-piece";
         row["dup"] = 3; // library-dedup 3.1: data-dup attrs exercised in golden
+        row["pinned"] = 1; // library-pinned-page: SSR PIN chip branch renders
         saved.push_back(std::move(row));
         crow::json::wvalue bare;
         bare["name"] = "No Cover";
