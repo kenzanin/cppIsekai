@@ -164,6 +164,7 @@ TEST_CASE("config: layered resolve default < ini < env < flag") {
                            fake_env({{"CPPISEKAI_TRAY_ENABLED", "1"}, {"CPPISEKAI_TRAY_STOP_LABEL", "Halt"}}));
         CHECK(b.tray_enabled == "1");
         CHECK(b.tray_stop_label == "Halt");
+        CHECK(b.tray_dgui_path == "build/linux/x86_64/release/cppIsekai-dgui2"); // tray opens the webview shell
     }
 }
 
