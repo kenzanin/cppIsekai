@@ -368,6 +368,37 @@ TEST_CASE("clamp_pan: a page smaller than the canvas cannot be panned, a larger 
     CHECK(wheel_up_at_top.y == doctest::Approx(0.0f));
 }
 
+TEST_CASE("vertical_pan_step: one step down, clamped at both edges") {
+    const float max_y = dgui::pan_max_y(800.0f, 400.0f);
+    CHECK(max_y == doctest::Approx(400.0f));
+    CHECK(dgui::pan_max_y(300.0f, 400.0f) == doctest::Approx(0.0f));
+    // a step down moves the page up (pan.y goes negative) and is clamped at the bottom edge
+    CHECK(dgui::vertical_pan_step(0.0f, max_y, 240.0f) == doctest::Approx(-240.0f));
+    CHECK(dgui::vertical_pan_step(-300.0f, max_y, 240.0f) == doctest::Approx(-400.0f));
+    // a step up moves back toward the top and never passes it
+    CHECK(dgui::vertical_pan_step(-300.0f, max_y, -240.0f) == doctest::Approx(-60.0f));
+    CHECK(dgui::vertical_pan_step(-100.0f, max_y, -240.0f) == doctest::Approx(0.0f));
+    // a page that fits cannot move at all
+    CHECK(dgui::vertical_pan_step(0.0f, 0.0f, 240.0f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("arrow_step: pans while there is room, turns the page only at the edge") {
+    // mid-page: the pan moves and the page stays
+    const dgui::ArrowStep mid = dgui::arrow_step(-100.0f, 400.0f, 240.0f, false);
+    CHECK(mid.pan_y == doctest::Approx(-340.0f));
+    CHECK(!mid.turn);
+    // at the bottom edge the step is a no-op, so the arrow pages instead
+    const dgui::ArrowStep edge = dgui::arrow_step(-400.0f, 400.0f, 240.0f, false);
+    CHECK(edge.pan_y == doctest::Approx(-400.0f));
+    CHECK(edge.turn);
+    // a page that fits has no pan to give: the arrow pages directly
+    CHECK(dgui::arrow_step(0.0f, 0.0f, 240.0f, false).turn);
+    // webtoon scrolls the strip and never pages from a vertical arrow
+    const dgui::ArrowStep strip = dgui::arrow_step(-400.0f, 400.0f, 240.0f, true);
+    CHECK(strip.pan_y == doctest::Approx(-400.0f));
+    CHECK(!strip.turn);
+}
+
 TEST_CASE("page_third: left band prev, narrow centre toggles chrome, right band next") {
     CHECK(dgui::page_third(0.0f, 900.0f) == -1);
     CHECK(dgui::page_third(404.0f, 900.0f) == -1);

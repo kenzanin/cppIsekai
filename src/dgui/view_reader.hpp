@@ -53,6 +53,36 @@ enum class FitMode {
     return ImVec2(std::clamp(pan.x, -max_x, max_x), std::clamp(pan.y, -max_y, 0.0f));
 }
 
+/** \brief How far pan.y may travel for a page of draw_h in a canvas of avail_h. */
+[[nodiscard]] inline float pan_max_y(float draw_h, float avail_h) { return std::max(0.0f, draw_h - avail_h); }
+
+/**
+ * \brief pan.y after one vertical step, positive meaning further down the page.
+ *
+ * Same convention and bound as clamp_pan: the result stays in [-max_y, 0]. A caller that gets its
+ * input back unchanged is at an edge (or the page fits) and may turn the page instead.
+ */
+[[nodiscard]] inline float vertical_pan_step(float pan_y, float max_y, float step) {
+    return std::clamp(pan_y - step, -max_y, 0.0f);
+}
+
+/** \brief Outcome of one vertical arrow press. */
+struct ArrowStep {
+    float pan_y;   ///< the new pan.y (clamped, unchanged at an edge)
+    bool turn;     ///< the pan had nowhere left to go, so the caller turns the page instead
+};
+
+/**
+ * \brief Pan first, page at the edge -- the web reader's ArrowDown/ArrowUp contract.
+ *
+ * `step` is positive to move down the page. Webtoon never turns the page from a vertical arrow:
+ * there pan.y is the strip offset, and paging stays on the horizontal/Page keys.
+ */
+[[nodiscard]] inline ArrowStep arrow_step(float pan_y, float max_y, float step, bool webtoon) {
+    const float next = vertical_pan_step(pan_y, max_y, step);
+    return {next, !webtoon && next == pan_y};
+}
+
 /**
  * \brief True when a mouse release counts as a tap: the drag never left ImGui's own threshold.
  *

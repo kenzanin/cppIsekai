@@ -499,6 +499,10 @@ void ReaderView::render(AppState& state) {
 
     bool page_changed = false;
     bool strip_scrolled = false; // a webtoon scroll moved the position, not a page jump
+    // Vertical pan bound of the current screen, read by the arrow keys (REQ-DGUI-48).
+    float pan_max = 0.0f;
+    // Wheel delta held back for the paged branch, where the bound is known.
+    float wheel_dy = 0.0f;
     // Page turn shared by the keyboard, the tap zones and the page bar: step inside the chapter and
     // wrap into the neighbouring one at the edges. A spread steps a whole screen (two pages), and the
     // step past the last page of the last chapter ends the title instead of doing nothing.
@@ -610,8 +614,10 @@ void ReaderView::render(AppState& state) {
                         pan_target_,
                         ImVec2(io.MousePos.x - (origin.x + avail.x * 0.5f), io.MousePos.y - origin.y),
                         base * old_target, base * zoom_target_);
-                } else {
+                } else if (mode_ == ReadMode::Webtoon) {
                     pan_target_.y += io.MouseWheel * 60.0f;
+                } else {
+                    wheel_dy = io.MouseWheel * 60.0f;
                 }
             }
             if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -674,6 +680,10 @@ void ReaderView::render(AppState& state) {
                 const bool vertical = mode_ == ReadMode::SpreadV;
                 const ImVec2 draw_size(extent.x * scale + (vertical ? 0.0f : pair_gap),
                                        extent.y * scale + (vertical ? pair_gap : 0.0f));
+                pan_max = pan_max_y(draw_size.y, avail.y);
+                // Wheel and arrows share one bound and one sign convention: pan.y is the page
+                // top offset, so a positive step (a wheel notch down, an ArrowDown) goes negative.
+                pan_target_.y = vertical_pan_step(pan_target_.y, pan_max, -wheel_dy);
                 pan_target_ = clamp_pan(pan_target_, draw_size.x, draw_size.y, avail.x, avail.y);
                 pan_ = clamp_pan(pan_, draw_size.x, draw_size.y, avail.x, avail.y);
 
@@ -736,6 +746,22 @@ void ReaderView::render(AppState& state) {
                 page_changed = true;
             } else {
                 turn(delta);
+            }
+        }
+        // ArrowDown/ArrowUp are pan-first, like the web reader (REQ-DGUI-48): 80% of the pane,
+        // and only an arrow that cannot move any further turns the page. Webtoon scrolls the strip.
+        const bool down = ImGui::IsKeyPressed(ImGuiKey_DownArrow, true);
+        const bool up = ImGui::IsKeyPressed(ImGuiKey_UpArrow, true);
+        if (down != up) {
+            const float step = (down ? 1.0f : -1.0f) * avail.y * 0.8f;
+            if (mode_ == ReadMode::Webtoon) {
+                pan_target_.y -= step; // pan.y is the strip offset: moving down lowers it
+            } else {
+                const ArrowStep moved = arrow_step(pan_target_.y, pan_max, step, false);
+                pan_target_.y = moved.pan_y;
+                if (moved.turn) {
+                    turn(down ? 1 : -1);
+                }
             }
         }
         // + / - zoom, 0 reset (same 1.15 step as the toolbar buttons).
