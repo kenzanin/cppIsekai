@@ -175,7 +175,7 @@ void scan_dir(const Config& conf, LiveProfile& live_profile, Store& store, const
                 continue;
             }
             rt.lua = {L, &lua_close};
-            lua::open_sandbox(L);
+            lua::open_sandbox(L, conf.lua_debug);
             lua::install_host_tools(L, rt.info.id, conf, shared->cfg, shared->has_cfg, sget, sset, rt.info.dir, live_profile, shared->params, shared->fetch_defaults);
             // Entry scripts return nothing; run them, check validity explicitly.
             // script_pass_on_error is REQUIRED: sol2's default on_error throws,

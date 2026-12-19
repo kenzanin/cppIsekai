@@ -30,9 +30,11 @@ sol::object json_to_sol(lua_State* L, const glz::generic& g);
  *  \param depth recursion guard for cyclic tables (see the <too deep> cap). */
 glz::generic sol_to_json(const sol::object& o, int depth = 0);
 
-/** \brief Open the plugin sandbox: base/string/table/math only; os, debug and
- *  package are never registered, json/io are host tables instead. */
-void open_sandbox(lua_State* L);
+/** \brief Open the plugin sandbox: base/string/table/math/utf8 only; os and
+ *  package are never registered, json/io are host tables instead. The debug
+ *  library is opened only when \p with_debug (config lua_debug); dofile and
+ *  loadfile are removed. */
+void open_sandbox(lua_State* L, bool with_debug = false);
 
 /** \brief Install the host tool tables (fs/log/now/io/json/config/storage/
  *  http) into the plugin state. \p cfg is the parsed config.json when

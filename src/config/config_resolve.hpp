@@ -108,6 +108,8 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.assets_path = v[32];
     c.fetch_lib = v[33];
     c.fetch_engine = v[34];
+    c.bind = v[35];
+    c.lua_debug = num_or<int>(v[36], kEntries[36].def);
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

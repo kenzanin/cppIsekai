@@ -167,6 +167,18 @@ TEST_CASE("config: layered resolve default < ini < env < flag") {
     }
 }
 
+TEST_CASE("bind + lua_debug knobs: safe defaults, env override") {
+    Overrides none; // no CLI parse: flag layer inert, opt[] all null
+    Config a = resolve(none, "no-such-cfg.ini", fake_env({}));
+    CHECK(a.bind == "127.0.0.1");
+    CHECK(a.lua_debug == 0);
+    CHECK(a.fetch_engine == "wreq"); // index-shift guard for the knob before them
+    Config b = resolve(none, "no-such-cfg.ini",
+                       fake_env({{"CPPISEKAI_BIND", "0.0.0.0"}, {"CPPISEKAI_LUA_DEBUG", "1"}}));
+    CHECK(b.bind == "0.0.0.0");
+    CHECK(b.lua_debug == 1);
+}
+
 TEST_CASE("tray: dgui entry disappears when the binary is missing") {
     // Empty knob and a path that is not there both mean "no menu entry".
     CHECK(tray::resolve_dgui("").empty());

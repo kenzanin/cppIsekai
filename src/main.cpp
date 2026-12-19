@@ -100,6 +100,7 @@ int main(int argc, char** argv) {
     plugin_conf.fetch_profile = cfg.fetch_profile;
     plugin_conf.instruction_budget = cfg.plugin_timeout_ops;
     plugin_conf.proxy = cfg.proxy;
+    plugin_conf.lua_debug = cfg.lua_debug != 0;
     plugin_conf.enrichment_dir = cfg.enrichment_dir;
     spdlog::info("plugins dir={} fetch_timeout_ms={} fetch_profile={} ops={}", //
                  plugin_conf.dir, plugin_conf.fetch_timeout_ms, plugin_conf.fetch_profile,
@@ -137,7 +138,7 @@ int main(int argc, char** argv) {
     assets::init(cfg.assets_path); // in-memory asset root when [assets] path is set
     spdlog::info("cppIsekai listening on :{} (config: {})", cfg.port, ini_path);
     tray::start(cfg); // detached UI thread; no-op headless or [tray] enabled=0
-    serve(store, db_pool, plugin_pool, plugins, logs, images, cfg.port, ini_path, overrides, cfg.templates_dir);
+    serve(store, db_pool, plugin_pool, plugins, logs, images, cfg.bind, cfg.port, ini_path, overrides, cfg.templates_dir);
     scheduler.stop();
     browser::shutdown(); // app-owned child only; adopted externals survive (D12)
     assets::shutdown();  // drop in-memory assets + temp tray icon

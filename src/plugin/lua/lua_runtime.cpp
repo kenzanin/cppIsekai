@@ -29,7 +29,7 @@
 
 namespace plugin::lua {
 
-void open_sandbox(lua_State* L) {
+void open_sandbox(lua_State* L, bool with_debug) {
     luaL_requiref(L, "_G", luaopen_base, 1);
     lua_pop(L, 1);
     luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
@@ -40,8 +40,16 @@ void open_sandbox(lua_State* L) {
     lua_pop(L, 1);
     luaL_requiref(L, LUA_UTF8LIBNAME, luaopen_utf8, 1);
     lua_pop(L, 1);
-    luaL_requiref(L, LUA_DBLIBNAME, luaopen_debug, 1);
-    lua_pop(L, 1);
+    if (with_debug) {
+        luaL_requiref(L, LUA_DBLIBNAME, luaopen_debug, 1);
+        lua_pop(L, 1);
+    }
+    // File loaders read arbitrary host paths; require() is the confined
+    // pure-Lua helper over host.fs.read and needs neither.
+    lua_pushnil(L);
+    lua_setglobal(L, "dofile");
+    lua_pushnil(L);
+    lua_setglobal(L, "loadfile");
 }
 
 // Host tools for the Lua runtime. Build with clang only (xmake set_toolchains):
