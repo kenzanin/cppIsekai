@@ -93,8 +93,22 @@ local function cxx_bin(name, cfg)
     target(name)
         set_kind("binary")
         set_warnings("all", "extra")
+        if cfg.langs then set_languages(cfg.langs) end
         add_files(flatten(cfg.files))
-        if cfg.incs then add_includedirs(cfg.incs) end
+        if cfg.incs then
+            -- a prefix marks an include as a system header (-isystem): vendored
+            -- third-party headers keep their warnings out of our gate
+            local plain, system = {}, {}
+            for _, dir in ipairs(cfg.incs) do
+                if dir:startswith("@") then
+                    table.insert(system, dir:sub(2))
+                else
+                    table.insert(plain, dir)
+                end
+            end
+            if #plain > 0 then add_includedirs(plain) end
+            if #system > 0 then add_sysincludedirs(system) end
+        end
         if cfg.pkgs then
             local pkgs = {}
             for _, p in ipairs(cfg.pkgs) do
@@ -132,8 +146,8 @@ local function cxx_bin(name, cfg)
                         lf = os.iorun(pc .. " --libs " .. names)
                     end
                 end
-                -- Packages without a .pc file (fltk on Arch) keep their flags in a
-                -- config script: <name>-config --cxxflags/--ldflags is the same data.
+                -- Packages without a .pc file keep their flags in a config
+                -- script: <name>-config --cxxflags/--ldflags is the same data.
                 if not cf then
                     local script = find_program(cfg.pkgconfig[1] .. "-config")
                     if script then
@@ -411,23 +425,22 @@ cxx_bin("test_dgui", {
     test = true,
 })
 
---- FLTK desktop shell (dgui2, opt-in like cppIsekai-dgui) ---
--- FLTK ships no pkg-config file on this system, so its flags come from the raw
--- fltk-config tool (see the pkgconfig knob in cxx_bin's on_load).
+--- webview desktop shell (dgui2, opt-in like cppIsekai-dgui) ---
+-- The vendored webview header (third_party/webview) wraps WebKitGTK on Linux and
+-- WebView2 on Windows; its own header body is old-C++, so it is included as a
+-- system header (-isystem) to keep the zero-warning gate on our code only.
 cxx_bin("cppIsekai-dgui2", {
-    files = {"src/dgui2/**.cpp"},
-    incs = {"src", "src/dgui"},
-    pkgs = {"vips"}, -- cover decode: the daemon transcodes to avif/webp
-    reqs = {"glaze", "cpp-httplib", "thread-pool"},
-    pkgconfig = {"fltk"},
+    files = {"src/dgui2/**.cpp|tests/**.cpp"}, -- "|" excludes are relative to the glob root
+    incs = {"src/dgui2", "@" .. TP .. "/webview/include"},
+    pkgconfig = {"webkit2gtk-4.1", "gtk+-3.0"},
+    langs = "c++20", -- ponytail: webview 0.12's header does not compile as C++23 (clang); drop when upstream does
     default = false,
 })
 
--- Pure math + shared model of the FLTK shell; the widgets themselves need a display.
+-- Pure URL helper of the webview shell; the shell itself needs a display.
 cxx_bin("test_dgui2", {
     files = {"src/dgui2/tests/test_dgui2.cpp"},
-    incs = {"src", "src/dgui"},
-    reqs = {"glaze"},
+    incs = {"src/dgui2"},
     test = true,
 })
 
