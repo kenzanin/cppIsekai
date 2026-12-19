@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <title>cppIsekai</title>
   <link rel="icon" type="image/png" href="/favicon.png">
+  {{>theme_head.mustache}}
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
   <script defer src="/static/alpine.min.js"></script>
@@ -16,6 +17,8 @@
     <span class="flex-1"></span>
     <a href="/logs" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors {{#active_logs}}bg-zinc-800{{/active_logs}}">Logs</a>
     <a href="/about" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors {{#active_about}}bg-zinc-800{{/active_about}}">About</a>
+    <button type="button" id="theme-toggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme"
+            class="px-2.5 py-1 rounded text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors"><span class="theme-icon-dark" aria-hidden="true">&#9788;</span><span class="theme-icon-light" aria-hidden="true">&#9790;</span></button>
   </header>
   <main class="p-4">
     {{>body}}

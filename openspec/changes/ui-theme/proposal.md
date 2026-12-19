@@ -1,0 +1,1 @@
+In the WebKit shell every native dropdown popup renders with a white background and white text, so menu entries are invisible. The pages hardcode dark Tailwind zinc classes and never declare a color scheme, so WebKit draws form controls and popups in its light default. Fix it by declaring the color scheme and add a light/dark theme switch.

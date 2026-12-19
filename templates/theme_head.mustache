@@ -1,0 +1,13 @@
+<script>
+  // Theme before first paint: stored choice wins, default dark (ui-theme D2/D4).
+  (function () {
+    var k = 'cppisekai-theme';
+    function apply(t) { document.documentElement.setAttribute('data-theme', t); }
+    try { apply(localStorage.getItem(k) || 'dark'); } catch (e) { apply('dark'); }
+    window.toggleTheme = function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem(k, next); } catch (e) {}
+      apply(next);
+    };
+  })();
+</script>
