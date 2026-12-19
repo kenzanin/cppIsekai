@@ -225,6 +225,44 @@ TEST_CASE("templates: card badge reads stored status_flags bits") {
 }
 
 
+// Theme lock (ui-theme): every page head applies the stored theme before first
+// paint (no dark flash), the shared header carries the toggle, and the CSS pins
+// the color scheme plus explicit option colors so WebKit popups stay legible.
+TEST_CASE("templates: theme head script, header toggle and option rule") {
+    crow::mustache::set_base(CPPISEKAI_TEMPLATES_DIR);
+
+    // D2: inline head script, before any paint, reading the persisted key.
+    const char* pages[] = {"home.mustache", "reader.mustache", "search.mustache"};
+    for (const char* name : pages) {
+        const std::string got = crow::mustache::load(name).render(active("library")).dump();
+        const auto head_end = got.find("</head>");
+        REQUIRE(head_end != std::string::npos);
+        const auto script = got.find("cppisekai-theme");
+        REQUIRE(script != std::string::npos);
+        CHECK(script < head_end);
+        CHECK(got.find("data-theme") != std::string::npos);
+    }
+
+    // D2: toggle lives in the shared header, on every page that uses it.
+    const std::string home = crow::mustache::load("home.mustache").render(home_ctx()).dump();
+    CHECK(home.find(R"(id="theme-toggle")") != std::string::npos);
+    CHECK(home.find(R"(aria-label="Toggle theme")") != std::string::npos);
+
+    // The reader overlay has its own top bar, so it carries the toggle too.
+    const std::string reader = crow::mustache::load("reader.mustache").render(active("library")).dump();
+    CHECK(reader.find(R"(id="theme-toggle")") != std::string::npos);
+
+    // D1: option/optgroup fallback for engines that ignore color-scheme on popups,
+    // and the light remap of the zinc scale (D3).
+    const std::string css = slurp(std::string(CPPISEKAI_TEMPLATES_DIR) + "/../static/input.css");
+    REQUIRE(!css.empty());
+    CHECK(css.find("color-scheme: dark") != std::string::npos);
+    CHECK(css.find("option") != std::string::npos);
+    CHECK(css.find("html[data-theme=\"light\"]") != std::string::npos);
+    CHECK(css.find("--color-zinc-950") != std::string::npos);
+    CHECK(css.find("--color-zinc-50") != std::string::npos);
+}
+
 // UI polish lock (ui-polish):
 // 1. Grid category filter buttons exist and test status_flags category bits
 // 2. Dim toggle no longer on library cards (detail page only)

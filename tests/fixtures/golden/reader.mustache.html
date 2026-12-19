@@ -1,10 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>cppIsekai — reader</title>
   <link rel="icon" type="image/png" href="/favicon.png">
+  <script>
+    // Theme before first paint: stored choice wins, default dark (ui-theme D2/D4).
+    (function () {
+      var k = 'cppisekai-theme';
+      function apply(t) { document.documentElement.setAttribute('data-theme', t); }
+      try { apply(localStorage.getItem(k) || 'dark'); } catch (e) { apply('dark'); }
+      window.toggleTheme = function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        try { localStorage.setItem(k, next); } catch (e) {}
+        apply(next);
+      };
+    })();
+  </script>
   <link rel="stylesheet" href="/static/app.css">
   <script defer src="/static/alpine.min.js"></script>
   <style>[x-cloak]{display:none !important}</style>
@@ -173,6 +186,8 @@
         <option value="ltr">ltr</option>
         <option value="rtl">rtl</option>
       </select>
+      <button type="button" id="theme-toggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme"
+              class="w-7 h-7 rounded border border-zinc-700 bg-zinc-900 text-sm leading-none text-zinc-100 hover:bg-zinc-800"><span class="theme-icon-dark" aria-hidden="true">&#9788;</span><span class="theme-icon-light" aria-hidden="true">&#9790;</span></button>
     </div>
   
     <!-- Right group: [chapter select with capped title] + page count -->

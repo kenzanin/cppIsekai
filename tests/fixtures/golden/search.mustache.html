@@ -1,9 +1,22 @@
 <!doctype html>
-<html lang="en" style="font-size:18px">
+<html lang="en" data-theme="dark" style="font-size:18px">
 <head>
   <meta charset="utf-8">
   <title>cppIsekai</title>
   <link rel="icon" type="image/png" href="/favicon.png">
+  <script>
+    // Theme before first paint: stored choice wins, default dark (ui-theme D2/D4).
+    (function () {
+      var k = 'cppisekai-theme';
+      function apply(t) { document.documentElement.setAttribute('data-theme', t); }
+      try { apply(localStorage.getItem(k) || 'dark'); } catch (e) { apply('dark'); }
+      window.toggleTheme = function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        try { localStorage.setItem(k, next); } catch (e) {}
+        apply(next);
+      };
+    })();
+  </script>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
   <script defer src="/static/alpine.min.js"></script>
@@ -164,6 +177,8 @@
     <span class="flex-1"></span>
     <a href="/logs" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors ">Logs</a>
     <a href="/about" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors ">About</a>
+    <button type="button" id="theme-toggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle theme"
+            class="px-2.5 py-1 rounded text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors"><span class="theme-icon-dark" aria-hidden="true">&#9788;</span><span class="theme-icon-light" aria-hidden="true">&#9790;</span></button>
   </header>
   <main class="p-4">
 <div x-data="searchPage" x-init="boot()">
