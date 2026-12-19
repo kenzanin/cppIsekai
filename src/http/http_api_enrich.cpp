@@ -34,7 +34,7 @@ void register_enrich(Ctx& c) {
         const std::string plugin = param(req, "plugin");
         const std::string slug = param(req, "slug");
         const bool force = param(req, "force") == "1";
-        return enrichment_source_response(plugins, db, plugin_pool, store, id, "detail", plugin, slug, force);
+        return json_out(core::enrich::enrichment_source(plugins, db, plugin_pool, store, id, "detail", plugin, slug, force));
     });
 
     CROW_ROUTE(app, "/api/enrichment/<string>/recommendations")
@@ -42,7 +42,7 @@ void register_enrich(Ctx& c) {
         const std::string plugin = param(req, "plugin");
         const std::string slug = param(req, "slug");
         const bool force = param(req, "force") == "1";
-        return enrichment_source_response(plugins, db, plugin_pool, store, id, "recommendations", plugin, slug, force);
+        return json_out(core::enrich::enrichment_source(plugins, db, plugin_pool, store, id, "recommendations", plugin, slug, force));
     });
 
     CROW_ROUTE(app, "/api/enrichment/<string>/covers")
@@ -50,7 +50,7 @@ void register_enrich(Ctx& c) {
         const std::string plugin = param(req, "plugin");
         const std::string slug = param(req, "slug");
         const bool force = param(req, "force") == "1";
-        return enrichment_source_response(plugins, db, plugin_pool, store, id, "covers", plugin, slug, force);
+        return json_out(core::enrich::enrichment_source(plugins, db, plugin_pool, store, id, "covers", plugin, slug, force));
     });
 
     // POST /api/enrichment/chosen {plugin, slug, chosen: {...}} — full-overwrite under (plugin, slug).

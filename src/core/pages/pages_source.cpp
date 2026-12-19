@@ -1,7 +1,7 @@
-#include "pages_source.hpp"
+#include "core/pages/pages_source.hpp"
 
-#include "pages_api.hpp"
-#include "stale.hpp"
+#include "core/pages/pages_api.hpp"
+#include "core/stale.hpp"
 
 #include <algorithm>
 #include <utility>

@@ -1,8 +1,8 @@
-#include "pages_api.hpp"
+#include "core/pages/pages_api.hpp"
 
-#include "stale.hpp"
+#include "core/stale.hpp"
 
-#include <crow.h>
+#include <glaze/glaze.hpp>
 
 #include <algorithm>
 #include <string>
@@ -33,27 +33,47 @@ std::string url_encode(const std::string& s) {
 
 } // namespace
 
+namespace {
+
+// {"ok":true,"data":<data>} through glaze (was crow::json::wvalue).
+glz::generic ok_envelope(glz::generic data) {
+    glz::generic env;
+    auto& o = env.data.emplace<glz::generic::object_t>();
+    o["ok"].data = true;
+    o["data"] = std::move(data);
+    return env;
+}
+
+template <class T> std::string dump(const T& v) { return glz::write_json(v).value_or(std::string{}); }
+
+} // namespace
+
 std::string chapters_envelope_from_rows(const std::vector<std::pair<double, std::string>>& rows) {
-    crow::json::wvalue list(crow::json::type::List);
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        list[i]["id"] = rows[i].second;
-        list[i]["number"] = rows[i].first;
+    glz::generic::array_t list;
+    list.reserve(rows.size());
+    for (const auto& [number, id] : rows) {
+        glz::generic entry;
+        auto& o = entry.data.emplace<glz::generic::object_t>();
+        o["id"].data = id;
+        o["number"].data = number;
+        list.push_back(std::move(entry));
     }
-    crow::json::wvalue env;
-    env["ok"] = true;
-    env["data"] = std::move(list);
-    return env.dump();
+    glz::generic data;
+    data.data = std::move(list);
+    return dump(ok_envelope(std::move(data)));
 }
 
 std::string pages_envelope_from_urls(const std::vector<std::string>& urls) {
-    crow::json::wvalue list(crow::json::type::List);
-    for (std::size_t i = 0; i < urls.size(); ++i) {
-        list[i] = urls[i];
+    glz::generic::array_t list;
+    list.reserve(urls.size());
+    for (const auto& u : urls) {
+        glz::generic el;
+        el.data = u;
+        list.push_back(std::move(el));
     }
-    crow::json::wvalue env;
-    env["ok"] = true;
-    env["data"] = std::move(list);
-    return env.dump();
+    glz::generic data;
+    data.data = std::move(list);
+    return dump(ok_envelope(std::move(data)));
 }
 
 std::optional<std::string> build_pages_response(const std::string& chs_env, const std::string& pages_env,
@@ -158,33 +178,38 @@ std::optional<std::string> build_pages_response(const std::string& chs_env, cons
         return std::nullopt;
     }
 
-    crow::json::wvalue out;
-    out["plugin"] = ctx.plugin;
-    out["slug"] = ctx.slug;
-    out["chapter"] = ctx.ch;
-    std::vector<crow::json::wvalue> page_urls;
+    glz::generic out;
+    auto& o = out.data.emplace<glz::generic::object_t>();
+    o["plugin"].data = ctx.plugin;
+    o["slug"].data = ctx.slug;
+    o["chapter"].data = ctx.ch;
+    glz::generic::array_t page_urls;
     int page = 0;
     for (const auto& el : *pages) {
         if (const auto* s = std::get_if<std::string>(&el.data)) {
             ++page; // 1-based page number, index stays 0-based
-            page_urls.emplace_back("/cache/img?url=" + url_encode(*s) + "&plugin=" + url_encode(ctx.plugin) +
-                                   "&slug=" + url_encode(ctx.slug) + "&ch=" + fmt_ch(ctx.ch) +
-                                   "&page=" + std::to_string(page) + "&ch_id=" + url_encode(target_id));
+            glz::generic u;
+            u.data = "/cache/img?url=" + url_encode(*s) + "&plugin=" + url_encode(ctx.plugin) +
+                     "&slug=" + url_encode(ctx.slug) + "&ch=" + fmt_ch(ctx.ch) + "&page=" + std::to_string(page) +
+                     "&ch_id=" + url_encode(target_id);
+            page_urls.push_back(std::move(u));
         }
     }
-    out["pages"] = std::move(page_urls);
-    out["ch_id"] = target_id; // lets the reader keep the exact release without re-deriving it
+    glz::generic pages_out;
+    pages_out.data = std::move(page_urls);
+    o["pages"] = std::move(pages_out);
+    o["ch_id"].data = target_id; // lets the reader keep the exact release without re-deriving it
     if (have_prev) {
-        out["prev_ch"] = order[prev_idx].first;
+        o["prev_ch"].data = order[prev_idx].first;
         if (!order[prev_idx].second.empty()) {
-            out["prev_ch_id"] = order[prev_idx].second;
+            o["prev_ch_id"].data = order[prev_idx].second;
         }
     }
     if (have_next) {
-        out["next_ch"] = order[next_idx].first;
+        o["next_ch"].data = order[next_idx].first;
         if (!order[next_idx].second.empty()) {
-            out["next_ch_id"] = order[next_idx].second;
+            o["next_ch_id"].data = order[next_idx].second;
         }
     }
-    return out.dump();
+    return dump(out);
 }

@@ -1,7 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "http/state_fields.hpp"
+#include "core/state_fields.hpp"
 
 using http::api::chapter_cache_fields;
 

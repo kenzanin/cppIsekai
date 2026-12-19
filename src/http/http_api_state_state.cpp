@@ -2,7 +2,7 @@
 
 #include "cache/slug.hpp"
 #include "plugin/url_codec.hpp"
-#include "state_fields.hpp"
+#include "core/state_fields.hpp"
 
 #include <filesystem>
 #include <map>

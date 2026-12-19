@@ -40,7 +40,12 @@ local TP = "third_party"
 -- shared source groups
 local STORE_SRC = os.files("src/store/**.cpp")
 local CACHE_SRC = os.files("src/cache/**.cpp")
-local ENRICH_SRC = os.files("src/enrich_core/**.cpp") -- enrich/enrich_source.cpp needs Host::enrich (daemon-only)
+local ENRICH_SRC = os.files("src/enrich_core/**.cpp")
+-- enrich_source*.cpp calls Host::enrich (daemon-only), so the http tests link the rest.
+local ENRICH_TEST_SRC = {}
+for _, f in ipairs(ENRICH_SRC) do
+    if not (f:endswith("enrich_source.cpp") or f:endswith("enrich_source_retry.cpp")) then table.insert(ENRICH_TEST_SRC, f) end
+end
 local PLUGIN_SRC = table.join(os.files("src/plugin/**.cpp"), {"src/browser/chrome.cpp", "src/browser/chrome_call.cpp"})
 local FETCH_SRC = os.files("src/fetch/*.cpp")
 
@@ -230,12 +235,12 @@ target("cppisekai_core")
     set_warnings("all", "extra")
     set_languages("c++23")
     add_files({"src/store/**.cpp", "src/cache/**.cpp", "src/fetch/*.cpp", "src/plugin/**.cpp", "src/browser/*.cpp",
-        "src/reader/*.cpp", "src/enrich_core/**.cpp", "src/update/*.cpp"})
+        "src/reader/*.cpp", "src/enrich_core/**.cpp", "src/update/*.cpp", "src/core/**.cpp"})
     add_includedirs("src", {public = true})
     add_deps("wasm3", "tiny-aes256", "cdp-cpp")
     add_packages("pkgconfig::vips", "pkgconfig::libwebp")
     add_packages("lua", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "quickjs-ng", "sqlite_orm",
-        "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "simpleini", "cli11")
+        "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "simpleini", "cli11", "libzippp")
 
 target_end()
 
@@ -349,8 +354,8 @@ cxx_bin("test_http_img", {
 })
 
 cxx_bin("test_export", {
-    files = {"tests/test_export.cpp", "src/http/export_cbz.cpp"},
-    incs = {"src", "src/http"},
+    files = {"tests/test_export.cpp", "src/core/export_cbz.cpp"},
+    incs = {"src"},
     reqs = {"libzippp", "hash-library"},
     test = true,
 })
@@ -364,7 +369,7 @@ cxx_bin("test_stale", {
 })
 
 cxx_bin("test_http_enrich", {
-    files = {"tests/test_http_enrich.cpp", STORE_SRC, ENRICH_SRC},
+    files = {"tests/test_http_enrich.cpp", STORE_SRC, ENRICH_TEST_SRC},
     incs = {"src"},
     pkgs = {"vips"},
     reqs = {"crow", "glaze", "sqlite_orm", "thread-pool", "simpleini", "readerwriterqueue", "spdlog", "sqlite3", "utf8proc", "hash-library"},
@@ -372,9 +377,9 @@ cxx_bin("test_http_enrich", {
 })
 
 cxx_bin("test_pages", {
-    files = {"tests/test_pages.cpp", "src/http/pages_api.cpp", "src/http/pages_source.cpp"},
+    files = {"tests/test_pages.cpp", "src/core/pages/pages_api.cpp", "src/core/pages/pages_source.cpp"},
     incs = {"src"},
-    reqs = {"crow", "glaze", "spdlog", "hash-library", "thread-pool"},
+    reqs = {"glaze", "spdlog", "hash-library", "thread-pool"},
     test = true,
 })
 

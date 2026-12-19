@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-#include "http/stale.hpp"
+#include "core/stale.hpp"
 #include "store/store.hpp"
 
 namespace fs = std::filesystem;

@@ -1,6 +1,11 @@
-#include "enrich_internal.hpp"
+#include "enrich_core/enrich_source.hpp"
 
-namespace http::api {
+#include "core/stale.hpp"
+#include "core/title/title_state.hpp"
+
+#include <algorithm>
+
+namespace core::enrich {
 
 // GET /api/enrichment/<id>/<detail|covers>?plugin=&slug=&force=0|1
 /** \brief Titles to retry with when the library name finds nothing upstream:
@@ -70,4 +75,4 @@ std::vector<std::string> retry_titles(Store& store, const std::optional<Store::T
     return out;
 }
 
-} // namespace http::api
+} // namespace core::enrich
