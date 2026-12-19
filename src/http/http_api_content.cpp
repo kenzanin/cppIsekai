@@ -1,10 +1,10 @@
 #include "api_ctx.hpp"
 
 #include "cache/slug.hpp"
-#include "export_cbz.hpp"
-#include "img.hpp"
-#include "pages_api.hpp"
-#include "pages_source.hpp"
+#include "core/export_cbz.hpp"
+#include "core/img.hpp"
+#include "core/pages/pages_api.hpp"
+#include "core/pages/pages_source.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -18,7 +18,7 @@
 
 namespace fs = std::filesystem;
 
-#include "http_content_internal.hpp"
+#include "core/content.hpp"
 
 namespace http::api {
 namespace {
@@ -151,7 +151,7 @@ void register_content(Ctx& c) {
         // fresh ones. Fire-and-forget on the plugin pool; claim_page_refresh
         // admits one task per release per process.
         if (!body.empty() && !served_id.empty() && store.plugin_enabled(plugin) &&
-            !chapter_cached(images.ns(plugin), slug, static_cast<int>(chd), served_pages) &&
+            !core::content::chapter_cached(images.ns(plugin), slug, static_cast<int>(chd), served_pages) &&
             claim_page_refresh(plugin, slug, served_id)) {
             plugin_pool.detach_task([&store, &plugins, plugin, slug, served_id] {
                 crow::json::wvalue q;
@@ -236,7 +236,7 @@ void register_content(Ctx& c) {
         if (const auto raw = req.raw_url; !raw.empty()) {
             if (const auto q = raw.find("?url="); q != std::string::npos) {
                 auto end = raw.find('&', q + 5);
-                url = pct_decode(raw.substr(q + 5, end == std::string::npos ? std::string::npos : end - (q + 5)));
+                url = core::content::pct_decode(raw.substr(q + 5, end == std::string::npos ? std::string::npos : end - (q + 5)));
             }
         }
         if (url.empty()) {
@@ -315,7 +315,7 @@ void register_content(Ctx& c) {
         const auto slug = param(req, "slug");
         const int ch = parse::to_int(param(req, "ch"));
         const int pages = parse::to_int(param(req, "pages"));
-        const bool full = valid_title_pair(plugin, slug) && chapter_cached(images.ns(plugin), slug, ch, pages);
+        const bool full = valid_title_pair(plugin, slug) && core::content::chapter_cached(images.ns(plugin), slug, ch, pages);
         crow::json::wvalue out;
         out["ok"] = true;
         out["full"] = full;

@@ -1,19 +1,34 @@
-#include "api_ctx.hpp"
+#pragma once
 
-#include <algorithm>
-#include <optional>
+/** \file reader_window.hpp
+ *  \brief Reader window composition: chapter list + pages through the cached
+ *  ABI path, skip flags from the store, math in reader::window_parts.
+ *  Transport-independent -- the route only nudges the prefetch worker with
+ *  the result. */
 
-namespace http::api {
+#include "core/envelope.hpp"
+#include "core/pool.hpp"
+#include "core/stale.hpp"
 
+#include "plugin/plugin.hpp"
+#include "reader/window.hpp"
+#include "store/store.hpp"
 
-// The reader window composition (image-cache): chapter list + pages through
-// the cached ABI path (stale-serve included), skip flags from plugin_state,
-// math in reader::window_parts. Empty result on any plugin failure -- the
-// reader merely loses its prefetch. The worker (task 3.3) mirrors this shape.
-// Declared in api_ctx.hpp; the state TU reuses it for the skip-rerun.
-std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool,
-                                              plugin::Host& plugins, const std::string& plugin_id,
-                                              const std::string& manga_id, const reader::Position& pos) {
+#include <glaze/glaze.hpp>
+#include <spdlog/spdlog.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace core::title {
+
+/** \brief One title's reader window around \p pos. Empty result on any
+ *  plugin failure -- the reader merely loses its prefetch. */
+inline std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& db,
+                                                    BS::thread_pool<>& plugin_pool, plugin::Host& plugins,
+                                                    const std::string& plugin_id, const std::string& manga_id,
+                                                    const reader::Position& pos) {
     // pages-local-first D4: the reader window is composed from the stored rows --
     // chapters and page lists are permanent once a title has been opened, so a
     // prefetch on a stored title costs no metadata request. The cached-or-live
@@ -32,10 +47,15 @@ std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& d
         return 0; // on_pool is value-based
     });
 
+    const auto id_params = [](const std::string& id) {
+        glz::generic p;
+        auto& o = p.data.emplace<glz::generic::object_t>();
+        o["id"].data = id;
+        return glz::write_json(p).value_or(std::string{});
+    };
+
     if (chapters.empty()) { // never opened: cached-or-live, same seam as before
-        crow::json::wvalue query;
-        query["id"] = manga_id;
-        const std::string chapters_query = query.dump();
+        const std::string chapters_query = id_params(manga_id);
         const std::string envelope = on_pool(plugin_pool, [&] {
             return call_cached(store, plugin_id, "chapters", chapters_query,
                                [&] { return plugins.call(plugin_id, "chapters", chapters_query); }, &plugins);
@@ -73,9 +93,7 @@ std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& d
         if (!stored.empty()) {
             return stored;
         }
-        crow::json::wvalue q;
-        q["id"] = chapter_id;
-        const std::string pages_query = q.dump();
+        const std::string pages_query = id_params(chapter_id);
         const std::string env = on_pool(plugin_pool, [&] {
             return call_cached(store, plugin_id, "pages", pages_query,
                                [&] { return plugins.call(plugin_id, "pages", pages_query); }, &plugins);
@@ -100,4 +118,4 @@ std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& d
     return window;
 }
 
-} // namespace http::api
+} // namespace core::title

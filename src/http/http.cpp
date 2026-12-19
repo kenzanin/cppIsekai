@@ -5,7 +5,7 @@
 
 #include "assets/assets.hpp"
 
-#include "http/img.hpp" // img_looks_image
+#include "core/img.hpp" // img_looks_image
 
 #include "fetch/fetch.hpp"
 #include "plugin/http_client.hpp" // cookie_jar_path: one owner for the plugin jar path

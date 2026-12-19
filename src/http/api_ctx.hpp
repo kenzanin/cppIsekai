@@ -8,14 +8,17 @@
  */
 
 #include "http_routes.hpp"
-#include "stale.hpp"
+#include "core/stale.hpp"
 
+#include "core/api.hpp"
+#include "core/pool.hpp"
+#include "core/title/reader_window.hpp"
 #include "core/title/title_state.hpp"
 
 #include "config/config.hpp"
 #include "store/store.hpp"
 
-#include "position_api.hpp"
+#include "core/position_api.hpp"
 #include "reader/window.hpp"
 
 #include <cstdlib>
@@ -54,15 +57,17 @@ inline long num_field(const crow::json::rvalue& j, const char* key, long def) {
     return j.has(key) && j[key].t() == crow::json::type::Number ? j[key].i() : def;
 }
 
-// The reader window composition (image-cache): chapter list + pages through
-// the cached ABI path (stale-serve included), skip flags from plugin_state,
-// math in reader::window_parts. Empty result on any plugin failure -- the
-// reader merely loses its prefetch. The worker (task 3.3) mirrors this shape.
-// Defined in http_api_reader.cpp; the state TU reuses it for the skip-rerun.
-// Per-chapter parts: the prefetch nudge needs them; flatten for the response.
-std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool,
-                                              plugin::Host& plugins, const std::string& plugin_id,
-                                              const std::string& manga_id, const reader::Position& pos);
+// The reader window composition moved to core (core/title/reader_window.hpp);
+// this alias keeps the route call sites unchanged.
+using core::title::reader_window;
+
+/** \brief Map a core ApiOut onto a crow JSON response -- the ONE place a core
+ *  reply becomes an HTTP response. */
+inline crow::response json_out(core::ApiOut out) {
+    crow::response r{out.status, std::move(out.body)};
+    r.set_header("Content-Type", "application/json");
+    return r;
+}
 
 // Route-group registration, one TU each (http_api_*.cpp).
 void register_admin(Ctx& /*c*/); // plugin registry/admin + config endpoints

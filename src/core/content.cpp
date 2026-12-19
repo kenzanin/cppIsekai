@@ -1,20 +1,15 @@
-#include "api_ctx.hpp"
+#include "core/content.hpp"
 
 #include "cache/slug.hpp"
-#include "export_cbz.hpp"
-#include "img.hpp"
-#include "pages_api.hpp"
 
 #include <filesystem>
-#include <string>
 
 namespace fs = std::filesystem;
 
-namespace http::api {
+namespace core::content {
 
 // cache-full check for one chapter: <root>/img/<ns>/manga/<slug>/<chdir>/pNNN.ext
 // count >= pages. ch-dir matched by chNNN prefix (collision id8 variant counts too).
-// `ns` is the cache namespace from Cache::ns(), not the raw plugin id.
 bool chapter_cached(const std::string& ns, const std::string& slug, int chapter, int pages) {
     if (chapter < 0 || pages <= 0) { // ch 0 is a real chapter (comico prologue)
         return false;
@@ -50,4 +45,24 @@ bool chapter_cached(const std::string& ns, const std::string& slug, int chapter,
     return false;
 }
 
-} // namespace http::api
+std::string pct_decode(const std::string& s) {
+    auto nib = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size() && nib(s[i + 1]) >= 0 && nib(s[i + 2]) >= 0) {
+            out += static_cast<char>(nib(s[i + 1]) * 16 + nib(s[i + 2]));
+            i += 2;
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
+} // namespace core::content

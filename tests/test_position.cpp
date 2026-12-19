@@ -3,7 +3,7 @@
 
 #include <optional>
 
-#include "http/position_api.hpp"
+#include "core/position_api.hpp"
 
 TEST_CASE("position: absent mode/direction keep the stored values") {
     const std::optional<ReaderPosition> stored = ReaderPosition{"md", "m", "c1", 12.5, 3, "webtoon", "", "fit-w", 0};

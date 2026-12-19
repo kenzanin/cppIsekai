@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "http/pages_api.hpp"
-#include "http/pages_source.hpp"
+#include "core/pages/pages_api.hpp"
+#include "core/pages/pages_source.hpp"
 
 namespace {
 

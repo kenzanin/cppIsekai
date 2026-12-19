@@ -11,7 +11,7 @@
 
 #include "enrich/enrich_internal.hpp"
 #include "http/http_routes.hpp"
-#include "http/stale.hpp"
+#include "core/stale.hpp"
 #include "store/store.hpp"
 
 #include <spdlog/sinks/base_sink.h>

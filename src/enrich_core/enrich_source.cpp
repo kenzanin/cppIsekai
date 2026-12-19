@@ -1,8 +1,14 @@
-#include "enrich_internal.hpp"
+#include "enrich_core/enrich_source.hpp"
 
+#include "core/envelope.hpp"
+#include "core/stale.hpp"
+#include "core/title/title_state.hpp"
+
+#include <ctime>
+#include <optional>
 #include <vector>
 
-namespace http::api {
+namespace core::enrich {
 
 // enrich_source_retry.cpp: best-first titles to retry an unmatched enrich.
 std::vector<std::string> retry_titles(Store& store, const std::optional<Store::TitleMetaRow>& title_meta,
@@ -16,20 +22,15 @@ bool parse_ok_envelope(const std::string& body, glz::generic& out) {
 }
 
 /** Last-good envelope already cached for this source+kind, if any. */
-std::optional<crow::response> cached_source_response(const std::optional<Store::TitleMetaRow>& existing,
-                                                     const std::string& id, const std::string& kind,
-                                                     std::int64_t fetched_at) {
-    if (auto cached = core::enrich::stored_source(existing ? existing->fetched : std::string{}, id, kind, fetched_at)) {
-        crow::response r{*cached};
-        r.set_header("Content-Type", "application/json");
-        return std::optional<crow::response>{std::move(r)};
-    }
-    return std::nullopt;
+std::optional<std::string> cached_source_response(const std::optional<Store::TitleMetaRow>& existing,
+                                                  const std::string& id, const std::string& kind,
+                                                  std::int64_t fetched_at) {
+    return stored_source(existing ? existing->fetched : std::string{}, id, kind, fetched_at);
 }
 
 /** Upstream error -> valid JSON. Strip control chars/quotes/backslashes so a
  *  hostile error string cannot break the envelope we hand to the browser. */
-crow::response enrichment_error_response(const glz::generic& env) {
+core::ApiOut enrichment_error_response(const glz::generic& env) {
     std::string err = "enrich failed";
     if (const auto* o = std::get_if<glz::generic::object_t>(&env.data); o != nullptr) {
         if (const auto* it = o->find("error"); it != o->end()) {
@@ -48,10 +49,7 @@ crow::response enrichment_error_response(const glz::generic& env) {
     if (safe.empty()) {
         safe = "enrich failed";
     }
-    crow::response r{502};
-    r.set_header("Content-Type", "application/json");
-    r.body = std::string(R"({"ok":false,"error":")") + safe + R"("})";
-    return r;
+    return {.status = 502, .body = std::string(R"({"ok":false,"error":")") + safe + R"("})"};
 }
 
 /** Merge the successful source entry into the stored `fetched` catalogue,
@@ -142,7 +140,7 @@ std::string alt_titles_json(const glz::generic& env) {
     return glz::write_json(arr_out).value_or(std::string{});
 }
 
-crow::response enrichment_ok_response(const std::string& id, std::int64_t now, const glz::generic& env) {
+core::ApiOut enrichment_ok_response(const std::string& id, std::int64_t now, const glz::generic& env) {
     glz::generic out;
     auto& o = out.data.emplace<glz::generic::object_t>();
     o["ok"].data = true;
@@ -154,34 +152,31 @@ crow::response enrichment_ok_response(const std::string& id, std::int64_t now, c
             o["data"] = it->second;
         }
     }
-    crow::response r{glz::write_json(out).value_or(std::string{})};
-    r.set_header("Content-Type", "application/json");
-    return r;
+    return {.status = 200, .body = glz::write_json(out).value_or(std::string{})};
 }
 
 } // namespace
 
 // cached-or-fetch / force per source. Never writes saved_manga / api_cache.
-crow::response enrichment_source_response(plugin::Host& plugins, BS::thread_pool<>& db,
-                                          BS::thread_pool<>& plugin_pool, Store& store, const std::string& id,
-                                          const std::string& kind, const std::string& plugin, const std::string& slug,
-                                          bool force) {
-    if (!valid_title_pair(plugin, slug)) {
-        return crow::response{404, R"({"ok":false,"error":"unknown title"})"};
+core::ApiOut enrichment_source(plugin::Host& plugins, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool,
+                               Store& store, const std::string& id, const std::string& kind,
+                               const std::string& plugin, const std::string& slug, bool force) {
+    if (!title::valid_title_pair(plugin, slug)) {
+        return {.status = 404, .body = R"({"ok":false,"error":"unknown title"})"};
     }
     const std::string title = on_pool(db, [&] {
         const auto row = store.saved_get(plugin, slug);
         return row ? row->name : std::string{};
     });
     if (title.empty()) {
-        return crow::response{404, R"({"ok":false,"error":"not in library"})"};
+        return {.status = 404, .body = R"({"ok":false,"error":"not in library"})"};
     }
 
     const auto existing = on_pool(db, [&] { return store.title_meta_get(plugin, slug); });
     if (!force && existing) {
         // No cached envelope uses code 0; only return it when a row was found.
         if (auto hit = cached_source_response(existing, id, kind, existing->fetched_at)) {
-            return std::move(*hit);
+            return {.status = 200, .body = std::move(*hit)};
         }
     }
 
@@ -207,7 +202,7 @@ crow::response enrichment_source_response(plugin::Host& plugins, BS::thread_pool
     if (!envelope_ok(env)) {
         if (existing) {
             if (auto hit = cached_source_response(existing, id, kind, existing->fetched_at)) {
-                return std::move(*hit);
+                return {.status = 200, .body = std::move(*hit)};
             }
         }
         return enrichment_error_response(env);
@@ -240,4 +235,4 @@ crow::response enrichment_source_response(plugin::Host& plugins, BS::thread_pool
     return enrichment_ok_response(id, now, env);
 }
 
-} // namespace http::api
+} // namespace core::enrich

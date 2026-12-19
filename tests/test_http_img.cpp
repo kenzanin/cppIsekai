@@ -8,7 +8,7 @@
 #include <optional>
 #include <string>
 
-#include "http/img.hpp"
+#include "core/img.hpp"
 
 #include "cache/cache_internal.hpp"
 #include "cache/slug.hpp"
