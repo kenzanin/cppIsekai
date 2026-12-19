@@ -154,6 +154,9 @@
 })();
 </script>
   <header class="flex items-center gap-1 border-b border-zinc-800 px-4 h-12">
+    <!-- the webview shell has no browser chrome: back is a page affordance -->
+    <button type="button" onclick="history.back()" title="Back" aria-label="Back"
+            class="px-2.5 py-1 rounded text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors">&#8592;</button>
     <a href="/" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors ">Library</a>
     <a href="/search" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors ">Search</a>
     <a href="/plugins" class="px-3 py-1 rounded hover:bg-zinc-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 transition-colors ">Plugins</a>

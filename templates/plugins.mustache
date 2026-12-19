@@ -111,6 +111,10 @@
                 class="px-2 py-1 text-xs rounded bg-zinc-800 hover:bg-zinc-700">Clean</button>
         <button @click="reload()" title="Rescan plugin dir"
                 class="px-2 py-1 text-xs rounded bg-zinc-800 hover:bg-zinc-700">⟳</button>
+        <a :href="'/search?plugin='+encodeURIComponent(r.key)" title="Search in this plugin" aria-label="Search in this plugin"
+           class="px-2 py-1 text-xs rounded bg-zinc-800 hover:bg-zinc-700">
+          <svg class="w-3.5 h-3.5 inline -mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </a>
       </li>
     </template>
   </ul>
