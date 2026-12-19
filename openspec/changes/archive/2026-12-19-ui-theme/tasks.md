@@ -6,4 +6,4 @@
 - [x] 1.4 templates: theme toggle button in the shared header
 - [x] 1.5 build: xmake js regenerates static/app.css and app.css.br
 - [x] 1.6 test: template golden covers the head script, the toggle and the option rule
-- [ ] 1.7 live-check: dropdowns readable in dark and light in the webkit shell
+- [x] 1.7 live-check: dropdowns readable in dark and light in the webkit shell
