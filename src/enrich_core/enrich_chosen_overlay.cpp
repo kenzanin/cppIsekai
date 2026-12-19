@@ -1,24 +1,32 @@
-#include "enrich_internal.hpp"
+#include "enrich_core/enrich.hpp"
 
-namespace http::api {
+#include "core/envelope.hpp"
 
-#include "enrich_chosen_internal.hpp"
+#include <algorithm>
+#include <ranges>
+#include <unordered_set>
+#include <vector>
+
+namespace core::enrich {
 namespace {
- std::string lower_copy(const std::string& s) {
+
+std::string lower_copy(const std::string& s) {
     std::string out = s;
     std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return out;
 }
+
 } // namespace
 
 // Merge title_meta.chosen over the scraper detail envelope (design D3):
 //   chosen.<field> ?? source; tags = (source tags ∪ chosen.tags_add) − chosen.tags_hidden;
 //   cover override is also exposed as `chosen_cover`; `enrichment: {fetched_at, chosen}` rides
 //   the top level for the Alpine picker. Corrupt/absent rows return the envelope untouched.
- std::string apply_chosen(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug,
-                                const std::string& envelope) {
+std::string apply_chosen(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug,
+                         const std::string& envelope) {
     // One db round-trip for both rows (the chosen row and the name fallback):
-    const auto snap = on_pool(db, [&] { return std::pair{store.title_meta_get(plugin, slug), store.saved_get(plugin, slug)}; });
+    const auto snap =
+        on_pool(db, [&] { return std::pair{store.title_meta_get(plugin, slug), store.saved_get(plugin, slug)}; });
     const auto& row = snap.first;
     // Display-title resolver, shared with the library grid (home_context): the detail
     // name must equal the card name -- chosen title, else saved library name, else the
@@ -168,4 +176,4 @@ namespace {
     return glz::write_json(env).value_or(envelope);
 }
 
-} // namespace http::api
+} // namespace core::enrich

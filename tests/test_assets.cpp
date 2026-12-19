@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include "assets/assets.hpp"
+#include "http/assets_loader.hpp"
 
 #include <crow/mustache.h>
 #include <libzippp/libzippp.h>
@@ -49,6 +50,7 @@ TEST_CASE("assets: zip root loads into memory and serves templates + statics") {
     }
 
     assets::init(zip.string());
+    assets::install_mustache_loader();
     CHECK(assets::in_memory());
     const auto* page = assets::read("templates/page.mustache");
     REQUIRE(page != nullptr);

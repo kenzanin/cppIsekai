@@ -10,6 +10,8 @@
 #include "store/store.hpp"
 
 #include <BS_thread_pool.hpp>
+#include <functional>
+#include <string>
 
 /** \brief Production fetcher for cache misses: one curl GET, body on 2xx,
  *  else nullopt. Single choke point by design -- proxy (ini [server] proxy)

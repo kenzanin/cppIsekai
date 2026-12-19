@@ -56,17 +56,29 @@ void register_enrich(Ctx& c) {
     // POST /api/enrichment/chosen {plugin, slug, chosen: {...}} — full-overwrite under (plugin, slug).
     CROW_ROUTE(app, "/api/enrichment/chosen")
         .methods(crow::HTTPMethod::POST)([&](const crow::request& req) -> crow::response {
-            const auto json = crow::json::load(req.body);
-            if (!json || !json.has("plugin") || !json.has("slug") || !json.has("chosen")) {
+            glz::generic json;
+            if (glz::read_json(json, req.body) || !json.is_object()) {
                 return crow::response{400, R"({"ok":false,"error":"missing plugin/slug/chosen"})"};
             }
-            const std::string plugin = json["plugin"].s();
-            const std::string slug = json["slug"].s();
+            const auto& obj = json.get_object();
+            const auto field = [&obj](const char* key) -> std::string {
+                const auto it = obj.find(key);
+                if (it == obj.end()) {
+                    return {};
+                }
+                const auto* s = std::get_if<std::string>(&it->second.data);
+                return s != nullptr ? *s : std::string{};
+            };
+            const std::string plugin = field("plugin");
+            const std::string slug = field("slug");
+            const auto chosen_it = obj.find("chosen");
+            if (plugin.empty() || slug.empty() || chosen_it == obj.end()) {
+                return crow::response{400, R"({"ok":false,"error":"missing plugin/slug/chosen"})"};
+            }
             if (!valid_title_pair(plugin, slug)) {
                 return crow::response{404, R"({"ok":false,"error":"unknown title"})"};
             }
-            const auto& ch = json["chosen"];
-            const auto normalized = normalize_chosen(ch);
+            const auto normalized = normalize_chosen(chosen_it->second);
             if (!normalized) {
                 return crow::response{
                     400, R"({"ok":false,"error":"invalid chosen: unknown key, wrong type, or non-string element"})"};

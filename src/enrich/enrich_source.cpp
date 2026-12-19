@@ -1,8 +1,13 @@
 #include "enrich_internal.hpp"
 
-#include "enrich_source_internal.hpp"
+#include <vector>
 
 namespace http::api {
+
+// enrich_source_retry.cpp: best-first titles to retry an unmatched enrich.
+std::vector<std::string> retry_titles(Store& store, const std::optional<Store::TitleMetaRow>& title_meta,
+                                     const std::string& plugin, const std::string& slug, const std::string& first);
+
 namespace {
 
 /** Parse an ABI envelope: malformed JSON is a failure, not a thrown error. */
@@ -14,7 +19,7 @@ bool parse_ok_envelope(const std::string& body, glz::generic& out) {
 std::optional<crow::response> cached_source_response(const std::optional<Store::TitleMetaRow>& existing,
                                                      const std::string& id, const std::string& kind,
                                                      std::int64_t fetched_at) {
-    if (auto cached = stored_source(existing ? existing->fetched : std::string{}, id, kind, fetched_at)) {
+    if (auto cached = core::enrich::stored_source(existing ? existing->fetched : std::string{}, id, kind, fetched_at)) {
         crow::response r{*cached};
         r.set_header("Content-Type", "application/json");
         return std::optional<crow::response>{std::move(r)};
@@ -138,21 +143,18 @@ std::string alt_titles_json(const glz::generic& env) {
 }
 
 crow::response enrichment_ok_response(const std::string& id, std::int64_t now, const glz::generic& env) {
-    crow::json::wvalue out;
-    out["ok"] = true;
-    out["cached"] = false;
-    out["source"] = id;
-    out["fetched_at"] = static_cast<double>(now);
-    if (const auto* o = std::get_if<glz::generic::object_t>(&env.data); o != nullptr) {
-        if (const auto* it = o->find("data"); it != o->end()) {
-            out["data"] = crow::json::load(glz::write_json(it->second).value_or(std::string{}));
-        } else {
-            out["data"] = crow::json::wvalue();
+    glz::generic out;
+    auto& o = out.data.emplace<glz::generic::object_t>();
+    o["ok"].data = true;
+    o["cached"].data = false;
+    o["source"].data = id;
+    o["fetched_at"].data = static_cast<double>(now);
+    if (const auto* e = std::get_if<glz::generic::object_t>(&env.data); e != nullptr) {
+        if (const auto* it = e->find("data"); it != e->end()) {
+            o["data"] = it->second;
         }
-    } else {
-        out["data"] = crow::json::wvalue();
     }
-    crow::response r{out};
+    crow::response r{glz::write_json(out).value_or(std::string{})};
     r.set_header("Content-Type", "application/json");
     return r;
 }

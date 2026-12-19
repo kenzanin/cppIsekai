@@ -10,6 +10,8 @@
 #include "http_routes.hpp"
 #include "stale.hpp"
 
+#include "core/title/title_state.hpp"
+
 #include "config/config.hpp"
 #include "store/store.hpp"
 
@@ -52,33 +54,6 @@ inline long num_field(const crow::json::rvalue& j, const char* key, long def) {
     return j.has(key) && j[key].t() == crow::json::type::Number ? j[key].i() : def;
 }
 
-// manga-detail 1.1: the {plugin, slug} path pair guard. Slugs are our own
-// cache-layout keys; the whitelist used to be [a-zA-Z0-9-_.] but real-world slugs
-// carry unicode/apostrophes/exclamation marks. The guard now denies only
-// path-significant or control bytes and dot segments: `/` `\` `?` `#` `%`,
-// space, C0/DEL controls; `..` is always refused. Returns false when the pair
-// needs the not-found response.
-inline bool valid_title_pair(const std::string& plugin, const std::string& slug) {
-    const auto ok = [](const std::string& s) {
-        // The slug IS the site-minted id (4ucomics: 202 chars) and doubles as the
-        // per-title cache dir component, so the ceiling is the filesystem's
-        // NAME_MAX, not a display length.
-        if (s.empty() || s.size() > 255) {
-            return false;
-        }
-        for (const unsigned char c : s) {
-            if (c == '/' || c == '\\' || c == '?' || c == '#' || c == '%' || c == 0x20 || c < 0x20 || c == 0x7f) {
-                return false;
-            }
-        }
-        if (s.contains("..")) {
-            return false;
-        }
-        return true;
-    };
-    return ok(plugin) && ok(slug);
-}
-
 // The reader window composition (image-cache): chapter list + pages through
 // the cached ABI path (stale-serve included), skip flags from plugin_state,
 // math in reader::window_parts. Empty result on any plugin failure -- the
@@ -98,17 +73,16 @@ void register_state(Ctx& /*c*/); // chapter skip/read/state flags
 void register_content(Ctx& /*c*/); // reader pages, image cache, cbz export
 void register_enrich(Ctx& /*c*/); // enrichment fetch/chosen/reset
 
-// manga-detail-table D2: forward decls so refresh_title (below, parsed before or
-// after enrich_internal depending on the TU include order) links to the
-// definitions in enrich_internal.hpp.
-void materialize_detail(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug,
-                        const std::string& resolved_env);
-std::string apply_chosen(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug,
-                         const std::string& envelope);
+// Title-state domain moved to core (core/title/title_state.hpp); these names
+// stay in http::api so existing route call sites do not churn.
+namespace detail = core::title::detail;
+using core::title::valid_title_pair;
+using core::title::apply_read_rollup;
+using core::title::chapters_row_response;
+using core::title::materialize_chapters;
+using core::title::sync_saved_stats;
+using core::title::RefreshOutcome;
+using core::title::RefreshResult;
+using core::title::refresh_title;
 
 } // namespace http::api
-
-// Title-state domain layer (stats sync / refresh driver) lives in
-// src/titlestate.hpp -- pulled in for every api TU; update/scheduler uses it
-// without the http layer.
-#include "titlestate.hpp"

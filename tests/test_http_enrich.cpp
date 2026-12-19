@@ -85,7 +85,7 @@ TEST_CASE("enrich: stored_source finds the right source entry and reports fetche
     const auto md = stored_source(fetched, "mangadex", "detail", at);
     REQUIRE(md.has_value());
     CHECK(at == 1000);
-    const std::string md_json = md->dump();
+    const std::string md_json = *md;
     CHECK(has(md_json, "MD"));
     const auto cov = stored_source(fetched, "mangadex", "covers", at);
     REQUIRE(cov.has_value());
@@ -101,23 +101,22 @@ TEST_CASE("enrich: stored_source finds the right source entry and reports fetche
 }
 
 TEST_CASE("enrich: normalize_chosen whitelist and type rules") {
-    const auto good = crow::json::load(R"({"title":"T","artist":"Solo","tags_add":["a","b"],"tags_hidden":["x"]})");
-    REQUIRE(good);
+    glz::generic good; REQUIRE(!glz::read_json(good, R"({"title":"T","artist":"Solo","tags_add":["a","b"],"tags_hidden":["x"]})"));
     const auto out = normalize_chosen(good);
     REQUIRE(out.has_value());
     CHECK(has(*out, R"("title":"T")"));
     CHECK(has(*out, R"("artist":["Solo"])")); // String normalized to array
 
-    const auto unknown = crow::json::load(R"({"bogus":"x"})");
+    glz::generic unknown; REQUIRE(!glz::read_json(unknown, R"({"bogus":"x"})"));
     CHECK_FALSE(normalize_chosen(unknown).has_value());
 
-    const auto bad_tag = crow::json::load(R"({"tags_add":[1,2]})");
+    glz::generic bad_tag; REQUIRE(!glz::read_json(bad_tag, R"({"tags_add":[1,2]})"));
     CHECK_FALSE(normalize_chosen(bad_tag).has_value());
 
-    const auto bad_artist = crow::json::load(R"({"artist":[1]})");
+    glz::generic bad_artist; REQUIRE(!glz::read_json(bad_artist, R"({"artist":[1]})"));
     CHECK_FALSE(normalize_chosen(bad_artist).has_value());
 
-    const auto list_artist = crow::json::load(R"({"artist":["a","b"]})");
+    glz::generic list_artist; REQUIRE(!glz::read_json(list_artist, R"({"artist":["a","b"]})"));
     const auto norm = normalize_chosen(list_artist);
     REQUIRE(norm.has_value());
     CHECK(has(*norm, R"("artist":["a","b"])"));
@@ -228,23 +227,22 @@ TEST_CASE("enrich: valid_title_pair accepts plugin-minted case, rejects traversa
 }
 
 TEST_CASE("enrich: normalize_chosen related_add validation") {
-    const auto good = crow::json::load(R"({"related_add":[{"name":"Solo Leveling","url":"https://x/y","id":"a1"}]})");
-    REQUIRE(good);
+    glz::generic good; REQUIRE(!glz::read_json(good, R"({"related_add":[{"name":"Solo Leveling","url":"https://x/y","id":"a1"}]})"));
     const auto out = normalize_chosen(good);
     REQUIRE(out.has_value());
     CHECK(has(*out, R"("name":"Solo Leveling")"));
     CHECK(has(*out, R"("url":"https://x/y")"));
 
-    const auto missing_url = crow::json::load(R"({"related_add":[{"name":"x"}]})");
+    glz::generic missing_url; REQUIRE(!glz::read_json(missing_url, R"({"related_add":[{"name":"x"}]})"));
     CHECK_FALSE(normalize_chosen(missing_url).has_value());
 
-    const auto empty_name = crow::json::load(R"({"related_add":[{"name":"","url":"u"}]})");
+    glz::generic empty_name; REQUIRE(!glz::read_json(empty_name, R"({"related_add":[{"name":"","url":"u"}]})"));
     CHECK_FALSE(normalize_chosen(empty_name).has_value());
 
-    const auto unknown_key = crow::json::load(R"({"related_add":[{"name":"x","url":"u","bogus":1}]})");
+    glz::generic unknown_key; REQUIRE(!glz::read_json(unknown_key, R"({"related_add":[{"name":"x","url":"u","bogus":1}]})"));
     CHECK_FALSE(normalize_chosen(unknown_key).has_value());
 
-    const auto not_array = crow::json::load(R"({"related_add":"u"})");
+    glz::generic not_array; REQUIRE(!glz::read_json(not_array, R"({"related_add":"u"})"));
     CHECK_FALSE(normalize_chosen(not_array).has_value());
 }
 
@@ -342,7 +340,7 @@ TEST_CASE("enrich: apply_read_rollup heals total_ch and counts done (row-serve p
     // from the per-chapter bit0 rows -- progress keys alone no longer count;
     // the host stamps the bit at last-page (3.3) and bulk routes set it
     // directly, so the rollup only reads flags.
-    apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
+    core::title::apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
     auto row = store.saved_get("mangadex", "rollup-heal");
     REQUIRE(row.has_value());
     CHECK_EQ(row->total_ch, 2);
@@ -350,14 +348,14 @@ TEST_CASE("enrich: apply_read_rollup heals total_ch and counts done (row-serve p
     CHECK((row->status_flags & 2) == 0);
 
     store.chapter_flags_apply("mangadex", "rollup-heal", {"a1"}, false, 1, 0); // host sets bit0
-    apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
+    core::title::apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
     row = store.saved_get("mangadex", "rollup-heal");
     REQUIRE(row.has_value());
     CHECK_EQ(row->read_ch, 1);
     CHECK((row->status_flags & 2) == 0);
 
     store.chapter_flags_apply("mangadex", "rollup-heal", {"b2"}, false, 1, 0); // finish it
-    apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
+    core::title::apply_read_rollup(store, db, "mangadex", "rollup-heal", env);
     row = store.saved_get("mangadex", "rollup-heal");
     REQUIRE(row.has_value());
     CHECK_EQ(row->read_ch, 2);
@@ -372,13 +370,13 @@ TEST_CASE("enrich: apply_read_rollup counts chapter rows when the chapters envel
 
     const std::string env =
         R"({"ok":true,"data":[{"number":1,"id":"a1"},{"number":2,"id":"b2"}]})";
-    apply_read_rollup(store, db, "mangadex", "rollup-noenv", env); // materialize rows
+    core::title::apply_read_rollup(store, db, "mangadex", "rollup-noenv", env); // materialize rows
     store.chapter_flags_apply("mangadex", "rollup-noenv", {"a1", "b2"}, false, 1, 0);
 
     // A row-served open with a NULL/pruned api_cache chapters payload used to
     // hit the envelope guard and leave read_ch stale forever, so Done never
     // lit up even though every chapter row was flagged read.
-    apply_read_rollup(store, db, "mangadex", "rollup-noenv", "");
+    core::title::apply_read_rollup(store, db, "mangadex", "rollup-noenv", "");
     auto row = store.saved_get("mangadex", "rollup-noenv");
     REQUIRE(row.has_value());
     CHECK_EQ(row->total_ch, 2);
@@ -403,7 +401,7 @@ TEST_CASE("enrich: materialize_chapters warns (only) when the plugin's order is 
     };
 
     // Ascending (chapter 1 first) is the contract: no warning, rows land as sent.
-    ::materialize_chapters(store, db, plugin, "ord-1",
+    core::title::materialize_chapters(store, db, plugin, "ord-1",
                          R"({"ok":true,"data":[{"id":"c1","number":1},{"id":"c2","number":2}]})");
     CHECK(warns() == 0);
     const auto asc = store.chapters_list(plugin, "ord-1");
@@ -411,7 +409,7 @@ TEST_CASE("enrich: materialize_chapters warns (only) when the plugin's order is 
     CHECK(asc.front().chapter_id == "c1");
 
     // Newest-first names the offender; every row still lands.
-    ::materialize_chapters(store, db, plugin, "ord-1",
+    core::title::materialize_chapters(store, db, plugin, "ord-1",
                          R"({"ok":true,"data":[{"id":"c1","number":1},{"id":"c3","number":3},{"id":"c2","number":2}]})");
     CHECK(warns() == 1);
     CHECK(store.chapters_list(plugin, "ord-1").size() == 3);

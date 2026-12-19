@@ -11,8 +11,9 @@
 
 namespace assets {
 
-/** Load `path` (zip file or folder) into memory and install the mustache
- *  loader override. Empty path keeps the on-disk behaviour. */
+/** Load `path` (zip file or folder) into memory. Empty path keeps the
+ *  on-disk behaviour. The mustache loader override is installed by http
+ *  (assets::install_mustache_loader), which owns crow. */
 void init(const std::string& path);
 
 /** Look up a key such as "static/app.css.br" or "templates/detail.mustache".

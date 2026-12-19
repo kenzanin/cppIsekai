@@ -1,16 +1,15 @@
 #pragma once
 
-/** \file titlestate.hpp
- *  \brief Title-state domain layer, split out of the http layer
- *  (mirrors src/enrich): envelope parsing, chapter materialization, saved-row
- *  stat sync and the shared refresh_title driver. Pure store/plugin logic --
- *  no routes; http/api_ctx includes it and update/scheduler consumes it
- *  directly. Global-scope helpers exactly as they lived in api_ctx, so no
- *  call site changes.
- */
+/** \file title_state.hpp
+ *  \brief Title-state domain layer: envelope parsing, chapter
+ *  materialization, saved-row stat sync and the shared refresh_title driver.
+ *  Pure store/plugin logic -- no routes, no crow; the http layer maps its
+ *  result enum to status codes and update/scheduler consumes it directly. */
 
-#include "http/http_routes.hpp" // http::on_pool (crow comes with it)
-#include "http/stale.hpp"       // kApiCacheTtl, envelope_data, stale_key
+#include "core/envelope.hpp"
+#include "core/pool.hpp"
+
+#include "enrich_core/enrich.hpp" // chosen overlay + detail write-through (same core layer)
 
 #include "plugin/host_text_status.hpp" // status vocabulary is host-owned
 #include "plugin/plugin.hpp"
@@ -21,21 +20,42 @@
 #include <algorithm>
 #include <ctime>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace http::api {
-inline bool valid_title_pair(const std::string& plugin, const std::string& slug); // defined in api_ctx
+namespace core::title {
+
+/** \brief The {plugin, slug} path pair guard. Slugs are our own cache-layout
+ *  keys; the whitelist used to be [a-zA-Z0-9-_.] but real-world slugs carry
+ *  unicode/apostrophes/exclamation marks. The guard now denies only
+ *  path-significant or control bytes and dot segments: `/` `\` `?` `#` `%`,
+ *  space, C0/DEL controls; `..` is always refused. False when the pair needs
+ *  the not-found response. */
+inline bool valid_title_pair(const std::string& plugin, const std::string& slug) {
+    const auto ok = [](const std::string& s) {
+        // The slug IS the site-minted id (4ucomics: 202 chars) and doubles as the
+        // per-title cache dir component, so the ceiling is the filesystem's
+        // NAME_MAX, not a display length.
+        if (s.empty() || s.size() > 255) {
+            return false;
+        }
+        for (const unsigned char c : s) {
+            if (c == '/' || c == '\\' || c == '?' || c == '#' || c == '%' || c == 0x20 || c < 0x20 || c == 0x7f) {
+                return false;
+            }
+        }
+        if (s.contains("..")) {
+            return false;
+        }
+        return true;
+    };
+    return ok(plugin) && ok(slug);
 }
 
-// manga-detail-table D2: refresh_title (below) materializes through the
-// enrichment helpers (enrich_internal re-includes api_ctx; the pragma-once
-// cycle is benign and pre-existing).
-#include "enrich/enrich_internal.hpp"
-
-// --- saved-manga stats sync (library-grid-stats 2.x) ---
 namespace detail {
+
 inline std::optional<glz::generic::object_t> envelope_object(const std::string& env) {
     glz::generic parsed;
     if (glz::read_json(parsed, env) || !envelope_ok(parsed) || !parsed.is_object()) {
@@ -171,7 +191,7 @@ inline void materialize_chapters(Store& store, BS::thread_pool<>& db, const std:
                      slug);
     }
     if (!seeds.empty()) {
-        http::on_pool(db, [&] {
+        on_pool(db, [&] {
             store.chapters_upsert(plugin, slug, seeds);
             return 0;
         });
@@ -183,8 +203,8 @@ inline void materialize_chapters(Store& store, BS::thread_pool<>& db, const std:
 // call_cached). cached:true -- the rows ARE the local copy; a parse or refresh
 // refreshes them.
 inline std::string chapters_row_response(Store& store, BS::thread_pool<>& db, const std::string& plugin,
-                                         const std::string& slug) {
-    auto rows = http::on_pool(db, [&] { return store.chapters_list(plugin, slug); });
+                                        const std::string& slug) {
+    auto rows = on_pool(db, [&] { return store.chapters_list(plugin, slug); });
     if (rows.empty()) {
         return {};
     }
@@ -217,18 +237,17 @@ inline std::string chapters_row_response(Store& store, BS::thread_pool<>& db, co
 // detail open the api_cache payload may be NULL/pruned while the rows still
 // hold every flag. The guard is at the end -- skip only when neither the rows
 // nor the envelope learned a chapter count.
-inline void apply_read_rollup(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug, const std::string& chapters_env) {
+inline void apply_read_rollup(Store& store, BS::thread_pool<>& db, const std::string& plugin,
+                              const std::string& slug, const std::string& chapters_env) {
     materialize_chapters(store, db, plugin, slug, chapters_env);
     const auto chs = envelope_data(chapters_env);
-    // chapter-store 1.8: the read rollup counts bit0 rows (single truth), no
-    // longer the per-id progress>=pages derive.
     // chapter-store 1.8: the read rollup counts bit0 rows (single truth), no
     // longer the per-id progress>=pages derive.
     int completed = 0;
     std::size_t total = 0;
     {
         std::map<std::string, int> flags;
-        http::on_pool(db, [&] {
+        on_pool(db, [&] {
             flags = store.chapter_flags_list(plugin, slug);
             return 0;
         });
@@ -252,12 +271,13 @@ inline void apply_read_rollup(Store& store, BS::thread_pool<>& db, const std::st
     // P0: two writes on the same DB handle share one pool round-trip; they
     // were already serialized by OpTrace's mutex, so batching only removes a
     // promise/future + task dispatch, never changes write order.
-    http::on_pool(db, [&] {
+    on_pool(db, [&] {
         store.saved_stats_update(plugin, slug, "", static_cast<int>(total));
         store.saved_read_rollup(plugin, slug, completed, 0);
         return 0;
     });
 }
+
 /** \brief Derive status + chapter totals/read counts from the plugin's own
  *  detail+chapters envelopes and persist them on the saved-manga row.
  *  Reader position POST / continue-read call `saved_clear_update` directly. */
@@ -279,7 +299,7 @@ inline void sync_saved_stats(Store& store, BS::thread_pool<>& db, const std::str
             syn = detail::envelope_str(*d, "description");
         }
         const std::string alts = detail::envelope_raw_json(*d, "alt_titles");
-        http::on_pool(db, [&] {
+        on_pool(db, [&] {
             store.saved_stats_update(plugin, slug, status, chs ? total : -1);
             store.saved_signal_update(plugin, slug, syn, alts);
             return 0;
@@ -291,7 +311,7 @@ inline void sync_saved_stats(Store& store, BS::thread_pool<>& db, const std::str
         // chapters-only (design D4): same stat write with an empty status so
         // the source status + category bits stay untouched; an absent saved
         // row stays a quiet no-op inside the store call.
-        http::on_pool(db, [&] {
+        on_pool(db, [&] {
             store.saved_stats_update(plugin, slug, "", total);
             return 0;
         });
@@ -299,11 +319,6 @@ inline void sync_saved_stats(Store& store, BS::thread_pool<>& db, const std::str
     apply_read_rollup(store, db, plugin, slug, chapters_env);
 }
 
-/** \brief Shared refresh body for the detail-page button and the auto-update
- *  scheduler (auto-update 3.1). Calls the plugin methods (detail+chapters by
- *  default), writes envelopes through the cache, and stamps the
- *  `update_attempts` tracker. Http-aware: the route maps the result enum to
- *  status codes; the scheduler uses the enum directly. */
 inline std::string refresh_error_text(const std::string& method, const std::string& envelope) {
     // Prefer the plugin's own error string; fall back to the method name.
     glz::generic env;
@@ -327,19 +342,25 @@ struct RefreshOutcome {
     std::string envelope;      // the failing envelope (for error text), else last chapters body
 };
 
-/** \brief `chapters_only`: skip the detail call (auto-update runs cheap
- *  freshness checks). The detail-page path passes false and refreshes both. */
+/** \brief Shared refresh body for the detail-page button and the auto-update
+ *  scheduler (auto-update 3.1). Calls the plugin methods (detail+chapters by
+ *  default), writes envelopes through the cache, and stamps the
+ *  `update_attempts` tracker. The route maps the result enum to status codes;
+ *  the scheduler uses the enum directly.
+ *
+ *  `chapters_only`: skip the detail call (auto-update runs cheap freshness
+ *  checks). The detail-page path passes false and refreshes both. */
 inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool,
                                     plugin::Host& plugins, const std::string& plugin, const std::string& slug,
                                     bool chapters_only = false) {
     RefreshOutcome out;
-    if (!http::api::valid_title_pair(plugin, slug)) {
+    if (!valid_title_pair(plugin, slug)) {
         out.result = RefreshResult::kRejected; // not an attempt: nothing upstream was hit
         return out;
     }
     // P0: both gates are one-row reads on the same DB handle; one round-trip
     // instead of two, evaluated in the same order as before.
-    const auto [enabled, upstream] = http::on_pool(db, [&] {
+    const auto [enabled, upstream] = on_pool(db, [&] {
         return std::pair{store.plugin_enabled(plugin), store.plugin_upstream(plugin)};
     });
     if (!enabled) {
@@ -352,21 +373,22 @@ inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thr
         out.result = RefreshResult::kOrphan;
         return out;
     }
-    crow::json::wvalue p;
-    p["id"] = slug;
-    const std::string params = p.dump();
+    glz::generic p;
+    auto& pobj = p.data.emplace<glz::generic::object_t>();
+    pobj["id"].data = slug;
+    const std::string params = glz::write_json(p).value_or(std::string{});
     const std::vector<const char*> methods =
         chapters_only ? std::vector<const char*>{"chapters"} : std::vector<const char*>{"detail", "chapters"};
     std::string fresh[2];
     for (std::size_t i = 0; i < methods.size(); ++i) {
-        fresh[i] = http::on_pool(plugin_pool, [&] { return plugins.call(plugin, methods[i], params); });
+        fresh[i] = on_pool(plugin_pool, [&] { return plugins.call(plugin, methods[i], params); });
         glz::generic env;
         if (glz::read_json(env, fresh[i]) || !envelope_ok(env)) {
             out.result = RefreshResult::kUpstreamFailed;
             out.failed_method = methods[i];
             out.envelope = fresh[i];
             const std::string err = refresh_error_text(methods[i], fresh[i]);
-            http::on_pool(db, [&] { // 3.2: stamp the failure so backoff/rotation sees it
+            on_pool(db, [&] { // 3.2: stamp the failure so backoff/rotation sees it
                 store.upsert_update_attempt(plugin, slug, "error", err);
                 return 0;
             });
@@ -374,7 +396,7 @@ inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thr
         }
     }
     // P0: one dispatch for both write-throughs (detail + chapters).
-    http::on_pool(db, [&] {
+    on_pool(db, [&] {
         for (std::size_t i = 0; i < methods.size(); ++i) {
             const std::string key = stale_key(plugin, methods[i], params);
             store.api_cache_put(plugin, key, params, fresh[i], static_cast<std::int64_t>(std::time(nullptr)),
@@ -389,10 +411,10 @@ inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thr
         // manga-detail-table D2: the refresh resolved a detail envelope -- write it
         // through like the route does (chosen overlay applied first; D2 keeps the
         // write out of apply_chosen itself).
-        http::api::materialize_detail(store, db, plugin, slug,
-                                      http::api::apply_chosen(store, db, plugin, slug, fresh[0]));
+        enrich::materialize_detail(store, db, plugin, slug,
+                                   enrich::apply_chosen(store, db, plugin, slug, fresh[0]));
     }
-    http::on_pool(db, [&] { // 3.2: stamp success (resets backoff)
+    on_pool(db, [&] { // 3.2: stamp success (resets backoff)
         store.upsert_update_attempt(plugin, slug, "ok", "");
         return 0;
     });
@@ -400,3 +422,5 @@ inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thr
     out.envelope = chapters_env;
     return out;
 }
+
+} // namespace core::title
