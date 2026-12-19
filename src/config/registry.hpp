@@ -352,7 +352,7 @@ inline constexpr std::array<Entry, 37> kEntries{
             .flag = "",
             .alias = "",
             .env = "CPPISEKAI_TRAY_DGUI_PATH",
-            .def = "build/linux/x86_64/release/cppIsekai-dgui",
+            .def = "build/linux/x86_64/release/cppIsekai-dgui2",
             .doc = "Desktop UI binary the tray launches; empty = no entry, relative paths resolve against the cwd",
             .type = Type::Str,
         },
