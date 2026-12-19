@@ -3,6 +3,7 @@
 #include "cache/slug.hpp"
 #include "config/config.hpp"
 #include "http/http.hpp"
+#include "http/crow_log.hpp"
 #include "browser/chrome.hpp"
 #include "log/log.hpp"
 #include "plugin/plugin.hpp"

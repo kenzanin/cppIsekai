@@ -10,8 +10,7 @@ namespace http::api {
  *  crawl. (library-ownership follow-up: the 5-cover report was a stale stored
  *  candidate whose refetch could never match the library's spelling.) */
 std::vector<std::string> retry_titles(Store& store, const std::optional<Store::TitleMetaRow>& title_meta,
-                                             const std::string& plugin, const std::string& slug,
-                                             const std::string& first) {
+                                     const std::string& plugin, const std::string& slug, const std::string& first) {
     std::vector<std::string> out;
     const auto push = [&](const std::string& t) {
         if (!t.empty() && t != first && std::ranges::find(out, t) == out.end() && out.size() < 4) {
@@ -58,12 +57,14 @@ std::vector<std::string> retry_titles(Store& store, const std::optional<Store::T
     }
     // Scraper's own detail envelope last: it is what the source site calls the
     // work, which is usually the spelling the aggregators index too.
-    crow::json::wvalue p;
-    p["id"] = slug;
-    if (const auto row = store.api_cache_get(plugin, stale_key(plugin, "detail", p.dump())); row.has_value()) {
-        if (const auto obj = detail::envelope_object(row->payload)) {
-            push(detail::envelope_str(*obj, "title"));
-            push(detail::envelope_str(*obj, "name"));
+    glz::generic p;
+    auto& pobj = p.data.emplace<glz::generic::object_t>();
+    pobj["id"].data = slug;
+    if (const auto row = store.api_cache_get(plugin, stale_key(plugin, "detail", glz::write_json(p).value_or(std::string{})));
+        row.has_value()) {
+        if (const auto obj = core::title::detail::envelope_object(row->payload)) {
+            push(core::title::detail::envelope_str(*obj, "title"));
+            push(core::title::detail::envelope_str(*obj, "name"));
         }
     }
     return out;

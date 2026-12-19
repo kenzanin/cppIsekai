@@ -1,6 +1,5 @@
 #include "assets.hpp"
 
-#include <crow/mustache.h>
 #include <libzippp/libzippp.h>
 #include <spdlog/spdlog.h>
 
@@ -14,8 +13,6 @@ namespace assets {
 namespace {
 
 std::unordered_map<std::string, std::string> g_files;
-std::function<std::string(std::string)> g_prev_loader;
-bool g_loader_installed = false;
 
 constexpr std::size_t kMaxBytes = 32u * 1024u * 1024u; // whole asset root ceiling
 constexpr std::size_t kMaxFile = 8u * 1024u * 1024u;   // mermaid ~5.5 MB, headroom
@@ -97,16 +94,6 @@ void init(const std::string& path) {
         return;
     }
 
-    // Crow resolves partials through the same loader, so overriding it covers
-    // both top-level templates and {{>partial}} includes without a temp dir.
-    g_prev_loader = crow::mustache::detail::get_loader_ref();
-    crow::mustache::detail::get_loader_ref() = [](const std::string& name) -> std::string {
-        if (const auto* bytes = assets::read("templates/" + name)) {
-            return *bytes;
-        }
-        return g_prev_loader ? g_prev_loader(name) : std::string{};
-    };
-    g_loader_installed = true;
     spdlog::info("[assets] loaded {} entries from {} into memory", g_files.size(), path);
 }
 
@@ -127,10 +114,6 @@ std::filesystem::path icon_path(const std::string& fallback) {
 }
 
 void shutdown() {
-    if (g_loader_installed) {
-        crow::mustache::detail::get_loader_ref() = g_prev_loader;
-        g_loader_installed = false;
-    }
     g_files.clear();
 }
 

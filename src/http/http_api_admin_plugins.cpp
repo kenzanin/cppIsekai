@@ -4,6 +4,7 @@
 
 #include <SimpleIni.h>
 
+#include <algorithm>
 #include <fstream>
 #include <filesystem>
 #include <map>
@@ -60,7 +61,11 @@ void register_admin_plugins(Ctx& c) {
     // Page data for /plugins: registry rows + live health.
     CROW_ROUTE(app, "/api/plugins")
     ([&] {
-        const auto rows = on_pool(db, [&] { return store.plugins(); });
+        auto rows = on_pool(db, [&] { return store.plugins(); });
+        // Library size desc, name as tie-break: the page lists the busiest plugin first.
+        std::sort(rows.begin(), rows.end(), [](const Plugin& a, const Plugin& b) {
+            return a.saved != b.saved ? a.saved > b.saved : a.name < b.name;
+        });
         crow::json::wvalue list(crow::json::type::List);
         int idx = 0;
         for (const auto& p : rows) {

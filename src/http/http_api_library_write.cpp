@@ -129,10 +129,10 @@ void register_library_write(Ctx& c) {
             std::string name;
             std::string cover;
             std::string status;
-            if (const auto obj = ::detail::envelope_object(detail_env)) {
-                name = ::detail::envelope_str(*obj, "name");
-                cover = ::detail::envelope_str(*obj, "cover");
-                status = ::detail::envelope_str(*obj, "status");
+            if (const auto obj = detail::envelope_object(detail_env)) {
+                name = detail::envelope_str(*obj, "name");
+                cover = detail::envelope_str(*obj, "cover");
+                status = detail::envelope_str(*obj, "status");
             }
             // chapters identity rows first (legacy skip/read inheritance and
             // the fingerprint ride inside chapters_upsert)

@@ -7,9 +7,14 @@
  * and then delegates to the two registration seams below. Helpers the seams
  * share live here as inline glue; page/api-private helpers stay in their
  * translation units.
+ *
+ * Pool hopping is core (core/pool.hpp), re-exported here as http::on_pool so
+ * route code keeps one spelling.
  */
 
 #include "parse_num.hpp"
+
+#include "core/pool.hpp"
 
 #include <crow.h>
 #include <BS_thread_pool.hpp>
@@ -33,26 +38,9 @@
 
 namespace http {
 
-/** \brief One hop onto a worker pool, caller blocks on the future.
- *
- * Every database call runs on the single db worker, which owns the one
- * connection. Same wrapper serves the plugin pool. Rethrows worker
- * exceptions on the caller thread after logging. */
+/** \brief Pool hop (core/pool.hpp), same call shape every route already uses. */
 template <class Fn> auto on_pool(BS::thread_pool<>& pool, Fn fn) -> decltype(fn()) {
-    auto done = std::make_shared<std::promise<decltype(fn())>>();
-    pool.detach_task([done, fn = std::move(fn)] {
-        try {
-            done->set_value(fn());
-        } catch (...) {
-            done->set_exception(std::current_exception()); // release the waiting future either way
-        }
-    });
-    try {
-        return done->get_future().get();
-    } catch (const std::exception& e) {
-        spdlog::error("on_pool failed: {}", e.what());
-        throw;
-    }
+    return core::on_pool(pool, std::move(fn));
 }
 
 /** \brief Query parameter or empty string. */

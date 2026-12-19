@@ -1,6 +1,8 @@
 #include "update/scheduler.hpp"
 
-#include "http/api_ctx.hpp"
+#include "config/config.hpp"
+#include "core/pool.hpp"
+#include "core/title/title_state.hpp"
 #include "plugin/plugin.hpp"
 #include "store/store.hpp"
 
@@ -57,13 +59,13 @@ void Scheduler::run_once() {
     // store-contention C1: browse marks the dedup cache dirty; the tick pays
     // for ONE recluster instead of every detail open paying ~200 ms each.
     if (store_.take_dup_dirty()) {
-        http::on_pool(db_, [&] { store_.recompute_dup_groups(); return 0; });
+        core::on_pool(db_, [&] { store_.recompute_dup_groups(); return 0; });
     }
 
     // [backup] VACUUM + snapshot, own watermark; failure retries next tick.
     if (cfg.backup_interval_h > 0) {
         const std::int64_t interval_s = static_cast<std::int64_t>(cfg.backup_interval_h) * 3600;
-        const auto last_b = http::on_pool(db_, [&] { return store_.state_get(kStateHost, kBackupLastKey); });
+        const auto last_b = core::on_pool(db_, [&] { return store_.state_get(kStateHost, kBackupLastKey); });
         std::int64_t last_backup = 0;
         if (last_b && !last_b->empty()) {
             last_backup = std::strtoll(last_b->c_str(), nullptr, 10);
@@ -71,17 +73,17 @@ void Scheduler::run_once() {
         if (last_backup == 0 || now - last_backup >= interval_s) {
             // hot-path-perf P3: age-based api_cache prune rides the backup tick,
             // immediately before the snapshot; silent when nothing expired.
-            const auto pruned = http::on_pool(db_, [&] { return store_.cache_prune_expired(); });
+            const auto pruned = core::on_pool(db_, [&] { return store_.cache_prune_expired(); });
             if (pruned > 0) {
                 spdlog::info("[backup] pruned {} cache rows", pruned);
             }
             const std::string dir =
                 (std::filesystem::path(cfg.db).parent_path() / "backups").generic_string();
             const std::string path =
-                http::on_pool(db_, [&] { return store_.maintenance_vacuum_backup(dir, cfg.backup_keep); });
+                core::on_pool(db_, [&] { return store_.maintenance_vacuum_backup(dir, cfg.backup_keep); });
             if (!path.empty()) {
                 spdlog::info("[backup] vacuum+snapshot {}", path);
-                http::on_pool(db_, [&] {
+                core::on_pool(db_, [&] {
                     store_.state_set(kStateHost, kBackupLastKey, std::to_string(now));
                     return 0;
                 });
@@ -91,7 +93,7 @@ void Scheduler::run_once() {
 
     const std::int64_t interval_s = static_cast<std::int64_t>(cfg.update_interval_days) * 86400;
     const std::optional<std::string> last =
-        http::on_pool(db_, [&] { return store_.state_get(kStateHost, kLastRunKey); });
+        core::on_pool(db_, [&] { return store_.state_get(kStateHost, kLastRunKey); });
     std::int64_t last_run = 0;
     if (last && !last->empty()) {
         last_run = std::strtoll(last->c_str(), nullptr, 10);
@@ -100,10 +102,10 @@ void Scheduler::run_once() {
         return; // not due yet
     }
 
-    auto batch = http::on_pool(db_, [&] { return store_.update_candidates(now, cfg.update_per_plugin_limit); });
+    auto batch = core::on_pool(db_, [&] { return store_.update_candidates(now, cfg.update_per_plugin_limit); });
     if (batch.empty()) {
         spdlog::info("[auto-update] run: 0 eligible titles");
-        http::on_pool(db_, [&] {
+        core::on_pool(db_, [&] {
             store_.state_set(kStateHost, kLastRunKey, std::to_string(now));
             return 0;
         });
@@ -113,9 +115,9 @@ void Scheduler::run_once() {
     int ok = 0;
     int err = 0;
     for (const auto& t : batch) {
-        const RefreshOutcome rr =
-            refresh_title(store_, db_, plugin_pool_, plugins_, t.plugin, t.slug, /*chapters_only=*/true);
-        if (rr.result == RefreshResult::kOk) {
+        const core::title::RefreshOutcome rr =
+            core::title::refresh_title(store_, db_, plugin_pool_, plugins_, t.plugin, t.slug, /*chapters_only=*/true);
+        if (rr.result == core::title::RefreshResult::kOk) {
             ++ok;
         } else {
             ++err;
@@ -125,7 +127,7 @@ void Scheduler::run_once() {
             std::this_thread::sleep_for(std::chrono::milliseconds(cfg.update_request_delay_ms));
         }
     }
-    http::on_pool(db_, [&] {
+    core::on_pool(db_, [&] {
         store_.state_set(kStateHost, kLastRunKey, std::to_string(now));
         return 0;
     });

@@ -40,7 +40,7 @@ local TP = "third_party"
 -- shared source groups
 local STORE_SRC = os.files("src/store/**.cpp")
 local CACHE_SRC = os.files("src/cache/**.cpp")
-local ENRICH_SRC ={"src/enrich/enrich_chosen.cpp", "src/enrich/enrich_chosen_helpers.cpp", "src/enrich/enrich_chosen_lookup.cpp", "src/enrich/enrich_detail.cpp"} -- enrich_source.cpp needs Host::enrich (daemon-only)
+local ENRICH_SRC = os.files("src/enrich_core/**.cpp") -- enrich/enrich_source.cpp needs Host::enrich (daemon-only)
 local PLUGIN_SRC = table.join(os.files("src/plugin/**.cpp"), {"src/browser/chrome.cpp", "src/browser/chrome_call.cpp"})
 local FETCH_SRC = os.files("src/fetch/*.cpp")
 
@@ -221,11 +221,29 @@ target("cdp-cpp")
     add_includedirs(TP .. "/cdp-cpp/include", {public = true})
     add_syslinks("pthread")
 
+--- core library (no crow, no routes): the embeddable half of the daemon ---
+-- Every source here must compile without the crow HTTP layer; a core TU that
+-- includes crow breaks this target, which is the layering gate. The daemon
+-- links it and adds src/http on top.
+target("cppisekai_core")
+    set_kind("static")
+    set_warnings("all", "extra")
+    set_languages("c++23")
+    add_files({"src/store/**.cpp", "src/cache/**.cpp", "src/fetch/*.cpp", "src/plugin/**.cpp", "src/browser/*.cpp",
+        "src/reader/*.cpp", "src/enrich_core/**.cpp", "src/update/*.cpp"})
+    add_includedirs("src", {public = true})
+    add_deps("wasm3", "tiny-aes256", "cdp-cpp")
+    add_packages("pkgconfig::vips", "pkgconfig::libwebp")
+    add_packages("lua", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "quickjs-ng", "sqlite_orm",
+        "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "simpleini", "cli11")
+
+target_end()
+
 --- daemon ---
 cxx_bin("cppIsekai", {
     files = {"src/**.cpp|dgui/**.cpp|dgui2/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
     incs = {"src", TP .. "/traypp/tray/include"},
-    deps = {"wasm3", "tiny-aes256", "cdp-cpp"},
+    deps = {"cppisekai_core"},
     pkgs = {"vips"},
     pkgconfig = {"appindicator3-0.1", "gtk+-3.0"}, -- traypp gtk/appindicator (raw pkg-config; see on_load)
     reqs = {"lua", "crow", "cli11", "asio", "glaze", "sol2", "thread-pool", "readerwriterqueue", "lexbor", "libzippp", "quickjs-ng", "simpleini", "sqlite_orm", "spdlog", "zlib", "sqlite3", "utf8proc", "re2", "hash-library", "pugixml", "backward-cpp"},

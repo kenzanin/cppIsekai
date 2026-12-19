@@ -1,17 +1,17 @@
-#include "enrich_internal.hpp"
+#include "enrich_core/enrich.hpp"
 
-namespace http::api {
+#include "core/title/title_state.hpp"
 
-// --- manga-detail-table: row materialization + read-first serve ---
-// (saved_has_detail lives in store.hpp next to the row it predicates)
+namespace core::enrich {
 
-/** \brief D2: persist the resolved display fields of a detail envelope onto the saved
- *  row. Called from /api/detail after apply_chosen and from refresh_title when the
- *  detail method ran -- NEVER from apply_chosen itself (the enrichment guard test
- *  asserts candidates never touch saved_manga). Tags are the merged list the page
- *  renders; the display synopsis is `description` falling back to `synopsis`. */
- void materialize_detail(Store& store, BS::thread_pool<>& db, const std::string& plugin,
-                               const std::string& slug, const std::string& resolved_env) {
+/** \brief D2: persist the resolved display fields of a detail envelope onto the
+ *  saved row. Called from /api/detail after apply_chosen and from refresh_title
+ *  when the detail method ran -- NEVER from apply_chosen itself (the enrichment
+ *  guard test asserts candidates never touch saved_manga). Tags are the merged
+ *  list the page renders; the display synopsis is `description` falling back to
+ *  `synopsis`. */
+void materialize_detail(Store& store, BS::thread_pool<>& db, const std::string& plugin, const std::string& slug,
+                        const std::string& resolved_env) {
     glz::generic env;
     if (glz::read_json(env, resolved_env) || !envelope_ok(env) || !env.is_object()) {
         return;
@@ -73,8 +73,8 @@ namespace http::api {
 /** \brief D3/D7/D8: the row-served detail envelope for a saved manga -- row values
  *  plus the title_meta overlay (enrichment block + chosen_cover), flagged cached.
  *  Empty string when the row cannot serve (absent or nothing materialized). */
- std::string saved_detail_response(Store& store, BS::thread_pool<>& db, const std::string& plugin,
-                                         const std::string& slug) {
+std::string saved_detail_response(Store& store, BS::thread_pool<>& db, const std::string& plugin,
+                                  const std::string& slug) {
     // One db round-trip for the whole snapshot: the detail route reaches this
     // on every open, and each on_pool hop is a task dispatch + promise/future.
     const auto snap = on_pool(db, [&] {
@@ -141,11 +141,12 @@ void promote_saved_cached(Store& store, BS::thread_pool<>& db, const std::string
                           const std::string& slug) {
     // Same params shape the detail/chapters routes mint (the cache key is the
     // hash over it) -- a promotion can only see what a preceding open wrote.
-    crow::json::wvalue p;
-    p["id"] = slug;
-    const std::string params = p.dump();
+    glz::generic p;
+    auto& pobj = p.data.emplace<glz::generic::object_t>();
+    pobj["id"].data = slug;
+    const std::string params = glz::write_json(p).value_or(std::string{});
     const auto cached_body = [&db, &store, &plugin, &params](const char* method) {
-        return http::on_pool(db, [&] {
+        return on_pool(db, [&] {
             const auto row = store.api_cache_get(plugin, stale_key(plugin, method, params));
             return row.has_value() ? row->payload : std::string{};
         });
@@ -161,10 +162,10 @@ void promote_saved_cached(Store& store, BS::thread_pool<>& db, const std::string
         materialize_detail(store, db, plugin, slug, resolved);
     }
     if (!chs_env.empty()) {
-        materialize_chapters(store, db, plugin, slug, chs_env);
+        title::materialize_chapters(store, db, plugin, slug, chs_env);
         // detail-less sync takes the chapters-only branch inside (stats only)
-        sync_saved_stats(store, db, plugin, slug, resolved, chs_env);
+        title::sync_saved_stats(store, db, plugin, slug, resolved, chs_env);
     }
 }
 
-} // namespace http::api
+} // namespace core::enrich

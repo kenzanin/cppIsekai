@@ -1,6 +1,10 @@
 #include "http.hpp"
 #include "http_routes.hpp"
 
+#include "assets_loader.hpp"
+
+#include "assets/assets.hpp"
+
 #include "http/img.hpp" // img_looks_image
 
 #include "fetch/fetch.hpp"
@@ -99,6 +103,7 @@ void serve(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool, 
     // compressed bytes would waste CPU and bloat.
     app.use_compression(crow::compression::GZIP);
     crow::mustache::set_base(templates_dir);
+    assets::install_mustache_loader(); // in-memory asset root over crow's mustache loader
 
     // Image-cache 3.3: one background prefetcher over the shared img cache;
     // woken only by the two reader endpoints below, stopped at scope exit.

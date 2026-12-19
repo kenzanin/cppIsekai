@@ -3,6 +3,7 @@
 
 #include "fetch/fetch_engine.hpp"
 #include "log/log.hpp"
+#include "http/crow_log.hpp"
 #include "plugin/http_client.hpp"
 #include "plugin/plugin.hpp"
 #include "plugin/host_codecs.hpp"
