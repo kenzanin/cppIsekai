@@ -58,7 +58,7 @@ std::optional<UpdateAttempt> Store::update_attempt_get(const std::string& plugin
 std::vector<UpdateAttempt> Store::update_candidates(std::int64_t now, int per_plugin_limit) {
     const store_detail::OpTrace _op{"update_candidates"};
     // Window function: rank per plugin, keep the first N by never-attempted-first then oldest last_attempt_at.
-    // read_ch <= 1: barely-read titles only. Backed-off rows are excluded.
+    // pinned = 1: only titles the user pinned are auto-updated. Backed-off rows are excluded.
     sqlite3* db = nullptr;
     if (sqlite3_open(impl_->path.c_str(), &db) != SQLITE_OK) {
         return {};
@@ -72,7 +72,7 @@ std::vector<UpdateAttempt> Store::update_candidates(std::int64_t now, int per_pl
                       "                 ORDER BY (a.last_attempt_at IS NULL) DESC, a.last_attempt_at ASC) AS rn "
                       "      FROM saved_manga s LEFT JOIN update_attempts a "
                       "           ON a.plugin = s.plugin AND a.slug = s.slug "
-                      "      WHERE s.read_ch <= 1 AND (a.backoff_until IS NULL OR a.backoff_until <= ?) "
+                      "      WHERE s.pinned = 1 AND (a.backoff_until IS NULL OR a.backoff_until <= ?) "
                       "        AND EXISTS(SELECT 1 FROM plugin p WHERE p.plugin_id = s.plugin AND p.enabled = 1)) "
                       "WHERE rn <= ? ORDER BY plugin, (last_attempt_at IS NULL) DESC, last_attempt_at ASC";
     sqlite3_stmt* stmt = nullptr;

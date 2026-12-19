@@ -185,7 +185,7 @@ public:
      *  backoff_until = now + min(2^n, 72)h. */
     void upsert_update_attempt(const std::string& plugin, const std::string& slug, const std::string& outcome,
                                const std::string& error);
-    /** \brief Auto-update batch pick: saved_manga read_ch <= 1, not backed
+    /** \brief Auto-update batch pick: pinned saved_manga only, not backed
      *  off, per_plugin_limit rows per plugin (never-attempted first, then
      *  oldest last_attempt_at). */
     std::vector<UpdateAttempt> update_candidates(std::int64_t now, int per_plugin_limit);

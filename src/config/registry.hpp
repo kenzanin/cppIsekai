@@ -29,7 +29,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 35> kEntries{
+inline constexpr std::array<Entry, 37> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -396,6 +396,29 @@ inline constexpr std::array<Entry, 35> kEntries{
             .def = "wreq",
             .doc = "HTTP engine for every fetch: wreq (browser emulation, default) | curl (no fingerprint) | rci (curl-impersonate, needs librust_curl_impersonate_ffi.so); anything else runs wreq",
             .type = Type::Str,
+        },
+        {
+            .section = "server",
+            .key = "bind",
+            .flag = "bind",
+            .alias = "",
+            .env = "CPPISEKAI_BIND",
+            .def = "127.0.0.1",
+            .doc = "Listen address; 127.0.0.1 keeps the daemon local, 0.0.0.0 exposes it on every interface",
+            .type = Type::Str,
+            .restart = true,
+        },
+        {
+            .section = "plugin",
+            .key = "lua_debug",
+            .flag = "lua-debug",
+            .alias = "",
+            .env = "CPPISEKAI_LUA_DEBUG",
+            .def = "0",
+            .doc = "1 opens the Lua debug library to plugins (debug.sethook can lift the CPU budget); for plugin debugging only",
+            .type = Type::Int,
+            .min_value = 0,
+            .restart = true,
         },
     },
 };

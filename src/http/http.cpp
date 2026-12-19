@@ -90,7 +90,7 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
 }
 
 void serve(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool, plugin::Host& plugins, LogBuffer& logs,
-           cache::Cache& images, int port, const std::string& ini_path, const config::Overrides& overrides,
+           cache::Cache& images, const std::string& bind, int port, const std::string& ini_path, const config::Overrides& overrides,
            const std::string& templates_dir) {
     crow::SimpleApp app;
     // ponytail: crow deflate/gzip on dynamic text bodies (HTML/JSON/WS-less);
@@ -114,5 +114,5 @@ void serve(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool, 
     http::register_pages(app, store, db, logs, covers);
     http::register_api(app, store, db, plugin_pool, plugins, images, prefetch, covers, ini_path, overrides);
 
-    app.port(port).concurrency(4).run();
+    app.bindaddr(bind).port(port).concurrency(4).run();
 }

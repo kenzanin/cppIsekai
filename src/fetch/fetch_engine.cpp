@@ -363,8 +363,9 @@ std::string cookie_header(const std::string& jar_path, const UrlParts& u) {
         return {};
     }
     const std::int64_t now = now_s();
+    const std::vector<Cookie> jar = read_jar(jar_path); // hits keep pointers into it
     std::vector<const Cookie*> hits;
-    for (const auto& c : read_jar(jar_path)) {
+    for (const auto& c : jar) {
         if (c.expires != 0 && c.expires <= now) continue;
         if (c.secure && !u.https) continue;
         if (!domain_matches(u.host, c)) continue;

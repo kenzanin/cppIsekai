@@ -38,6 +38,8 @@ struct Config {
     // Instruction budget for the Lua count hook, in ~instructions (hook fires
     // per 1000 vm instructions).
     long instruction_budget = 5000000;
+    // Open the Lua debug library (off: debug.sethook could lift the budget hook).
+    bool lua_debug = false;
 
     // Host-wide outbound proxy (ini [server] proxy); the fetch gate applies
     // it to every handle; empty = direct.

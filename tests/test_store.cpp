@@ -642,25 +642,35 @@ TEST_CASE("Store: update_candidates per-plugin cap, ordering, backoff exclusion 
     Store store(fixture.path);
     auto now = static_cast<std::int64_t>(std::time(nullptr));
 
-    auto save = [&](const std::string& plugin, const std::string& slug, int read_ch) {
+    auto save = [&](const std::string& plugin, const std::string& slug, int read_ch, bool pinned = true) {
         SavedManga m;
-        m.plugin = plugin; m.slug = slug; m.name = slug; m.cover = ""; m.read_ch = read_ch;
+        m.plugin = plugin; m.slug = slug; m.name = slug; m.cover = ""; m.read_ch = read_ch; m.pinned = pinned;
         store.save_manga(m);
     };
-    for (int i = 0; i < 30; ++i) save("Asura", "a" + std::to_string(i), i % 2); // all <=1
+    for (int i = 0; i < 30; ++i) save("Asura", "a" + std::to_string(i), i % 2); // read_ch no longer filters
     for (int i = 0; i < 30; ++i) save("Flame", "f" + std::to_string(i), 0);
-    save("Flame", "f_wellread", 5); // excluded
+    save("Flame", "f_wellread", 5); // was excluded by read_ch <= 1; now eligible
+    save("Flame", "f_unpinned", 0, false); // pinned-only: never a candidate
 
-    SUBCASE("cap 10 per plugin: 2 plugins -> 20, well-read excluded") {
+    SUBCASE("cap 10 per plugin: 2 plugins -> 20") {
         auto c = store.update_candidates(now, 10);
         int asura = 0, flame = 0;
         for (const auto& a : c) {
             if (a.plugin == "Asura") ++asura;
             if (a.plugin == "Flame") ++flame;
-            CHECK(a.slug != "f_wellread");
+            CHECK(a.slug != "f_unpinned");
         }
         CHECK(asura == 10);
         CHECK(flame == 10);
+    }
+    SUBCASE("unpinned title excluded, read_ch ignored") {
+        auto c = store.update_candidates(now, 100);
+        bool wellread = false;
+        for (const auto& a : c) {
+            CHECK(a.slug != "f_unpinned");
+            if (a.slug == "f_wellread") wellread = true;
+        }
+        CHECK(wellread);
     }
     SUBCASE("never-attempted first; oldest last_attempt_at next") {
         // stamp attempts on two Asura titles

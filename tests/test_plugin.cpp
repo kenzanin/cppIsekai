@@ -393,6 +393,32 @@ TEST_CASE("manifest concurrency: solo default, N admitted in parallel") {
     std::filesystem::remove("test_plugin_conc.db", ec);
 }
 
+TEST_CASE("lua sandbox: debug/dofile/loadfile/io.lines are gated off") {
+    LogSetup ls;
+    Store store("test_plugin_sbx.db");
+    SUBCASE("default: none of them is reachable, require survives") {
+        plugin::Host host(test_conf());
+        host.load_all(store);
+        const std::string r = host.call("sandbox", "probe", "{}");
+        CHECK(r.find("\"debug\":\"nil\"") != std::string::npos);
+        CHECK(r.find("\"dofile\":\"nil\"") != std::string::npos);
+        CHECK(r.find("\"loadfile\":\"nil\"") != std::string::npos);
+        CHECK(r.find("\"io_lines\":\"nil\"") != std::string::npos);
+        CHECK(r.find("\"require\":\"function\"") != std::string::npos);
+    }
+    SUBCASE("lua_debug opens the debug library only") {
+        plugin::Config c = test_conf();
+        c.lua_debug = true;
+        plugin::Host host(c);
+        host.load_all(store);
+        const std::string r = host.call("sandbox", "probe", "{}");
+        CHECK(r.find("\"debug\":\"table\"") != std::string::npos);
+        CHECK(r.find("\"dofile\":\"nil\"") != std::string::npos);
+    }
+    std::error_code ec;
+    std::filesystem::remove("test_plugin_sbx.db", ec);
+}
+
 TEST_CASE("host.codecs P6: base64 / hex") {
     // base64: known vector + roundtrip + strict decode
     CHECK(plugin::host_codec::base64_encode("hello") == "aGVsbG8=");

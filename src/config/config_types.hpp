@@ -61,6 +61,8 @@ struct Config {
     std::string assets_path;        // [assets] path: zip archive or folder root, empty = repo layout
     std::string fetch_lib;         // [fetch] lib: isekai-req engine library, empty = error at use
     std::string fetch_engine;      // [fetch] engine: wreq | curl
+    std::string bind;              // [server] bind: listen address, default 127.0.0.1
+    int lua_debug{};               // [plugin] lua_debug: 1 opens the Lua debug library
 };
 
 // Per-knob CLI state. Explicit = opt->count() > 0 (D7), never value comparison;

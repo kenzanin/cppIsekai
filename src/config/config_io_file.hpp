@@ -12,6 +12,7 @@
 
 #include <SimpleIni.h> // vendored 4.27; load is read-only, save() below is the comment-safe merge
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -37,24 +38,31 @@ inline std::string ini_literal(std::string_view v) {
  *  touches an existing config and runs with no --config at all. */
 inline std::string dump() {
     std::string out;
-    std::string section;
+    // Group by section in first-appearance order: registry order is free, the
+    // template stays one header per group (asserted by test_config).
+    std::vector<std::string> order;
     for (const Entry& e : kEntries) {
-        if (e.section != section) { // content compare, const char* vs string
-            if (!out.empty()) {
-                out += '\n'; // blank line between groups
-            }
-            section = e.section;
-            out += '[';
-            out += section;
-            out += "]\n";
+        if (std::find(order.begin(), order.end(), e.section) == order.end()) {
+            order.emplace_back(e.section);
         }
-        out += "; ";
-        out += e.doc;
-        out += '\n';
-        out += e.key;
-        out += " = ";
-        out += ini_literal(e.def);
-        out += '\n';
+    }
+    for (const std::string& section : order) {
+        if (!out.empty()) {
+            out += '\n'; // blank line between groups
+        }
+        out += '[';
+        out += section;
+        out += "]\n";
+        for (const Entry& e : kEntries) {
+            if (section != e.section) continue;
+            out += "; ";
+            out += e.doc;
+            out += '\n';
+            out += e.key;
+            out += " = ";
+            out += ini_literal(e.def);
+            out += '\n';
+        }
     }
     return out;
 }
