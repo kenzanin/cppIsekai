@@ -1,15 +1,5 @@
 local c = require("common")
-local API_URL = c.API_URL
-local REFERER = c.REFERER
-local VRF_K1 = c.VRF_K1
-local VRF_T1 = c.VRF_T1
-local VRF_K2 = c.VRF_K2
-local VRF_T2 = c.VRF_T2
-local VRF_K3 = c.VRF_K3
-local VRF_T3 = c.VRF_T3
-local VRF_STAGES = c.VRF_STAGES
-local vrf_url = c.vrf_url
-local http_get = c.http_get
+local api_get = c.api_get
 local sanitize_title = c.sanitize_title
 local strip_html = c.strip_html
 local normalize_status = c.normalize_status
@@ -45,21 +35,18 @@ return function(params)
       req.genres_mode = "and"
     end
   end
-  local url, verr = vrf_url("/titles", req)
-  if verr ~= nil then
-    return { ok = false, error = verr }
-  end
-  local body, err = http_get(url)
+  local body, err = api_get("/api/v2/titles", req)
   if err ~= nil then
     return { ok = false, error = err }
   end
   local items = {}
-  for _, it in ipairs(body.items or {}) do
-    if type(it) == "table" and it.hid then
-      items[#items + 1] = { id = it.hid, name = sanitize_title(it.title), cover = cover_of(it.poster) }
+  local list = type(body.data) == "table" and (body.data.items or body.data) or body.items or {}
+  for _, it in ipairs(list) do
+    if type(it) == "table" and it.id then
+      items[#items + 1] = { id = it.id, name = sanitize_title(it.title), cover = cover_of(it.poster) }
     end
   end
-  local meta = body.meta or {}
+  local meta = body.meta or (type(body.data) == "table" and body.data.meta) or {}
   local total = tonumber(meta.total) or tonumber(meta.count) or #items
   return { ok = true, data = { items = items, total = total } }
 end

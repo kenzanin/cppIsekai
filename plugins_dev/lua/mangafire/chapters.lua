@@ -1,15 +1,5 @@
 local c = require("common")
-local API_URL = c.API_URL
-local REFERER = c.REFERER
-local VRF_K1 = c.VRF_K1
-local VRF_T1 = c.VRF_T1
-local VRF_K2 = c.VRF_K2
-local VRF_T2 = c.VRF_T2
-local VRF_K3 = c.VRF_K3
-local VRF_T3 = c.VRF_T3
-local VRF_STAGES = c.VRF_STAGES
-local vrf_url = c.vrf_url
-local http_get = c.http_get
+local api_get = c.api_get
 local sanitize_title = c.sanitize_title
 local strip_html = c.strip_html
 local normalize_status = c.normalize_status
@@ -24,21 +14,17 @@ return function(params)
   -- up to 3 pages (200/page), newest-first upstream; sort ascending like mangadex
   -- (host routes pages/CBZ by chapter number and expects reading order)
   while page <= 3 do
-    local url, verr = vrf_url("/titles/" .. hid .. "/chapters", {
+    local body, err = api_get("/api/v2/titles/" .. hid .. "/chapters", {
       language = "en",
       limit = "200",
       order = "desc",
       page = tostring(page),
       sort = "number",
     })
-    if verr ~= nil then
-      return { ok = false, error = verr }
-    end
-    local body, err = http_get(url)
     if err ~= nil then
       return { ok = false, error = err }
     end
-    local items = body.items or {}
+    local items = type(body.data) == "table" and (body.data.items or body.data) or body.items or {}
     if #items == 0 then
       break
     end
@@ -50,8 +36,12 @@ return function(params)
         -- (other than 0) would be renumbered; none seen on mangafire yet.
         local num = tonumber(c.number)
         if not num or num == 0 then
-          num = tonumber(tostring(c.name or ""):match("^%s*(%d+%.?%d*)")) or num or 0
+          local from_name = tonumber(tostring(c.name or ""):match("^%s*(%d+%.?%d*)"))
+          if from_name and from_name ~= 0 then
+            num = from_name
+          end
         end
+        num = num or 0
         local cid = tonumber(c.id)
         out[#out + 1] = {
           id = cid and string.format("%.0f", cid) or tostring(c.id),
@@ -62,9 +52,9 @@ return function(params)
         }
       end
     end
-    local meta = body.meta or {}
-    local has_next = meta.hasNext or meta.has_next
-    local last_page = tonumber(meta.lastPage or meta.last_page) or 1
+    local meta = body.meta or (type(body.data) == "table" and body.data.meta) or {}
+    local has_next = meta.has_more or meta.hasNext or meta.has_next
+    local last_page = tonumber(meta.last_page or meta.lastPage) or (has_next and math.huge or 1)
     if not has_next or page >= last_page then
       break
     end

@@ -1,15 +1,5 @@
 local c = require("common")
-local API_URL = c.API_URL
-local REFERER = c.REFERER
-local VRF_K1 = c.VRF_K1
-local VRF_T1 = c.VRF_T1
-local VRF_K2 = c.VRF_K2
-local VRF_T2 = c.VRF_T2
-local VRF_K3 = c.VRF_K3
-local VRF_T3 = c.VRF_T3
-local VRF_STAGES = c.VRF_STAGES
-local vrf_url = c.vrf_url
-local http_get = c.http_get
+local api_get = c.api_get
 local sanitize_title = c.sanitize_title
 local strip_html = c.strip_html
 local normalize_status = c.normalize_status
@@ -20,11 +10,7 @@ return function(params)
   if hid == "" then
     return { ok = false, error = "mangafire: missing id" }
   end
-  local url, verr = vrf_url("/titles/" .. hid, nil)
-  if verr ~= nil then
-    return { ok = false, error = verr }
-  end
-  local body, err = http_get(url)
+  local body, err = api_get("/api/v2/titles/" .. hid, nil)
   if err ~= nil then
     return { ok = false, error = err }
   end
@@ -46,16 +32,16 @@ return function(params)
   return {
     ok = true,
     data = {
-      id = d.hid or hid,
+      id = d.id or hid,
       name = sanitize_title(d.title),
       cover = cover_of(d.poster),
       status = normalize_status(d.status),
       tags = genre_names,
-      release_at = 0,
-      description = strip_html(d.synopsisHtml or d.synopsis or ""),
+      release_at = tonumber(d.year) or 0,
+      description = strip_html(d.synopsis_html or ""),
       authors = type(authors) == "table" and authors or {},
       artists = {},
-      url = "https://mangafire.to/title/" .. tostring(d.hid or hid),
+      url = "https://mangafire.to" .. tostring(d.url or ("/title/" .. tostring(d.id or hid))),
     },
   }
 end
