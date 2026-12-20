@@ -1,5 +1,8 @@
--- toonkotsu.com: Next.js site, plain JSON endpoints behind it (/api/* carries
--- no Cloudflare challenge). Listing rides /api/browse, never /api/search:
+-- toonkotsu.com: Next.js site, plain JSON endpoints behind it. Since 2026-12
+-- every path (/api/*, /manga/*, /read/*) answers curl with a Cloudflare managed
+-- challenge, so each fetch falls back to the app-local browser: navigate, wait
+-- out "Just a moment", read the settled document. Listing rides /api/browse,
+-- never /api/search:
 -- search?q= caps at 8 relevance hits with no paging, browse?q= returns the same
 -- relevance order with {items,total,page,pages} and accepts a tags= filter.
 --
@@ -12,20 +15,45 @@ local IMG = "https://img.toonkotsu.com"
 local BLOCK = 36
 local OPTS = { timeout_ms = 30000 }
 
+-- The challenge only clears in a real browser; curl stays first for speed.
+local function browser(u, script)
+  if not host.browser.call("goto", { url = u }) then
+    return nil
+  end
+  host.browser.call("wait", { expression = "!document.title.includes('Just a moment')", timeout_ms = 45000 })
+  host.browser.call("wait", { expression = "document.readyState == 'complete'", timeout_ms = 20000 })
+  local out = host.browser.call("evaluate", { script = script })
+  if type(out) == "string" and #out > 0 then
+    return out
+  end
+  return nil
+end
+
+local HTML = "document.documentElement.outerHTML"
+local TEXT = "document.body ? document.body.innerText : ''"
+
 local function get(u)
   local body, err = host.http.fetch_body(u, OPTS)
-  if not body or #body == 0 then
-    return nil, "toonkotsu: fetch failed " .. tostring(err)
+  if type(body) == "string" and #body > 0 then
+    return body
   end
-  return body
+  body = browser(u, HTML)
+  if body then
+    return body
+  end
+  return nil, "toonkotsu: fetch failed " .. tostring(err)
 end
 
 local function get_json(u)
   local doc, err = host.http.get_json(u, OPTS)
-  if type(doc) ~= "table" then
-    return nil, "toonkotsu: bad json " .. tostring(err)
+  if type(doc) == "table" then
+    return doc
   end
-  return doc
+  local ok, parsed = pcall(json.decode, browser(u, TEXT) or "")
+  if ok and type(parsed) == "table" then
+    return parsed
+  end
+  return nil, "toonkotsu: bad json " .. tostring(err)
 end
 
 -- RSC payloads live inside self.__next_f.push([1,"..."]) as JS string literals;

@@ -55,6 +55,12 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         if (!referer.empty() && referer != "none") { // "none": sentinel, no header
             rq.headers = {{"Referer", referer}};
         }
+        // Image semantics, not a document navigation: the emulation's default
+        // sec-fetch triple (mode=navigate, dest=document) makes some CDNs
+        // (mangak's tx.tvzk* hosts) answer 403 to an otherwise valid fetch.
+        rq.headers.emplace_back("sec-fetch-dest", "image");
+        rq.headers.emplace_back("sec-fetch-mode", "no-cors");
+        rq.headers.emplace_back("sec-fetch-site", "cross-site");
         if (!range.empty()) {
             rq.headers.emplace_back("Range", "bytes=" + range);
         }
