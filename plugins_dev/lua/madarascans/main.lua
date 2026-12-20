@@ -72,7 +72,9 @@ function M.detail(p)
   return { ok = true, data = {
     id = id,
     name = title,
-    cover = body:match('property="og:image" content="([^"]+)"') or "",
+    cover = body:match('property="og:image" content="([^"]+)"')
+              or body:match('style="background%-image:%s*url%("([^"]+)"%;"')
+              or body:match("style=\"background%-image:%s*url%('([^']+)'%);\"") or "",
     status = host.text.normalize_status(st),
     tags = genres,
     authors = {},
