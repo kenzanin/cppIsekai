@@ -1,0 +1,16 @@
+{
+  "id": "bunmanga",
+  "name": "Bun Manga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://bunmanga.com",
+  "verify_url": "https://bunmanga.com",
+  "image_referer": "https://bunmanga.com/",
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ]
+}
