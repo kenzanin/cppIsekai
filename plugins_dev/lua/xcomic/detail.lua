@@ -23,7 +23,11 @@ return function(params)
   local cover = pick(h, '<img alt="[^"]*" src="(/_f/[^"]+)"') or ""
   local status = pick(h, '"uploadStatus",0,"([^"]*)"') or ""
   local year = pick(h, '"year",0,(%d{4})') or ""
-  local desc = pick(h, '"description",0,0,"description","content","([^"]*)"') or ""
+  -- meta description carries the synopsis (whole blob, entities included);
+  -- the qwik state holds the same text at a shifting index, so prefer the tag.
+  local desc = pick(h, '<meta name="description" content="([^"]*)"')
+    or pick(h, '"description",0,"content",%d+,"([^"]*)"')
+    or ""
 
   return {
     ok = true,
