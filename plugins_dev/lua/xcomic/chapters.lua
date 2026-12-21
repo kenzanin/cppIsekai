@@ -21,7 +21,8 @@ local function fetch_source(src)
     end
     local n = 0
     for cid, label in h:gmatch('href="/chapter/([a-z0-9]+)"[^>]*>([^<]+)</a>') do
-      local num = label:match("[%d.]+")
+      -- label is "Volume 1 Chapter 6": take the chapter number, not the volume
+      local num = label:match("[Cc]hapter%s*([%d.]+)") or label:match("([%d.]+)%s*$")
       if num then
         out[#out + 1] = { cid = cid, num = tonumber(num) }
         n = n + 1
