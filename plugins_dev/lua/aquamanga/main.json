@@ -1,0 +1,16 @@
+{
+  "id": "aquamanga",
+  "name": "Aqua Manga",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://aquamanga.io",
+  "verify_url": "https://aquamanga.io",
+  "image_referer": "https://aquamanga.io/",
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "fropi",
+  "name": "Fropi",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://fropi.net",
+  "verify_url": "https://fropi.net",
+  "thumb_ratio": 0.7,
+  "image_referer": "https://fropi.net/",
+  "capabilities": ["search", "detail", "chapters", "pages"]
+}

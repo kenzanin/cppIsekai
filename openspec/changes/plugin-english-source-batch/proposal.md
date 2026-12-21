@@ -1,0 +1,1 @@
+Port five new English sources added by keiyoushi/extensions-source pull 57de8bdc4e into cppIsekai Lua plugins: crunchyrollmanga, fropi, luminaretranslations, magusmanga, tsukicomics.

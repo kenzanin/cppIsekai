@@ -1,0 +1,1 @@
+Add 3 popular Madara English sources (aquamanga, manhuaplus, manhuaus) as Lua plugins with standard Madara theme scraper routines.

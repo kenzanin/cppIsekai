@@ -1,0 +1,1 @@
+Add 3 clean Madara-theme English manga sources to cppIsekai plugins: aquamanga, manhuaplus, manhuaus. These share the exact standard Madara HTML structure already used by working plugins like madarascans, requiring only new plugin directories under plugins_dev/lua/<id> with main.json, main.lua, detail.lua, chapters.lua, pages.lua.

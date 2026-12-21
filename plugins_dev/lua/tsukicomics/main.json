@@ -1,0 +1,11 @@
+{
+  "id": "tsukicomics",
+  "name": "TsukiComics",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://tsukicomics.com",
+  "verify_url": "https://tsukicomics.com",
+  "thumb_ratio": 0.7,
+  "capabilities": ["search", "detail", "chapters", "pages"]
+}

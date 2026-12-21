@@ -35,3 +35,30 @@ godacomic pages() re-resolves a release on comick.art when the release's chapt.t
 
 - **WHEN** the probe fails and no slug|number is stored
 - **THEN** the mirror urls are still returned so the host can retry
+
+### Requirement: REQ-PLUG-AQUAMANGA
+
+Aquamanga plugin is functional.
+
+#### Scenario: aquamanga search and detail
+
+- **WHEN** user searches on aquamanga
+- **THEN** returns valid title metadata and chapter list
+
+### Requirement: REQ-PLUG-MANHUAPLUS
+
+ManhuaPlus plugin is functional.
+
+#### Scenario: manhuaplus search and detail
+
+- **WHEN** user searches on manhuaplus
+- **THEN** returns valid title metadata and chapter list
+
+### Requirement: REQ-PLUG-MANHUAUS
+
+ManhuaUs plugin is functional.
+
+#### Scenario: manhuaus search and detail
+
+- **WHEN** user searches on manhuaus
+- **THEN** returns valid title metadata and chapter list

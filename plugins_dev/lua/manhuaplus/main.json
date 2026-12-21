@@ -1,0 +1,16 @@
+{
+  "id": "manhuaplus",
+  "name": "Manhua Plus",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://manhuaplus.com",
+  "verify_url": "https://manhuaplus.com",
+  "image_referer": "https://manhuaplus.com/",
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages"
+  ]
+}

@@ -1,0 +1,1 @@
+One folder per plugin under plugins_dev/lua/<id> with main.json + main.lua (single-file unless a site needs split). Reuse host.http/json/html helpers; image_referer/fetch_profile in manifest only when upstream requires it. Crunchyroll may be limited to public endpoints if token/image interception is not reproducible with host tools; record the ceiling with a ponytail comment.
