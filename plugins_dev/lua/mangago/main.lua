@@ -1,14 +1,12 @@
--- Mangago (mangago.me): server-rendered HTML. It answers plain wreq profiles
--- directly (the CF gate that the old comment claimed is not in front of the
--- HTML paths any more); the okhttp4 profile is pinned because it is the one
--- measured to clear every path (search, detail, chapters). No renderer. Page
--- images are MD5 hashes of "<manga>/<chapter>/<n>" on
--- iweb_<host>.mangapicgallery.com; the host index (the /56 segment for
--- nml_chapter-51) is site state, so the reader HTML is fetched once and its
--- own <img src> supplies that prefix. Envelope { ok, data | error }.
+-- Mangago (mangago.me): server-rendered HTML behind a Cloudflare TLS gate.
+-- The rci engine with chrome131 clears search/detail/chapters/reader paths;
+-- wreq ok_http4_12 and rci chrome150 fail Connect on the reader paths. Page
+-- images are NOT MD5 guesses: the reader HTML carries the full URL list in a
+-- base64 AES-128-CBC `imgsrcs` blob decrypted here with the key/iv hardcoded
+-- in chapter.js:895. Envelope { ok, data | error }.
 local SITE = "https://www.mangago.me"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-local FETCH = { profile = "ok_http4_12", user_agent = UA, timeout_ms = 45000 }
+local FETCH = { profile = "chrome131", user_agent = UA, timeout_ms = 45000 }
 local MAXCH = 3000 -- ponytail: chapter cap; the table can hold thousands
 
 -- find1 wrapper: subject first, pattern second (odin/anisascans convention).
@@ -166,23 +164,43 @@ local pages = function(p)
   if not body then
     return { ok = false, error = err }
   end
+  -- Reader HTML carries the whole image list in var imgsrcs = '<base64>',
+  -- AES-128-CBC with the key/iv hardcoded in chapter.js:895 (ZeroPadding).
+  local blob = find1(body, [[var imgsrcs = '([^']+)']])
+  if blob then
+    local ct = host.codecs.base64_decode(blob)
+    local plain = ct and host.crypto.aes_cbc_decrypt(
+        "1234567890abcdef1234567890abcdef", host.codecs.hex_encode(ct),
+        "e11adc3949ba59abbe56e057f20f883e", true)
+    if plain then
+      plain = plain:gsub("%z+$", "")
+      local out = {}
+      for u in (plain .. ","):gmatch("([^,]*),") do
+        if u ~= "" and not u:find("cspiclink", 1, true) and u ~= "1" and u ~= "2" then
+          out[#out + 1] = u
+        end
+      end
+      if #out > 0 then
+        return { ok = true, data = out }
+      end
+    end
+    return { ok = false, error = "mangago: cannot decrypt imgsrcs for " .. composite }
+  end
+  -- Legacy path for chapter pages that still inline an <img src> prefix.
   local src = find1(body, [[(?s)id="pic_container"[^>]*>.*?<img[^>]+src="([^"]+)"]])
   if not src then
     return { ok = false, error = "mangago: no page images for " .. composite }
   end
-  local base, hash = src:match("^(.-/)([%w]+)%.%w+$")
+  local base = src:match("^(.-/)")
   if not base then
     return { ok = false, error = "mangago: unexpected image url " .. src }
   end
   local ext = src:match("%.(%w+)$")
-  local count = tonumber(find1(body, [[total_pages=(\d+)]]) or "") or 0
-  if count < 1 then
-    count = 1
-  end
+  local count = tonumber(find1(body, [[total_pages=(\d+)]]) or "") or 1
   local first = tonumber(find1(body, [[current_page=(\d+)]]) or "") or 1
   local chapter = ch:gsub("^[^/]+/", "")
   local out = {}
-  for n = first, count do
+  for n = first, math.max(count, first) do
     out[#out + 1] = base .. host.crypto.md5_hex(slug .. "/" .. chapter .. "/" .. n) .. "." .. ext
   end
   return { ok = true, data = out }

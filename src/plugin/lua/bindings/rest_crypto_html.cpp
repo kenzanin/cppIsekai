@@ -91,6 +91,11 @@ void bind_crypto_html(lua_State* L, sol::table host, const HostCtx& ctx) {
         const auto ct = plugin::host_crypto::aes_gcm_encrypt(iv, plaintext, key);
         return ct ? sol::make_object(ts, plugin::host_codec::hex_encode(*ct)) : sol::make_object(ts, sol::lua_nil);
     };
+    crypto["aes_cbc_decrypt"] = [](const std::string& iv, const std::string& ct, const std::string& key,
+                                   bool no_padding, sol::this_state ts) -> sol::object {
+        const auto pt = plugin::host_crypto::aes_cbc_decrypt(iv, ct, key, no_padding);
+        return pt ? sol::make_object(ts, *pt) : sol::make_object(ts, sol::lua_nil);
+    };
     host["crypto"] = crypto;
 
     // browser (change browser-host D5): one passthrough, host.browser.call(tool, args)

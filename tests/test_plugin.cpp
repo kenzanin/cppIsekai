@@ -481,6 +481,19 @@ TEST_CASE("host.crypto P7: sha256 / md5 / hmac / aes_gcm") {
     CHECK_FALSE(aes_gcm_decrypt("cafebabefacedbaddecaf888", "zz", "b094dac5d93471bdec1a502270e3cc6c", K));
 }
 
+TEST_CASE("host.crypto P7: aes_cbc_decrypt (AES-128-CBC, ZeroPadding)") {
+    using namespace plugin::host_crypto;
+    // NIST SP 800-38A F.2.2 CBC-AES128.Decrypt (2 blocks, no padding).
+    const auto pt = aes_cbc_decrypt("000102030405060708090a0b0c0d0e0f",
+                                    "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2",
+                                    "2b7e151628aed2a6abf7158809cf4f3c", true);
+    REQUIRE(pt.has_value());
+    CHECK(plugin::host_codec::hex_encode(*pt) ==
+          "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
+    CHECK_FALSE(aes_cbc_decrypt("000102030405060708090a0b0c0d0e0f", "7649abac",
+                                "2b7e151628aed2a6abf7158809cf4f3c", true));
+}
+
 TEST_CASE("host.html P8/P9: xpath") {
     using plugin::host_xpath::xpath;
     const std::string doc = "<div class=\"a\"><span>one</span><span data-x=\"2\">two</span></div>";

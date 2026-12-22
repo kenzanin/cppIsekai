@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <dlfcn.h>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -253,6 +254,61 @@ inline std::optional<std::string> aes_gcm_encrypt(std::string_view iv_hex, std::
 
     std::string out = std::move(ct);
     out.append(reinterpret_cast<const char*>(tag), 16);
+    return out;
+}
+
+/** \brief AES-128-CBC decrypt (OpenSSL EVP via dlopen), hex in, raw plaintext
+ *  out; nil on malformed input. Used for mangago's imgsrcs blob (ZeroPadding,
+ *  so the caller strips trailing NULs). */
+inline std::optional<std::string> aes_cbc_decrypt(std::string_view iv_hex, std::string_view ct_hex,
+                                                  std::string_view key_hex, bool no_padding = false) {
+    struct Evp {
+        void* (*ctx_new)();
+        void (*ctx_free)(void*);
+        const void* (*aes_cbc)(void);
+        int (*init)(void*, const void*, void*, const unsigned char*, const unsigned char*);
+        int (*update)(void*, unsigned char*, int*, const unsigned char*, int);
+        int (*final)(void*, unsigned char*, int*);
+        int (*padding)(void*, int);
+    };
+    static const Evp* api = []() -> const Evp* {
+        void* h = dlopen("libcrypto.so.3", RTLD_LAZY | RTLD_LOCAL);
+        if (h == nullptr) { h = dlopen("libcrypto.so", RTLD_LAZY | RTLD_LOCAL); }
+        if (h == nullptr) { return nullptr; }
+        auto* e = new Evp{};
+        e->ctx_new = reinterpret_cast<decltype(Evp::ctx_new)>(dlsym(h, "EVP_CIPHER_CTX_new"));
+        e->ctx_free = reinterpret_cast<decltype(Evp::ctx_free)>(dlsym(h, "EVP_CIPHER_CTX_free"));
+        e->aes_cbc = reinterpret_cast<decltype(Evp::aes_cbc)>(dlsym(h, "EVP_aes_128_cbc"));
+        e->init = reinterpret_cast<decltype(Evp::init)>(dlsym(h, "EVP_DecryptInit_ex"));
+        e->update = reinterpret_cast<decltype(Evp::update)>(dlsym(h, "EVP_DecryptUpdate"));
+        e->final = reinterpret_cast<decltype(Evp::final)>(dlsym(h, "EVP_DecryptFinal_ex"));
+        e->padding = reinterpret_cast<decltype(Evp::padding)>(dlsym(h, "EVP_CIPHER_CTX_set_padding"));
+        if (!e->ctx_new || !e->ctx_free || !e->aes_cbc || !e->init || !e->update || !e->final || !e->padding) {
+            return nullptr;
+        }
+        return e;
+    }();
+    if (api == nullptr) { return std::nullopt; }
+    const auto iv = host_codec::hex_decode(std::string(iv_hex));
+    const auto ct = host_codec::hex_decode(std::string(ct_hex));
+    const auto key = host_codec::hex_decode(std::string(key_hex));
+    if (!iv || !ct || !key || iv->size() != 16 || key->size() != 16 || ct->empty() || ct->size() % 16 != 0) {
+        return std::nullopt;
+    }
+    void* ctx = api->ctx_new();
+    if (ctx == nullptr) { return std::nullopt; }
+    std::string out(ct->size() + 16, '\0');
+    int n1 = 0, n2 = 0;
+    const bool ok = api->init(ctx, api->aes_cbc(), nullptr,
+                              reinterpret_cast<const unsigned char*>(key->data()),
+                              reinterpret_cast<const unsigned char*>(iv->data())) == 1 &&
+                    api->padding(ctx, no_padding ? 0 : 1) == 1 &&
+                    api->update(ctx, reinterpret_cast<unsigned char*>(out.data()), &n1,
+                                reinterpret_cast<const unsigned char*>(ct->data()), static_cast<int>(ct->size())) == 1 &&
+                    api->final(ctx, reinterpret_cast<unsigned char*>(out.data()) + n1, &n2) == 1;
+    api->ctx_free(ctx);
+    if (!ok) { return std::nullopt; }
+    out.resize(static_cast<std::size_t>(n1 + n2));
     return out;
 }
 

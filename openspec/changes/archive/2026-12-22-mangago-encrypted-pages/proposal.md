@@ -1,0 +1,1 @@
+Mangago now encrypts the chapter image list into `var imgsrcs` (AES-128-CBC, fixed key/iv, base64) and rejects the wreq/ok_http4_12 TLS fingerprint on reader paths. Pin the plugin to the rci engine with chrome131 and decrypt imgsrcs in pure Lua so /api/pages returns real image URLs instead of MD5 guesses against arrow.jpg.

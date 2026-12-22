@@ -470,13 +470,14 @@ std::map<std::string, Client> g_clients; // engine + profile + jar (+ proxy on r
 
 /** \brief rci takes proxy/timeout at construction, so its options ride the client
  *  key; wreq and curl take them per request. */
-std::string client_options(const std::string& proxy, long timeout_ms) {
+std::string client_options(const std::string& proxy) {
     // ponytail: the proxy is not JSON-escaped; add when a proxy URL carries a quote.
-    std::string out = "{\"timeout_ms\":" + std::to_string(timeout_ms > 0 ? timeout_ms : 30000);
+    // ponytail: rci's client_new with timeout_ms breaks its TLS fingerprint on
+    // Cloudflare paths (mangago Connect failures); rci defaults to 30s anyway.
     if (!proxy.empty()) {
-        out += ",\"proxy\":\"" + proxy + '"';
+        return "{\"proxy\":\"" + proxy + "\"}";
     }
-    return out + '}';
+    return "{}";
 }
 
 /** \brief Proxy and timeout are per request on wreq and curl, so there a client is
@@ -488,7 +489,7 @@ void* client_for(const std::string& engine, const std::string& profile, const st
     if (const auto it = g_clients.find(key); it != g_clients.end()) {
         return it->second.handle;
     }
-    const std::string opts = eng == 3 ? client_options(proxy, 30000) : std::string{};
+    const std::string opts = eng == 3 ? client_options(proxy) : std::string{};
     void* h = g_api.client_new(engine.c_str(), eng == 2 || profile.empty() ? nullptr : profile.c_str(),
                                opts.empty() ? nullptr : opts.c_str(), nullptr);
     if (h == nullptr) {

@@ -7,6 +7,8 @@
   "site_url": "https://www.mangago.me",
   "verify_url": "https://www.mangago.me",
   "image_referer": "none",
+  "fetch_engine": "rci",
+  "tls_client": { "profile": "chrome131" },
   "contract_version": 1,
   "paginates": false,
   "capabilities": ["search", "detail", "chapters", "pages"],
