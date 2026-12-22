@@ -79,7 +79,7 @@
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2.5 12C4.5 7.5 8 4.5 12 4.5s7.5 3 9.5 7.5c-2 4.5-5.5 7.5-9.5 7.5s-7.5-3-9.5-7.5z"/>
             <circle cx="12" cy="12" r="3"/>
-            <line x1="4" y1="20" x2="20" y2="4" class="hidden" :class="!(detail.status_flags & 64) ? 'block' : 'hidden'"/>
+            <line x1="4" y1="20" x2="20" y2="4" x-show="!(detail.status_flags & 64)"/>
           </svg>
         </button>
         <button @click="refresh()" :disabled="refreshing || !pe"

@@ -30,6 +30,8 @@
            placeholder="Search manga…" class="focus:outline-none focus:ring-2 focus:ring-zinc-500 focus:border-transparent transition flex-1 bg-zinc-900 border border-zinc-700 rounded px-3 py-1.5">
     <button @click="search()" :disabled="!plugin || loading"
             class="px-4 py-1.5 text-sm bg-zinc-800 rounded hover:bg-zinc-700 disabled:opacity-40">Search</button>
+  <button @click="cancel()" x-show="loading"
+            class="px-2 py-1.5 text-sm text-zinc-400 rounded hover:bg-zinc-600 disabled:opacity-40 ml-2">Cancel</button>
   </div>
   <p class="text-xs text-yellow-500 mb-3" x-show="notice" x-text="notice" x-cloak></p>
 

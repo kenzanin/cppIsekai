@@ -1,8 +1,10 @@
 -- mangapill.com: static HTML, no JS needed. Envelope { ok, data | error }.
 local host_url = "https://mangapill.com"
 
-local function fetch(url)
-  local ok, body = pcall(host.http.fetch_body, url, { timeout_ms = 30000 })
+local function fetch(url, opts)
+  local timeout = opts and opts.timeout_ms or 30000
+  local no_retry = opts and opts.no_retry or true
+  local ok, body = pcall(host.http.fetch_body, url, { timeout_ms = timeout, no_retry = no_retry })
   if not ok or type(body) ~= "string" or #body == 0 then return nil end
   return body
 end
@@ -64,6 +66,7 @@ local detail = function(p)
   local body = fetch(host_url .. "/manga/" .. tostring(p.id or p.slug))
   if not body then return { ok = false, error = "fetch failed" } end
   local name = body:match("<title>([^<]+) Chapter list") or body:match("<title>([^<|]+)")
+  if name then name = name:gsub(" %- Mangapill", "") end
   local desc = body:match('id="description">(.-)</div>') or ""
   local status = body:match("Status%s*</div>%s*<div[^>]*>([^<]+)") or ""
   local cover = body:match('(https://[%w%.%-]+/file/mangapill/i/%d+%.%w+)')

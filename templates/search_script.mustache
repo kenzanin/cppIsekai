@@ -62,15 +62,25 @@ function searchPage() {
       const u = new URL(`/plugin/${this.plugin}/search`, location.origin)
       u.searchParams.set('title', this.q); u.searchParams.set('page', this.page); u.searchParams.set('limit', PAGE)
       if (this.tags.length) u.searchParams.set('tags', this.tags.join(','))
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 10000)
+      this.cancelController = controller
       try {
-        const j = await (await fetch(u)).json()
+        const j = await (await fetch(u, { signal: controller.signal })).json()
         if (!j.ok) { this.err = j.error || 'search failed' }
         else { this.items = Array.isArray(j.data.items) ? j.data.items : []; this.total = j.data.total; this.pageCount = j.data.pages ?? null }
-      } catch (e) { this.err = String(e) }
-      this.loading = false
-      window.busyOverlay(false)
+      } catch (e) {
+        if (e.name === 'AbortError') this.err = 'Timeout — server terlalu lama merespons'
+        else this.err = String(e)
+      } finally {
+        clearTimeout(timeoutId)
+        this.loading = false
+        window.busyOverlay(false)
+        this.cancelController = null
+      }
       if (push) this.sync()
     },
+    cancel() { if (this.cancelController) this.cancelController.abort() },
     sync() {
       const u = new URL(location); u.search = ''
       if (this.plugin) u.searchParams.set('plugin', this.plugin)

@@ -45,7 +45,6 @@
       document.querySelectorAll('[data-dim-toggle]').forEach(b => {
         const k = b.dataset.dimToggle;
         const on = !!k && dimSet.has(k);
-        b.textContent = on ? 'Show cover' : 'Dim + blur cover';
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     };

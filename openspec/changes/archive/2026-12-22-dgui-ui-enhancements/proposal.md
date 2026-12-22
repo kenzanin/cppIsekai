@@ -1,0 +1,4 @@
+Three UI/usability improvements for cppIsekai desktop interface:
+1. Dim Cover button: Move from bottom-absolute position to header action row; replace text label with SVG stroke icon; add x-show toggle on <line> element for dim on/off visual; update :class for color change (zinc vs sky); remove paintDim JS textContent override
+2. Mangapill title: Strip " - Mangapill" suffix from detail title extracted from <title> tag in plugin; apply gsub in plugin's detail() function; harmless if suffix not present
+3. Search timeout: Add AbortController with 10s client-side timeout in search JS; display error message if timeout; add Cancel button; maintain backward compatibility when fetch succeeds under 10s
