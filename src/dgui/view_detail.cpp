@@ -1571,10 +1571,11 @@ void DetailView::render(AppState& state) {
                                       ImGui::GetStyle().ItemSpacing.x * 2.0f
                                 : 0.0f;
     const float actions_w =
-        in_library ? button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kExchange,
-                                       icons::kTrash}) +
+        in_library ? button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kEyeSlash,
+                                       icons::kExchange, icons::kTrash}) +
                          ImGui::CalcTextSize("|").x + ImGui::GetStyle().ItemSpacing.x
-                   : button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser}) + unsaved_w;
+                   : button_run_width({icons::kRefresh, icons::kDownload, icons::kEraser, icons::kEyeSlash}) +
+                         unsaved_w;
     right_align(actions_w);
 
     ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
@@ -1591,9 +1592,15 @@ void DetailView::render(AppState& state) {
     ImGui::EndDisabled();
 
     ImGui::SameLine();
-    ImGui::BeginDisabled(is_loading || is_refreshing || is_removing);
-    if (icon_button(icons::kEraser, "Clear this title's image cache")) {
-        clear_image_cache(state.client, plugin, manga_id, active_gen);
+    ImGui::BeginDisabled(!in_library || is_dim_pending);
+    // Dim Cover: hides the cover image and paints the translucent black +
+    // blur overlay. Persisted per-title (saved row kDim = status_flags bit6),
+    // the same flag the web UI reads. Unsaved titles have no row -> no-op.
+    if (icon_button(icons::kEyeSlash, !in_library ? "save to library to dim"
+                                                   : (dimmed ? "Remove the dim cover overlay" : "Dim the cover"),
+                    dimmed)) {
+        set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
+        state.request_redraw = true; // off-screen POST lands later, flip the label now
     }
     ImGui::EndDisabled();
 
@@ -1772,17 +1779,6 @@ void DetailView::render(AppState& state) {
     ImGui::BeginDisabled(!in_library || pin_busy);
     if (icon_button(icons::kPin, !in_library ? "save to library to pin" : (pinned ? "Unpin this title" : "Pin this title"), pinned)) {
         set_pinned(state.client, plugin, manga_id, !pinned, active_gen);
-    }
-    ImGui::EndDisabled();
-
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!in_library || is_dim_pending);
-    // Dim Cover is the merged hide+dim toggle: hides the cover image and paints
-    // the translucent black + blur overlay. Persisted per-title (saved row kDim
-    // bit, status_flags bit6) -- the same flag the web UI reads.
-    if (icon_button(icons::kEyeSlash, !in_library ? "save to library to dim" : (dimmed ? "Remove the dim cover overlay" : "Dim the cover"), dimmed)) {
-        set_dim(state.client, plugin, manga_id, !dimmed, active_gen);
-        state.request_redraw = true; // off-screen POST lands later, but flip the label now
     }
     ImGui::EndDisabled();
 
