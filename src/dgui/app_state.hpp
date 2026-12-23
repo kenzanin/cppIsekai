@@ -334,6 +334,9 @@ struct AppState {
      *        plugins: the Search view opens with the old title prefilled.
      */
     void start_migrate(std::string plugin, std::string id, std::string title) {
+        if (title.empty()) {
+            title = id; // safety: never prefill the search with an empty query
+        }
         migrate_from = SelectedManga{std::move(plugin), std::move(id), std::move(title)};
         migrate_error.clear();
         active_view = View::Search;
@@ -603,8 +606,11 @@ struct GridMetrics {
  * \brief Render a one-line card title, capped with ".." when it overflows; full text on hover.
  */
 inline void render_card_title(const std::string& title) {
-    ImGui::TextUnformatted(clip_text(title, ImGui::GetContentRegionAvail().x).c_str());
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+    const float avail_w = ImGui::GetContentRegionAvail().x;
+    const std::string clipped = clip_text(title, avail_w);
+    const bool is_clipped = clipped != title;
+    ImGui::TextUnformatted(clipped.c_str());
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && is_clipped) {
         ImGui::SetTooltip("%s", title.c_str());
     }
 }
