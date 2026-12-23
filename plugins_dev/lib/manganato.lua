@@ -90,8 +90,9 @@ end
 local search = function(p)
   local q = tostring(p.q or p.query or p.title or p.name or "")
   if q == "" then return { ok = true, data = { items = {}, total = 0 } } end
-  -- ponytail: single page; the site returns the full match set on one page
-  local body = page(SEARCH_SITE .. "/search/story/" .. q:gsub("%s+", "_"))
+  local page_num = math.max(1, tonumber(p.page) or 1)
+  local suffix = page_num > 1 and "/page/" .. page_num or "/"
+  local body = page(SEARCH_SITE .. "/search/story/" .. q:gsub("%s+", "_") .. suffix)
   if not body then return { ok = false, error = "manganato: search fetch failed" } end
   local items = parse_search(body)
   return { ok = true, data = { items = items, total = #items } }

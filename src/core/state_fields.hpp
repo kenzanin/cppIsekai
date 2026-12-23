@@ -50,14 +50,46 @@ struct ChapterCacheFields {
 }
 
 /**
- * \brief The cache-dir name page_rel's id8 suffix produces for a chapter id.
+ * \brief Build the expected cache directory name for a chapter id.
  *
- *  page_rel appends id[-8:] verbatim; for ids ending in '/' (mangacatalog's
- *  "...chapter-1/") the built dir is "ch016-apter-1/" and the extra slash
- *  collapses into the path separator when the page file lands, so the on-disk
- *  name is "ch016-apter-1" -- 7 visible chars, the slash eaten. Emulate that
- *  here: take the last 8, then drop a trailing '/' (an id without one, like
- *  1manga's "...:chapter-1" -> "hapter-1", is unchanged).
+ * page_rel builds directories as chNNN-<id8> where NNN is the zero-padded
+ * chapter number and id8 is the last 8 chars of the chapter id (with trailing
+ * slash stripped, since the fs ate it as a path separator). This function
+ * reconstructs that exact name so cached_for can match one chapter directory
+ * precisely instead of suffix-matching (which collides when every chapter id
+ * ends with the same suffix, e.g. all "...chapter-N-eng-li").
+ *
+ * \param id  chapter id like "makutsu-no-ou-yomei-ikkagetsu-chapter-1-eng-li"
+ * \return expected cache directory name like "ch001-eng-li", or last-8-chars
+ *         fallback when the chapter number cannot be parsed.
+ */
+[[nodiscard]] inline std::string chapter_dir_name(const std::string& id) {
+    size_t chap_pos = id.find("-chapter-");
+    if (chap_pos != std::string::npos) {
+        size_t num_start = chap_pos + 9; // after "-chapter-"
+        size_t num_end = id.find('-', num_start);
+        if (num_end != std::string::npos) {
+            std::string chap_num = id.substr(num_start, num_end - num_start);
+            if (!chap_num.empty() &&
+                chap_num.find_first_not_of("0123456789") == std::string::npos &&
+                chap_num.size() <= 3) {
+                std::string dir = "ch" + std::string(3 - chap_num.size(), '0') + chap_num + "-";
+                const std::string s8 = id.size() <= 8 ? id : id.substr(id.size() - 8);
+                // strip trailing '/' (fs collapses it as path separator)
+                std::string id8 = (!s8.empty() && s8.back() == '/') ? s8.substr(0, s8.size() - 1) : s8;
+                dir += id8;
+                return dir;
+            }
+        }
+    }
+    // Fallback: last 8 chars (original behaviour, may collide)
+    const std::string s8 = id.size() <= 8 ? id : id.substr(id.size() - 8);
+    return (!s8.empty() && s8.back() == '/') ? s8.substr(0, s8.size() - 1) : s8;
+}
+
+/** \brief The cache-dir suffix extracted from a chapter id.
+ *  Kept for callers that only need the trailing portion; chapter_dir_name is
+ *  preferred for precise directory matching.
  */
 [[nodiscard]] inline std::string chapter_dir_suffix(const std::string& id) {
     const std::string s8 = id.size() <= 8 ? id : id.substr(id.size() - 8);

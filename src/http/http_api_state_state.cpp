@@ -74,18 +74,15 @@ void register_state_state(Ctx& c) {
             }
         }
         // last-8 of the id == the cache-dir suffix (page_rel). Match dirs of
-        // the shape chNNN-<suffix> against it (chapter_dir_suffix strips the
+        // the shape chNNN-<suffix> against it (chapter_dir_name strips the
         // trailing '/' ids like mangacatalog's carry).
         const auto cached_for = [&cached_dirs](const std::string& id) -> std::optional<int> {
-            const std::string suffix = chapter_dir_suffix(id);
-            int best = -1;
-            for (const auto& [dir, n] : cached_dirs) {
-                if (dir.size() > suffix.size() + 1 && dir.ends_with(suffix) &&
-                    dir[dir.size() - suffix.size() - 1] == '-') {
-                    best = std::max(best, n);
-                }
+            const std::string expected_dir = chapter_dir_name(id);
+            auto it = cached_dirs.find(expected_dir);
+            if (it != cached_dirs.end()) {
+                return it->second;
             }
-            return best >= 0 ? std::optional<int>(best) : std::nullopt;
+            return std::nullopt;
         };
         crow::json::wvalue out;
         on_pool(db, [&] {

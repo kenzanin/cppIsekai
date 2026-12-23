@@ -339,7 +339,7 @@ function detailPage() {
       finally { this.refreshing = false; }
     },
     chNum(n) { const [i, f] = String(n).split('.'); return i.padStart(3, '0') + (f ? '.' + f : ''); },
-    chLabel(ch) { const n = Number(ch.number); return Number.isFinite(n) ? 'ch ' + this.chNum(n) : (ch.title || 'ch'); },
+    chLabel(ch) { const n = Number(ch.number); if (!Number.isFinite(n)) return ch.title || 'ch'; const m = ch.title && ch.title.match(/^(\d+-\d+)/); return m ? 'ch ' + m[1] : 'ch ' + this.chNum(n); }, 
     chSlug(ch) { const n = Number(ch.number); return Number.isFinite(n) ? 'ch' + this.chNum(n) : 'chx'; },
     // epoch seconds (mangafire) or an ISO date string (comix/4ucomics/thunderscan) -- both shapes
     // reach the templates; an ISO date through `ts*1000` was NaN and blanked the date column.
