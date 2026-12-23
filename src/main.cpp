@@ -130,6 +130,8 @@ int main(int argc, char** argv) {
     images.set_img_limit([&plugins](const std::string& id) {
         return plugins.image_fetch(id).concurrency;
     });
+    // Disabled = read-only: cached images keep serving, misses open no connection.
+    images.set_img_enabled([&store](const std::string& id) { return store.plugin_enabled(id); });
 
     // auto-update scheduler: started after pools/store are up, joined before drain
     update::Scheduler scheduler{store, db_pool, plugin_pool, plugins, ini_path, overrides};

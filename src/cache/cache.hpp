@@ -122,6 +122,10 @@ public:
      *  image_concurrency). Called once at wiring; absent -> serial default. */
     void set_img_limit(std::function<int(const std::string&)> limit);
 
+    /** \brief Inject the plugin-enabled source. A disabled plugin still serves
+     *  disk hits, but a miss never opens a connection (image stays 404). */
+    void set_img_enabled(std::function<bool(const std::string&)> enabled);
+
     /** \brief Drop one manga's disk footprint: the pair's whole page tree
      *  (img/<ns>/manga/<slug_dir>) and every cover hashed from \p cover_urls
      *  (img/<ns>/cover/<sha16>-*). Index entries leave with their bytes;
@@ -178,6 +182,7 @@ private:
      *  image_concurrency, default 1. Set from the plugin host at wiring
      *  time; defaults to serial when unset (tests). */
     std::function<int(const std::string&)> img_limit_; // plugin -> permits
+    std::function<bool(const std::string&)> img_enabled_; // plugin -> network allowed
 };
 
 } // namespace cache

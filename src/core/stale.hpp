@@ -33,8 +33,12 @@ inline constexpr const char* kOrphanEnv = R"({"ok":false,"error":"plugin removed
  *  distinction is only the envelope text. A loaded-but-unregistered runtime is
  *  NOT an orphan -- enrichment sources load without a registry row. */
 inline bool plugin_quiet(const Store& store, const plugin::Host* plugins, const std::string& id) {
-    if (store.plugin_upstream(id) == Upstream::live) {
+    const Upstream up = store.plugin_upstream(id);
+    if (up == Upstream::live) {
         return false;
+    }
+    if (up == Upstream::offline) {
+        return true; // disabled: quiet even while the runtime stays loaded
     }
     return !(plugins != nullptr && plugins->loaded(id));
 }
@@ -69,7 +73,7 @@ std::string call_cached(Store& store, const std::string& id, const std::string& 
                         Call&& call, const plugin::Host* plugins = nullptr) {
     // plugin-lifecycle 1.x: a disabled plugin is read-only -- cached envelopes
     // still serve; no cache at all answers with this and the net stays quiet.
-    static constexpr const char* kDisabledEnv = R"({"ok":false,"error":"plugin disabled"})";
+    static constexpr const char* kDisabledEnv = R"J({"ok":false,"error":"plugin disabled (no new connection)"})J";
     if (!stale_optin(method)) {
         if (plugin_quiet(store, plugins, id)) {
             return store.plugin_upstream(id) == Upstream::orphan ? kOrphanEnv : kDisabledEnv;

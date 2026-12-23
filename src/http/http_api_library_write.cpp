@@ -108,7 +108,7 @@ void register_library_write(Ctx& c) {
                 return bad("target already in library");
             }
             if (!on_pool(db, [&] { return store.plugin_enabled(to_plugin); })) {
-                return bad("target plugin disabled");
+                return bad("target plugin disabled (no new connection)");
             }
 
             crow::json::wvalue p;

@@ -162,7 +162,7 @@ void register_admin_plugins(Ctx& c) {
         // Disabled gate on the db thread: no plugin-pool dispatch, error shape.
         const bool enabled = on_pool(db, [&] { return store.plugin_enabled(id); });
         if (!enabled) {
-            crow::response r{R"({"ok":false,"error":"plugin disabled"})"};
+            crow::response r{R"J({"ok":false,"error":"plugin disabled (no new connection)"})J"};
             r.set_header("Content-Type", "application/json");
             return r;
         }

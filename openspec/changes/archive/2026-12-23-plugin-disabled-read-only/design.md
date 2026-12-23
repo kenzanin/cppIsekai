@@ -1,0 +1,3 @@
+D1 plugin_quiet distinguishes Upstream::offline from orphan: a disabled plugin is quiet even while its runtime stays loaded in the Host; only a loaded-but-unregistered orphan (enrichment) is exempt.
+D2 Cache::img_enabled hook injected at wiring from store.plugin_enabled: disk hits serve, misses return nullopt without fetching.
+D3 Pages API keeps the chapters-level refusal error so an unparsed chapter reports the disabled reason instead of unknown chapter.

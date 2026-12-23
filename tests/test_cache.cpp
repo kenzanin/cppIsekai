@@ -627,3 +627,26 @@ TEST_CASE("cache v3: image_concurrency admits N in-flight fetches per (host, plu
     tb.join();
     CHECK(slow_o.max_seen == 1); // each plugin held its own permit ceiling
 }
+
+TEST_CASE("cache v3: disabled plugin serves hits, never fetches on miss") {
+    TempRoot root;
+    int fetches = 0;
+    cache::Cache c(cache::Config{root.path.string(), 1 << 20}, [&](const std::string&, const std::string&) {
+        ++fetches;
+        return forty('g');
+    });
+    bool enabled = false;
+    c.set_img_enabled([&](const std::string&) { return enabled; });
+    const cache::Cache::PageCtx pg{.plugin = "off", .slug = "s", .chapter = 1, .page = 1, .chapter_id = ""};
+    CHECK(!ok(c.img_ensure("http://x/g1.jpg", {}, pg)));
+    CHECK(fetches == 0); // no connection for a disabled plugin
+    enabled = true;
+    const auto first = c.img_ensure("http://x/g1.jpg", {}, pg);
+    REQUIRE(ok(first));
+    CHECK(fetches == 1);
+    enabled = false;
+    const auto warm = c.img_ensure("http://x/g1.jpg", {}, pg);
+    REQUIRE(ok(warm));
+    CHECK(*warm == *first); // disk hit still serves while disabled
+    CHECK(fetches == 1);
+}

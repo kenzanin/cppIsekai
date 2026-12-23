@@ -45,7 +45,7 @@ void register_title(Ctx& c) {
                 case RefreshResult::kRejected:
                     return crow::response{404, R"({"ok":false,"error":"unknown title"})"};
                 case RefreshResult::kDisabled:
-                    return json_out({200, R"({"ok":false,"error":"plugin disabled"})"});
+                    return json_out({200, R"J({"ok":false,"error":"plugin disabled (no new connection)"})J"});
                 case RefreshResult::kOrphan:
                     return json_out({200, R"({"ok":false,"error":"plugin removed"})"});
                 case RefreshResult::kUpstreamFailed: {

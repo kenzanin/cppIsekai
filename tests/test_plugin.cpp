@@ -4,6 +4,7 @@
 #include "fetch/fetch_engine.hpp"
 #include "log/log.hpp"
 #include "http/crow_log.hpp"
+#include "core/stale.hpp"
 #include "plugin/http_client.hpp"
 #include "plugin/plugin.hpp"
 #include "plugin/host_codecs.hpp"
@@ -235,6 +236,27 @@ TEST_CASE("plugin loader") {
                 CHECK(p.name == "Good Plugin");
             }
         CHECK(found);
+    }
+
+    SUBCASE("disabled loaded plugin stays quiet in call_cached") {
+        host.load_all(store);
+        REQUIRE(host.loaded("good"));
+        for (const auto& p : store.plugins()) {
+            if (p.plugin_id == "good") {
+                store.set_plugin_enabled(p.id, false);
+                break;
+            }
+        }
+        int calls = 0;
+        const std::string res = call_cached(
+            store, "good", "pages", R"({"id":"x"})",
+            [&] {
+                ++calls;
+                return host.call("good", "pages", R"({"id":"x"})");
+            },
+            &host);
+        CHECK(calls == 0);
+        CHECK(res.find("plugin disabled (no new connection)") != std::string::npos);
     }
 }
 

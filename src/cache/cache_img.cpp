@@ -68,6 +68,8 @@ std::optional<std::string> Cache::img_store(const std::string& key, const std::s
 
 void Cache::set_img_limit(std::function<int(const std::string&)> limit) { img_limit_ = std::move(limit); }
 
+void Cache::set_img_enabled(std::function<bool(const std::string&)> enabled) { img_enabled_ = std::move(enabled); }
+
 std::optional<std::string> Cache::img_ensure(const std::string& key, const CoverCtx& cover_ctx,
                                              const PageCtx& page_ctx) {
     // Hit: extension-free lookup, any stored format serves (mid-flight
@@ -143,6 +145,12 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     }
 
     const std::string plugin = !cover_ctx.plugin.empty() ? cover_ctx.plugin : page_ctx.plugin;
+    // Disabled plugin: disk hits above still serve, but a miss must not open a
+    // connection (plugin-lifecycle read-only promise, extended to images).
+    if (img_enabled_ && !img_enabled_(plugin)) {
+        spdlog::debug("cache: img miss, plugin disabled (no fetch) {} (plugin={})", key, plugin);
+        return std::nullopt;
+    }
     // Per-(host, plugin) in-flight gate (REQ-cache-layout-14, was serial per
     // host in -13): CF-hosted CDNs (mkissa's ytimgf) 403/tarpit bursts, so
     // the default permit count is 1; tolerant plugins raise it via manifest

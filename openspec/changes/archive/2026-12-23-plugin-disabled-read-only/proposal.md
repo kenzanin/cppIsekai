@@ -1,0 +1,1 @@
+A disabled plugin keeps every local/first-party read path alive (library rows, saved detail, stored chapters, stored chapter pages, cached images) while every operation that would reach the website fails immediately with a disabled error instead of opening a connection. Covers pages API, image cache misses, and search.

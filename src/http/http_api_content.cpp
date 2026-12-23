@@ -106,6 +106,11 @@ void register_content(Ctx& c) {
                 chapter_list_env = call_cached(store, plugin, "chapters", chs_params,
                                                [&] { return plugins.call(plugin, "chapters", chs_params); }, &plugins);
             }
+            // Keep the chapters-level refusal (disabled/removed plugin) so an
+            // unparsed chapter reports that reason instead of "unknown chapter".
+            if (pages_error.empty()) {
+                pages_error = envelope_error(chapter_list_env);
+            }
             // `ch_id` wins when it matches an entry; otherwise the first number
             // match is the target (design D1/D2). The walk then prefers stored
             // rows over a parse, and falls back across same-number siblings when
