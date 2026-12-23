@@ -172,6 +172,26 @@ TEST_CASE("window: a duplicate chapter number is one chapter, not two") {
     CHECK(reader::next_window(unique.ordered, unique.of(), Position{"c1", 5}, {}).front() == "c2/p1");
 }
 
+TEST_CASE("window: empty page list ends the walk; a finished chapter still advances") {
+    const std::vector<Chapter> chs{{"c1", 1}, {"c2", 2}, {"c3", 3}};
+    const PagesOf lib = [](const std::string& id) {
+        if (id == "c1") return pages("c1", 1);
+        if (id == "c3") return pages("c3", 5);
+        return std::vector<std::string>{}; // c2: upstream down / empty
+    };
+    int calls = 0;
+    const PagesOf counted = [&](const std::string& id) {
+        ++calls;
+        return lib(id);
+    };
+
+    // c1 is finished (1 page, position 1): advance to c2; c2 empty: stop, never
+    // touching c3
+    const auto w = reader::next_window(chs, counted, Position{"c1", 1}, {});
+    CHECK(w.empty());
+    CHECK(calls == 2);
+}
+
 TEST_CASE("window: position edge cases and the limit") {
     const Book book;
     const auto of = book.of();

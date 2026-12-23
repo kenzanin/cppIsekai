@@ -100,10 +100,15 @@ void register_admin_system(Ctx& c) {
             }
             // Watchdog child: wait for the parent to actually exit (ESRCH), not
             // EPERM from reparenting under init; then exec with the original argv.
-            for (;;) {
+            // A wedged graceful shutdown holds the parent forever: SIGKILL it
+            // after a bounded wait so restart always completes.
+            for (int i = 0;; ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 if (kill(parent, 0) != 0 && errno == ESRCH) {
                     break;
+                }
+                if (i == 100) { // 10s grace, then force
+                    kill(parent, SIGKILL);
                 }
             }
             // Parent is gone but the kernel may still hold the listening

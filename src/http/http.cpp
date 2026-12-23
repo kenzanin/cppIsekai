@@ -125,5 +125,7 @@ void serve(Store& store, BS::thread_pool<>& db, BS::thread_pool<>& plugin_pool, 
     http::register_pages(app, store, db, logs, covers);
     http::register_api(app, store, db, plugin_pool, plugins, images, prefetch, covers, ini_path, overrides);
 
-    app.bindaddr(bind).port(port).concurrency(4).run();
+    // 16 workers: plugin-backed handlers block on slow upstreams (browser
+    // navigations 45s); 4 let a down site starve /health and every other page.
+    app.bindaddr(bind).port(port).concurrency(16).run();
 }

@@ -55,6 +55,11 @@ std::vector<WindowPart> window_parts(const std::vector<Chapter>& chapters, const
         }
 
         const std::vector<std::string> pages = pages_of(ch.id);
+        // No page list at all (upstream down / plugin timeout): stop instead of
+        // walking every later chapter, each with its own slow plugin call.
+        if (pages.empty()) {
+            break;
+        }
         // the position chapter contributes only pages after the current one
         const std::size_t begin = (i == at && pos.page > 0) ? std::min<std::size_t>(pos.page, pages.size()) : 0;
         if (begin >= pages.size()) {

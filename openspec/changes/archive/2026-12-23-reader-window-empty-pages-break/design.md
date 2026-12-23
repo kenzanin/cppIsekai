@@ -1,0 +1,1 @@
+D1 window_parts breaks on an empty page list (a finished chapter still advances to the next one: pages exist but begin >= size). D2 Crow concurrency 4 -> 16 so a slow plugin call cannot occupy every worker. D3 /admin/restart watchdog SIGKILLs the parent after a bounded wait so restart always completes.
