@@ -156,7 +156,7 @@ void register_content(Ctx& c) {
         // fresh ones. Fire-and-forget on the plugin pool; claim_page_refresh
         // admits one task per release per process.
         if (!body.empty() && !served_id.empty() && store.plugin_enabled(plugin) &&
-            !core::content::chapter_cached(images.ns(plugin), slug, static_cast<int>(chd), served_pages) &&
+            !core::content::chapter_cached(images.ns(plugin), slug, static_cast<int>(chd), served_pages, served_id) &&
             claim_page_refresh(plugin, slug, served_id)) {
             plugin_pool.detach_task([&store, &plugins, plugin, slug, served_id] {
                 crow::json::wvalue q;
@@ -251,7 +251,7 @@ void register_content(Ctx& c) {
         const bool cover = param(req, "cover") == "1" || param(req, "cover") == "true";
         const auto plugin = param(req, "plugin");
         const auto slug = param(req, "slug");
-        const int ch = parse::to_int(param(req, "ch"));
+        const int ch = parse::to_chapter_int(param(req, "ch"));
         const int page = parse::to_int(param(req, "page"));
         const std::string ch_id = param(req, "ch_id");
         cache::Cache::CoverCtx cctx;
@@ -318,9 +318,10 @@ void register_content(Ctx& c) {
     ([&](const crow::request& req) {
         const auto plugin = param(req, "plugin");
         const auto slug = param(req, "slug");
-        const int ch = parse::to_int(param(req, "ch"));
+        const int ch = parse::to_chapter_int(param(req, "ch"));
         const int pages = parse::to_int(param(req, "pages"));
-        const bool full = valid_title_pair(plugin, slug) && core::content::chapter_cached(images.ns(plugin), slug, ch, pages);
+        const bool full = valid_title_pair(plugin, slug) &&
+                          core::content::chapter_cached(images.ns(plugin), slug, ch, pages, param(req, "ch_id"));
         crow::json::wvalue out;
         out["ok"] = true;
         out["full"] = full;

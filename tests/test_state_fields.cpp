@@ -59,6 +59,9 @@ TEST_CASE("chapter_dir_suffix: emulates page_rel id8 + fs slash collapse") {
     // 1manga live id has no slash: last-8 verbatim.
     CHECK(chapter_dir_suffix("https://x/reader:chapter-1") == "hapter-1");
     CHECK(chapter_dir_suffix("https://x/reader:chapter-2.1") == "pter-2.1");
+    // internal slash in the last 8 chars becomes '_' (fanfox fractional id).
+    CHECK(chapter_dir_suffix("manga/v02/c013.3") == "2_c013.3");
+    CHECK(chapter_dir_suffix("manga/v01/c001") == "v01_c001");
     // ids <= 8 chars: page_rel uses them whole; a trailing slash still collapses.
     CHECK(chapter_dir_suffix("ch01/") == "ch01");
     CHECK(chapter_dir_suffix("abc") == "abc");

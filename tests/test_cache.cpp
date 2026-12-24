@@ -363,10 +363,36 @@ TEST_CASE("cache v3: page landing paths + duplicate chapter disambiguation") {
     REQUIRE(ok(e));
     CHECK(fs::path(*e).parent_path().filename().string() == "ch012-c3d4e5f6");
 
+    // slash in the id suffix stays one flat dir (no nested path component).
+    cache::Cache::PageCtx p5 = pg;
+    p5.chapter = 13;
+    p5.page = 1;
+    p5.chapter_id = "manga/v02/c013.3";
+    const auto slash = cache.img_store("http://x/p3d.png", "H", {}, p5);
+    REQUIRE(ok(slash));
+    CHECK(fs::path(*slash).parent_path().filename().string() == "ch013-2_c013.3");
+    CHECK(fs::path(*slash).parent_path().parent_path().filename().string() == cache::slug_dir("solo-leveling"));
+
     // no placement context -> refused, nothing lands at the pool root (D5:
     // the img pool has no sha fallback)
     CHECK(cache.img_store("http://x/plain.gif", "E", {}, {}) == std::nullopt);
     CHECK_FALSE(fs::exists(root.path / "img" / (sha1_hex("http://x/plain.gif") + ".gif")));
+}
+
+TEST_CASE("cache boot: legacy nested chapter dirs flatten and ch000 duplicates merge") {
+    TempRoot root;
+    const auto base = root.path / "img" / "fanfox" / "manga" / cache::slug_dir("binbou");
+    put(base / "ch013-2" / "c013.3" / "p001.webp", forty('a'));
+    put(base / "ch000-2" / "c013.3" / "p002.webp", forty('b'));
+
+    auto state = std::make_shared<FakeState>();
+    cache::Cache cache(cache::Config{root.path.string(), 1 << 20},
+                       [state](const std::string& k, const std::string&) { return state->get(k); });
+
+    CHECK(fs::exists(base / "ch013-2_c013.3" / "p001.webp"));
+    CHECK(fs::exists(base / "ch013-2_c013.3" / "p002.webp"));
+    CHECK_FALSE(fs::exists(base / "ch013-2"));
+    CHECK_FALSE(fs::exists(base / "ch000-2_c013.3"));
 }
 
 TEST_CASE("cache v3: cover landing + sidecar round-trip") {

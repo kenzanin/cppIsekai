@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -16,6 +18,175 @@
 namespace fs = std::filesystem;
 
 namespace cache {
+
+namespace {
+
+// Legacy v3 layout: a chapter id whose last 8 chars held a path separator
+// (fanfox .../v02/c013.3 -> id8 "2/c013.3") was written as nested dirs
+// ch013-2/c013.3/pNNN. Flatten to ch013-2_c013.3 so counters/export see one
+// directory; also absorb ch000-<suffix> duplicates (fractional ch query parsed
+// as 0) into the highest nonzero sibling with the same suffix.
+void migrate_nested_chapter_dirs(const fs::path& root) {
+    std::error_code ec;
+    const fs::path img = root / "img";
+    if (!fs::is_directory(img, ec)) {
+        return;
+    }
+    for (const auto& ns : fs::directory_iterator(img, ec)) {
+        if (ec) {
+            break;
+        }
+        std::error_code e;
+        if (!ns.is_directory(e)) {
+            continue;
+        }
+        const fs::path manga = ns.path() / "manga";
+        if (!fs::is_directory(manga, e)) {
+            continue;
+        }
+        for (const auto& slugdir : fs::directory_iterator(manga, e)) {
+            if (e) {
+                break;
+            }
+            if (!slugdir.is_directory(e)) {
+                continue;
+            }
+            const fs::path dir = slugdir.path();
+            std::vector<fs::path> chdirs;
+            for (const auto& ch : fs::directory_iterator(dir, e)) {
+                if (e) {
+                    break;
+                }
+                if (ch.is_directory(e) && ch.path().filename().string().starts_with("ch")) {
+                    chdirs.push_back(ch.path());
+                }
+            }
+            for (const auto& chdir : chdirs) {
+                bool nested = false;
+                std::error_code ne;
+                for (const auto& child : fs::directory_iterator(chdir, ne)) {
+                    if (ne) {
+                        break;
+                    }
+                    if (child.is_directory(ne)) {
+                        nested = true;
+                        break;
+                    }
+                }
+                if (!nested) {
+                    continue;
+                }
+                std::vector<fs::path> files;
+                std::error_code re;
+                for (fs::recursive_directory_iterator it(chdir, fs::directory_options::skip_permission_denied, re), end{};
+                     !re && it != end; it.increment(re)) {
+                    std::error_code fe;
+                    if (it->is_regular_file(fe) && !fe) {
+                        files.push_back(it->path());
+                    }
+                }
+                for (const auto& f : files) {
+                    const auto rel = fs::relative(f, dir, re);
+                    if (re) {
+                        continue;
+                    }
+                    std::string flat = rel.parent_path().generic_string();
+                    std::replace(flat.begin(), flat.end(), '/', '_');
+                    const fs::path to = dir / flat / f.filename();
+                    if (f == to) {
+                        continue;
+                    }
+                    std::error_code me;
+                    fs::create_directories(to.parent_path(), me);
+                    fs::rename(f, to, me);
+                    if (me) {
+                        std::error_code ce;
+                        fs::copy_file(f, to, fs::copy_options::overwrite_existing, ce);
+                        if (!ce) {
+                            fs::remove(f, me);
+                        }
+                    }
+                }
+                fs::remove_all(chdir, re);
+            }
+            std::map<std::string, std::vector<std::pair<int, fs::path>>> groups;
+            std::error_code ge;
+            for (const auto& ch : fs::directory_iterator(dir, ge)) {
+                if (ge) {
+                    break;
+                }
+                if (!ch.is_directory(ge)) {
+                    continue;
+                }
+                const std::string name = ch.path().filename().string();
+                if (!name.starts_with("ch")) {
+                    continue;
+                }
+                std::size_t pos = 2;
+                int num = 0;
+                bool any = false;
+                while (pos < name.size() && name[pos] >= '0' && name[pos] <= '9') {
+                    any = true;
+                    num = num * 10 + (name[pos] - '0');
+                    ++pos;
+                }
+                const auto dash = name.find('-', pos);
+                if (!any || dash == std::string::npos) {
+                    continue;
+                }
+                groups[name.substr(dash + 1)].emplace_back(num, ch.path());
+            }
+            for (auto& [suffix, vec] : groups) {
+                if (vec.size() < 2) {
+                    continue;
+                }
+                auto best = std::max_element(vec.begin(), vec.end(), [](const auto& a, const auto& b) {
+                    return a.first < b.first;
+                });
+                if (best->first <= 0) {
+                    continue;
+                }
+                const fs::path target = best->second;
+                for (const auto& [num, path] : vec) {
+                    if (path == target || num != 0) {
+                        continue;
+                    }
+                    std::vector<fs::path> files;
+                    std::error_code re;
+                    for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, re), end{};
+                         !re && it != end; it.increment(re)) {
+                        std::error_code fe;
+                        if (it->is_regular_file(fe) && !fe) {
+                            files.push_back(it->path());
+                        }
+                    }
+                    for (const auto& f : files) {
+                        const auto rel = fs::relative(f, path, re);
+                        if (re) {
+                            continue;
+                        }
+                        std::string flat = rel.parent_path().generic_string();
+                        std::replace(flat.begin(), flat.end(), '/', '_');
+                        const fs::path to = target / flat / f.filename();
+                        std::error_code me;
+                        fs::create_directories(to.parent_path(), me);
+                        fs::rename(f, to, me);
+                        if (me) {
+                            std::error_code ce;
+                            fs::copy_file(f, to, fs::copy_options::overwrite_existing, ce);
+                            if (!ce) {
+                                fs::remove(f, me);
+                            }
+                        }
+                    }
+                    fs::remove_all(path, re);
+                }
+            }
+        }
+    }
+}
+
+} // namespace
 
 Cache::Cache(Config conf, Fetcher fetch, NsResolver ns)
     : conf_(std::move(conf)), fetch_(std::move(fetch)), ns_(std::move(ns)) {
@@ -89,6 +260,8 @@ Cache::Cache(Config conf, Fetcher fetch, NsResolver ns)
         fs::create_directories(root / "img", rec);
         std::ofstream marker(v4_stamp, std::ios::binary);
     }
+
+    migrate_nested_chapter_dirs(root);
 
     struct Seed {
         std::string path;

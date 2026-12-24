@@ -73,14 +73,22 @@ void register_state_state(Ctx& c) {
                 }
             }
         }
-        // last-8 of the id == the cache-dir suffix (page_rel). Match dirs of
-        // the shape chNNN-<suffix> against it (chapter_dir_name strips the
-        // trailing '/' ids like mangacatalog's carry).
+        // Sanitized last-8 of the id == the cache-dir suffix (page_rel).
+        // Match the suffix after chNNN- so ids without "-chapter-" (UUIDs,
+        // fanfox .../v02/c013.3) still find their directory.
         const auto cached_for = [&cached_dirs](const std::string& id) -> std::optional<int> {
-            const std::string expected_dir = chapter_dir_name(id);
-            auto it = cached_dirs.find(expected_dir);
-            if (it != cached_dirs.end()) {
-                return it->second;
+            const std::string expected = chapter_dir_suffix(id);
+            for (const auto& [dir, n] : cached_dirs) {
+                const auto dash = dir.find('-');
+                if (dash == std::string::npos) {
+                    if (expected.empty()) {
+                        return n;
+                    }
+                    continue;
+                }
+                if (dir.substr(dash + 1) == expected) {
+                    return n;
+                }
             }
             return std::nullopt;
         };

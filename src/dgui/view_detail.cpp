@@ -2140,7 +2140,7 @@ void DetailView::render(AppState& state) {
             ImGui::EndDisabled();
 
             ImGui::TableSetColumnIndex(std::to_underlying(detail::ChapterCell::kCbz));
-            const std::string ch_slug = chapter_dir_slug(ch.number);
+            const std::string ch_slug = chapter_dir_slug(ch.number, ch.id);
             const bool ready = chapter_cbz_ready(ch);
             ImGui::BeginDisabled(!ready || is_exporting);
             const bool this_exporting = is_exporting && exporting_chapter == ch_slug;

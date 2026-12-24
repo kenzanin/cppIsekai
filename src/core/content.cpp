@@ -1,5 +1,6 @@
 #include "core/content.hpp"
 
+#include "cache/chapter_key.hpp"
 #include "cache/slug.hpp"
 
 #include <filesystem>
@@ -9,17 +10,15 @@ namespace fs = std::filesystem;
 namespace core::content {
 
 // cache-full check for one chapter: <root>/img/<ns>/manga/<slug>/<chdir>/pNNN.ext
-// count >= pages. ch-dir matched by chNNN prefix (collision id8 variant counts too).
-bool chapter_cached(const std::string& ns, const std::string& slug, int chapter, int pages) {
+// count >= pages. ch-dir matched by exact chapter number; when chapter_id is
+// given its sanitized suffix must match too (fractional siblings share chNNN).
+bool chapter_cached(const std::string& ns, const std::string& slug, int chapter, int pages,
+                    const std::string& chapter_id) {
     if (chapter < 0 || pages <= 0) { // ch 0 is a real chapter (comico prologue)
         return false;
     }
     const fs::path base = fs::path("data/cache") / "img" / ns / "manga" / cache::slug_dir(slug);
-    const std::string prefix = "ch" +
-                               (chapter < 10    ? std::string("00")
-                                : chapter < 100 ? std::string("0")
-                                                : std::string()) +
-                               std::to_string(chapter);
+    const std::string expected_suffix = chapter_id.empty() ? std::string{} : cache::chapter_id_suffix(chapter_id);
     std::error_code ec;
     if (!fs::is_directory(base, ec)) {
         return false;
@@ -31,8 +30,25 @@ bool chapter_cached(const std::string& ns, const std::string& slug, int chapter,
         if (!ch.is_directory(ec)) {
             continue;
         }
-        if (!ch.path().filename().string().starts_with(prefix)) {
+        const std::string name = ch.path().filename().string();
+        if (name.size() < 3 || name[0] != 'c' || name[1] != 'h') {
             continue;
+        }
+        std::size_t pos = 2;
+        int num = 0;
+        bool any = false;
+        while (pos < name.size() && name[pos] >= '0' && name[pos] <= '9') {
+            any = true;
+            num = num * 10 + (name[pos] - '0');
+            ++pos;
+        }
+        if (!any || num != chapter) {
+            continue;
+        }
+        if (!expected_suffix.empty()) {
+            if (pos >= name.size() || name[pos] != '-' || name.substr(pos + 1) != expected_suffix) {
+                continue;
+            }
         }
         int n = 0;
         for (const auto& p : fs::directory_iterator(ch.path(), ec)) {

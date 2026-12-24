@@ -1,0 +1,1 @@
+Chapter cache paths and cached-page counters must use a filesystem-safe chapter-id suffix so fractional and slash-bearing chapter ids (e.g. fanfox .../v02/c013.3) do not create nested directories, report cached=0, or disable CBZ export. Existing nested directories are flattened on boot and mis-numbered fractional duplicates are merged.

@@ -22,4 +22,14 @@ inline int to_int(std::string_view text, int fallback = 0) {
     return (ec == std::errc{} && ptr == text.data() + text.size()) ? value : fallback;
 }
 
+/** \brief Chapter integer from a possibly fractional query value: "13.3" -> 13.
+ *  Matches page_rel's integer chapter directory and the reader worker's
+ *  static_cast<int>(number) placement. */
+inline int to_chapter_int(std::string_view text, int fallback = 0) {
+    if (const auto dot = text.find('.'); dot != std::string_view::npos) {
+        text = text.substr(0, dot);
+    }
+    return to_int(text, fallback);
+}
+
 } // namespace parse

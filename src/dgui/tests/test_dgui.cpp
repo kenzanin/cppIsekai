@@ -663,7 +663,8 @@ TEST_CASE("json_bool: crow 0/1 flags read as booleans") {
 TEST_CASE("chapter_dir_slug: cache dir names for whole and fractional chapters") {
     CHECK(dgui::chapter_dir_slug(1.0) == "ch001");
     CHECK(dgui::chapter_dir_slug(33.0) == "ch033");
-    CHECK(dgui::chapter_dir_slug(7.5) == "ch007.5");
+    CHECK(dgui::chapter_dir_slug(7.5) == "ch007");
+    CHECK(dgui::chapter_dir_slug(7.5, "manga/v02/c007.5") == "ch007-2_c007.5");
     CHECK(dgui::chapter_dir_slug(0.0) == "ch000"); // comico prologue is chapter 0, not invalid
     CHECK(dgui::chapter_dir_slug(-1.0) == "chx");
     CHECK(dgui::chapter_dir_slug(10000.0) == "chx");

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "cache/chapter_key.hpp"
 #include "cache/slug.hpp"
 
 namespace cache::internal {
@@ -123,14 +124,18 @@ inline std::string page_rel(const std::string& plugin, const std::string& slug, 
         }
         return s;
     };
-    // Fractional numbers keep '.' (fs-safe); one chapter dir per chapter id.
+    // One chapter dir per chapter id; the suffix is fs-safe (path separators
+    // in the last 8 chars become '_') so slash-bearing ids stay flat.
     // Duplicate chapter numbers (multi-language releases share ch N) collide
-    // on number-only dirs, so an id8 suffix -- the manga-slug collision rule
-    // (slug.hpp) -- separates them; empty id keeps the legacy plain chNNN.
+    // on number-only dirs, so the id8 suffix separates them; empty id keeps
+    // the legacy plain chNNN.
     std::string dir = "ch" + pad(chapter);
     if (!chapter_id.empty()) {
-        dir += '-';
-        dir += chapter_id.size() <= 8 ? chapter_id : chapter_id.substr(chapter_id.size() - 8);
+        const std::string suffix = chapter_id_suffix(chapter_id);
+        if (!suffix.empty()) {
+            dir += '-';
+            dir += suffix;
+        }
     }
     return plugin + "/manga/" + slug_dir(slug) + "/" + dir + "/p" + pad(page);
 }

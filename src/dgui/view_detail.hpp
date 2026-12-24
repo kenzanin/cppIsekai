@@ -2,6 +2,8 @@
 
 #include "app_state.hpp"
 
+#include "cache/chapter_key.hpp"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -77,10 +79,11 @@ struct ChapterItem {
 }
 
 /**
- * \brief Cache/export directory stem for a chapter number (ch003, ch01.5).
- *        Mirrors the cache layout, so a chapter dir is the export sub-slug.
+ * \brief Cache/export directory name for a chapter (ch003-<id8>).
+ *        Mirrors page_rel: integer chapter prefix plus the sanitized chapter-id
+ *        suffix, so fractional chapters address their exact cache directory.
  */
-[[nodiscard]] inline std::string chapter_dir_slug(double number) {
+[[nodiscard]] inline std::string chapter_dir_slug(double number, const std::string& chapter_id = {}) {
     if (!(number >= 0.0) || number > 9999.0) {
         return "chx";
     }
@@ -88,15 +91,9 @@ struct ChapterItem {
     char buf[32];
     std::snprintf(buf, sizeof(buf), "ch%03lld", whole);
     std::string out(buf);
-    const double frac = number - static_cast<double>(whole);
-    if (frac > 1e-9) {
-        char fbuf[16];
-        std::snprintf(fbuf, sizeof(fbuf), "%.3f", frac); // -> "0.500"
-        std::string tail(fbuf + 1);                       // -> ".500"
-        while (!tail.empty() && tail.back() == '0') {
-            tail.pop_back();
-        }
-        out += tail;
+    const std::string suffix = cache::chapter_id_suffix(chapter_id);
+    if (!suffix.empty()) {
+        out += "-" + suffix;
     }
     return out;
 }
