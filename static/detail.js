@@ -408,6 +408,12 @@ function detailPage() {
       } catch (e) { this.err = String(e); window.toast('error', this.err); }
       this.libraryBusy = false;
     },
+    async toggleDim() {
+      const on = await window.toggleDimBlur(this.plugin, this.slug);
+      if (on === null || on === undefined) return;
+      const bit = 64;
+      this.detail.status_flags = on ? ((this.detail.status_flags || 0) | bit) : ((this.detail.status_flags || 0) & ~bit);
+    },
     async loadLibrary() {
       try {
         const r = await fetch('/api/library');

@@ -72,7 +72,7 @@
                 :aria-label="hint ? 'Continue reading — ch ' + hint.ch + ' · p ' + hint.page : 'Start reading'">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
         </button>
-        <button x-show="inLibrary" x-cloak @click="toggleDimBlur(plugin, slug)" :data-dim-toggle="plugin + '/' + slug"
+        <button x-show="inLibrary" x-cloak @click="toggleDim()" :data-dim-toggle="plugin + '/' + slug"
                 class="icon-action relative p-2 border rounded-md disabled:opacity-40"
                 :class="(detail.status_flags & 64) ? 'border-sky-600 bg-sky-900/40 text-sky-300 hover:bg-sky-900/60' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'"
                 :aria-pressed="(detail.status_flags & 64) !== 0"

@@ -303,4 +303,5 @@ TEST_CASE("templates: ui-polish controls and aria-label presence") {
     CHECK(detail.find(R"(aria-label="Next chapters")") != std::string::npos);
     CHECK(detail.find(R"(:aria-label="ch.done ? 'Unhide chapter' : 'Hide chapter'")") != std::string::npos);
     CHECK(detail.find(R"(:aria-label="isRead(ch) ? 'Mark chapter unread' : 'Mark chapter read'")") != std::string::npos);
+    CHECK(detail.find(R"x(@click="toggleDim()")x") != std::string::npos); // state lives in Alpine, not only the global dimSet
 }
