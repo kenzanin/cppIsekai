@@ -152,7 +152,7 @@ function gridPage() {
         if (this.sort === 'read') return d * ((+b.dataset.lastread || 0) - (+a.dataset.lastread || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
         if (this.sort === 'update') return d * ((+b.dataset.updated || 0) - (+a.dataset.updated || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
         if (this.sort === 'dup') return d * ((+a.dataset.dup || 0) === 0 ? -1 : (+b.dataset.dup || 0) === 0 ? 1 : (+b.dataset.dup || 0) - (+a.dataset.dup || 0)) || a.dataset.name.localeCompare(b.dataset.name);
-        return (+b.dataset.added || 0) - (+a.dataset.added || 0); // 'added'
+        return d * ((+b.dataset.added || 0) - (+a.dataset.added || 0)); // 'added'
       };
     },
     isPinned(c) { return c.dataset.pinned === '1' || c.dataset.pinned === 'true'; },
