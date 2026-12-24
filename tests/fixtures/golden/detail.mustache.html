@@ -232,6 +232,7 @@
         <button @click="toggleLibrary()"
                 class="icon-action relative p-2 border rounded-md disabled:opacity-40"
                 :class="inLibrary ? 'border-emerald-700 bg-emerald-900/40 text-emerald-300 hover:bg-emerald-900/60' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'"
+                :aria-pressed="inLibrary"
                 :title="inLibrary ? 'In library' : 'Add to library'"
                 :aria-label="inLibrary ? 'In library' : 'Add to library'">
           <svg x-show="!inLibrary" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -240,14 +241,14 @@
         <button x-show="inLibrary" x-cloak @click="togglePin()"
                 class="icon-action relative p-2 border rounded-md disabled:opacity-40"
                 :class="pinned ? 'border-amber-600 bg-amber-900/40 text-amber-300 hover:bg-amber-900/60' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'"
+                :aria-pressed="pinned"
                 :title="pinned ? 'Pinned' : 'Pin'"
                 :aria-label="pinned ? 'Pinned' : 'Pin'">
           <svg class="w-5 h-5" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" :fill="pinned ? 'currentColor' : 'none'"><path d="m12 2.6 3 6.1 6.7 1-4.9 4.7 1.2 6.7L12 18l-6 3.1 1.2-6.7-4.9-4.7 6.7-1z"/></svg>
         </button>
         <button x-show="inLibrary" x-cloak @click="startOrContinue()"
                 :disabled="!inLibrary"
-                class="icon-action relative p-2 border rounded-md disabled:opacity-40"
-                :class="inLibrary ? (hint ? 'border-emerald-700 bg-emerald-900/40 text-emerald-300 hover:bg-emerald-900/60' : 'border-emerald-700 text-emerald-300 hover:bg-zinc-800') : 'border-zinc-700 text-zinc-500'"
+                class="icon-action relative p-2 border border-zinc-700 text-zinc-300 hover:bg-zinc-800 rounded-md disabled:opacity-40"
                 :title="hint ? 'Continue reading — ch ' + hint.ch + ' · p ' + hint.page : 'Start reading'"
                 :aria-label="hint ? 'Continue reading — ch ' + hint.ch + ' · p ' + hint.page : 'Start reading'">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
@@ -255,6 +256,7 @@
         <button x-show="inLibrary" x-cloak @click="toggleDimBlur(plugin, slug)" :data-dim-toggle="plugin + '/' + slug"
                 class="icon-action relative p-2 border rounded-md disabled:opacity-40"
                 :class="(detail.status_flags & 64) ? 'border-sky-600 bg-sky-900/40 text-sky-300 hover:bg-sky-900/60' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'"
+                :aria-pressed="(detail.status_flags & 64) !== 0"
                 :title="(detail.status_flags & 64) ? 'Remove the dim + blur cover overlay' : 'Dim + blur the cover in the grid'"
                 :aria-label="(detail.status_flags & 64) ? 'Remove the dim + blur cover overlay' : 'Dim + blur the cover in the grid'">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
