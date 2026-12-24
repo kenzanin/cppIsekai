@@ -468,13 +468,13 @@
           <button @click="reset()" class="px-2.5 py-1 text-xs rounded-full border border-zinc-700 text-zinc-400 hover:bg-zinc-800">Reset</button>
           <span class="text-xs text-zinc-500" x-text="count + ' / ' + total + ' shown'"></span>
         </div>
+         <div class="flex items-center gap-2 mb-2">
+          <h2 class="text-sm font-semibold text-zinc-300" x-text="pinOnly ? 'Pinned' : 'Library'"></h2>
+         </div>
         <div x-show="count === 0 && total > 0" class="py-16 text-center text-zinc-500 text-sm">
           No manga matches
           <button @click="reset()" class="underline underline-offset-2 hover:text-zinc-300">Reset filters</button>
         </div>
-         <div class="flex items-center gap-2 mb-2">
-          <h2 class="text-sm font-semibold text-zinc-300" x-text="pinOnly ? 'Pinned' : 'Library'"></h2>
-         </div>
         <ul id="saved-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
                   <li data-name="One Piece" data-plugin="mangadex" data-status="" data-total="" data-read="" data-status-flags="" data-added="" data-lastread="" data-updated="" data-dup="3" data-pinned="true" data-syn="" data-alt="" data-state="">
             <a href="&#x2F;view&#x2F;manga&#x2F;mangadex&#x2F;one-piece" class="group block min-w-0">
