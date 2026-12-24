@@ -265,6 +265,26 @@ TEST_CASE("grid component: dup chip re-engages cluster sort (library-dedup 3.2)"
         CHECK_MESSAGE(out == "ok", "pinned-view: ", out);
     }
 
+    SUBCASE("sidebar duplicate/pinned cards toggle and light up") {
+        auto out = js.eval(std::string{"(function(){\n"
+                                      "  const c = __world("} +
+                           kCards + R"js();
+  __els['side-dup'] = new El('button'); __els['side-pin'] = new El('button');
+  c.init();
+  __expect(!__els['side-pin'].classList.contains('border-amber-500'), 'pin card starts off');
+  __L['grid:toggle-pin'][0]();
+  __expect(c.pinOnly === true && __els['side-pin'].classList.contains('border-amber-500'), 'pin card lights up');
+  __L['grid:toggle-pin'][0]();
+  __expect(c.pinOnly === false && !__els['side-pin'].classList.contains('border-amber-500'), 'pin card toggles off');
+  __L['grid:toggle-dup'][0]();
+  __expect(c.dup === true && __els['side-dup'].classList.contains('border-violet-500'), 'dup card lights up');
+  __L['grid:toggle-dup'][0]();
+  __expect(c.dup === false && !__els['side-dup'].classList.contains('border-violet-500'), 'dup card toggles off');
+  return 'ok';})()
+)js");
+        CHECK_MESSAGE(out == "ok", "sidebar-filters: ", out);
+    }
+
     SUBCASE("pinned rows are paged like every other row") {
         auto out = js.eval(R"js(
 (function(){

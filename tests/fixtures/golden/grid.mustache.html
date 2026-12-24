@@ -24,6 +24,7 @@ function gridPage() {
       window.addEventListener('grid:reset', () => this.reset());
       window.addEventListener('grid:plugin', (e) => { this.plugin = e.detail || ''; this.page = 1; this.apply(); });
       window.addEventListener('grid:toggle-dup', () => this.toggleDup());
+      window.addEventListener('grid:toggle-pin', () => this.togglePinned());
       window.addEventListener('resize', () => this.updatePerPage());
       document.body.addEventListener('htmx:afterSwap', () => { this.rescan(); this.apply(); });
       this.apply();
@@ -32,7 +33,27 @@ function gridPage() {
       const cols = window.innerWidth >= 1024 ? 6 : window.innerWidth >= 768 ? 4 : 2;
       this.perPage = cols * 5;
     },
-    syncSidebar() { document.querySelectorAll('[data-grid-plugin]').forEach(el => el.classList.toggle('bg-zinc-800', (el.dataset.gridPlugin || '') === this.plugin)); },
+    syncSidebar() {
+      document.querySelectorAll('[data-grid-plugin]').forEach(el => el.classList.toggle('bg-zinc-800', (el.dataset.gridPlugin || '') === this.plugin));
+      const dup = document.getElementById('side-dup');
+      if (dup) {
+        dup.classList.toggle('border-violet-500', this.dup);
+        dup.classList.toggle('bg-violet-900/40', this.dup);
+        dup.classList.toggle('text-violet-300', this.dup);
+        dup.classList.toggle('border-zinc-700', !this.dup);
+        dup.classList.toggle('bg-zinc-900', !this.dup);
+        dup.classList.toggle('text-zinc-100', !this.dup);
+      }
+      const pin = document.getElementById('side-pin');
+      if (pin) {
+        pin.classList.toggle('border-amber-500', this.pinOnly);
+        pin.classList.toggle('bg-amber-900/40', this.pinOnly);
+        pin.classList.toggle('text-amber-300', this.pinOnly);
+        pin.classList.toggle('border-zinc-700', !this.pinOnly);
+        pin.classList.toggle('bg-zinc-900', !this.pinOnly);
+        pin.classList.toggle('text-zinc-100', !this.pinOnly);
+      }
+    },
     rescan() {
       this.cards = typeof document !== 'undefined'
         ? Array.from(document.querySelectorAll('#saved-cards > li'))
@@ -151,7 +172,7 @@ function gridPage() {
         if (this.sort === 'read') return d * ((+b.dataset.lastread || 0) - (+a.dataset.lastread || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
         if (this.sort === 'update') return d * ((+b.dataset.updated || 0) - (+a.dataset.updated || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
         if (this.sort === 'dup') return d * ((+a.dataset.dup || 0) === 0 ? -1 : (+b.dataset.dup || 0) === 0 ? 1 : (+b.dataset.dup || 0) - (+a.dataset.dup || 0)) || a.dataset.name.localeCompare(b.dataset.name);
-        return (+b.dataset.added || 0) - (+a.dataset.added || 0); // 'added'
+        return d * ((+b.dataset.added || 0) - (+a.dataset.added || 0)); // 'added'
       };
     },
     isPinned(c) { return c.dataset.pinned === '1' || c.dataset.pinned === 'true'; },
@@ -209,7 +230,6 @@ function gridPage() {
 </div>
  <div class="flex items-center gap-2 mb-2">
   <h2 class="text-sm font-semibold text-zinc-300" x-text="pinOnly ? 'Pinned' : 'Library'"></h2>
-  <button @click="togglePinned()" class="px-2.5 py-1 text-xs rounded-full border" :class="pinOnly ? 'border-amber-500 bg-amber-900/40 text-amber-300' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'" :title="pinOnly ? 'show all titles' : 'pinned only'" x-text="pinOnly ? 'pinned only' : 'pinned (' + pins + ')'"></button>
  </div>
 <ul id="saved-cards" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
   <li data-name="One Piece" data-plugin="mangadex" data-status="" data-total="" data-read="" data-status-flags="" data-added="" data-lastread="" data-updated="" data-dup="3" data-pinned="true" data-syn="" data-alt="" data-state="">

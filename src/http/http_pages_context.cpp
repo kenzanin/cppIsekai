@@ -99,6 +99,7 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     // the grid renders them (added_at desc) instead of the search-cache titles.
     const int saved_total_all = static_cast<int>(saved.size());
     const int dup_total = static_cast<int>(std::count_if(saved.begin(), saved.end(), [](const SavedManga& m) { return m.dup_group > 0; }));
+    const int pinned_total = static_cast<int>(std::count_if(saved.begin(), saved.end(), [](const SavedManga& m) { return m.pinned != 0; }));
 
     // Sidebar stat cards: read progress + source status over the whole shelf.
     // "unknown" = no category bit at all (hiatus/canceled keep their own bits
@@ -224,6 +225,7 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     }
     ctx["saved_list"] = std::move(saved_rows);
     ctx["dup_total"] = std::to_string(dup_total); // library-dedup 4.1: sidebar duplicate count card
+    ctx["pinned_total"] = std::to_string(pinned_total); // sidebar pinned filter count card
     ctx["saved_total"] = std::to_string(saved.size());
     ctx["saved_total_all"] = std::to_string(saved_total_all); // controls 2.1: sidebar total card
 
