@@ -84,11 +84,12 @@
       <li class="list-none">
         <a :href="'/view/manga/'+plugin+'/'+encodeURIComponent(it.id)" class="block group">
           <div class="aspect-[3/4] rounded overflow-hidden"
+               :title="it.title || it.name"
                :style="'background:hsl('+(idx*47%360)+' 40% 28%)'">
             <img :src="'/cache/img?url='+encodeURIComponent(it.cover)+'&cover=1&plugin='+encodeURIComponent(plugin)" class="w-full h-full object-contain" loading="lazy"
                  @error="$el.style.display='none'" alt="">
           </div>
-          <p class="mt-1 text-sm truncate group-hover:text-white" x-text="it.title || it.name"></p>
+          <p class="mt-1 text-base font-medium leading-snug text-zinc-100 truncate group-hover:text-white" x-text="it.title || it.name"></p>
           <p class="text-xs text-zinc-500" x-text="it.status"></p>
         </a>
       </li>
