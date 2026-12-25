@@ -8,6 +8,7 @@
 
 #include <vips/vips.h>
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -26,7 +27,7 @@ inline bool vips_ready() {
             return false;
         }
         vips_cache_set_max(64);
-        vips_cache_set_max_mem(128U * 1024U * 1024U);
+        vips_cache_set_max_mem(static_cast<size_t>(128U * 1024U * 1024U));
         return true;
     }();
     return ok;
