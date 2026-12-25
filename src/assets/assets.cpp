@@ -3,6 +3,7 @@
 #include <libzippp/libzippp.h>
 #include <spdlog/spdlog.h>
 
+#include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <unordered_map>
@@ -13,8 +14,8 @@ namespace {
 
 std::unordered_map<std::string, std::string> g_files;
 
-constexpr std::size_t kMaxBytes = 32u * 1024u * 1024u; // whole asset root ceiling
-constexpr std::size_t kMaxFile = 8u * 1024u * 1024u;   // mermaid ~5.5 MB, headroom
+constexpr std::size_t kMaxBytes = static_cast<const std::size_t>(32U * 1024U * 1024U); // whole asset root ceiling
+constexpr std::size_t kMaxFile = static_cast<const std::size_t>(8U * 1024U * 1024U);   // mermaid ~5.5 MB, headroom
 
 bool wanted(std::string_view key) {
     return key.starts_with("templates/") || key.starts_with("static/");
@@ -29,7 +30,7 @@ void add(std::string key, std::string bytes) {
         total += v.size();
     }
     if (total > kMaxBytes) {
-        spdlog::warn("[assets] root exceeds {} MB, skipping {}", kMaxBytes / (1024 * 1024), key);
+        spdlog::warn("[assets] root exceeds {} MB, skipping {}", kMaxBytes / (static_cast<std::size_t>(1024 * 1024)), key);
         return;
     }
     g_files.emplace(std::move(key), std::move(bytes));

@@ -22,9 +22,11 @@ struct TranscodeResult {
 
 inline bool vips_ready() {
     static const bool ok = [] {
-        if (VIPS_INIT("cppisekai") != 0) return false;
+        if (VIPS_INIT("cppisekai") != 0) {
+            return false;
+        }
         vips_cache_set_max(64);
-        vips_cache_set_max_mem(128u * 1024u * 1024u);
+        vips_cache_set_max_mem(128U * 1024U * 1024U);
         return true;
     }();
     return ok;

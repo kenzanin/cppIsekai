@@ -314,9 +314,9 @@ public:
 
         if (!submitSelector.empty()) {
             return click(submitSelector, timeoutMs);
-        } else {
+        }  
             return press("Enter", timeoutMs);
-        }
+        
     }
 
     

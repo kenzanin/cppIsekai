@@ -158,14 +158,14 @@ std::optional<std::string> build_pages_response(const std::string& chs_env, cons
     // no id can never match the set and stays reachable.
     size_t prev_idx = order.size();
     for (size_t i = target_idx; i-- > 0;) {
-        if (ctx.hidden.count(order[i].second) == 0) {
+        if (!ctx.hidden.contains(order[i].second)) {
             prev_idx = i;
             break;
         }
     }
     size_t next_idx = order.size();
     for (size_t i = target_idx + 1; i < order.size(); ++i) {
-        if (ctx.hidden.count(order[i].second) == 0) {
+        if (!ctx.hidden.contains(order[i].second)) {
             next_idx = i;
             break;
         }

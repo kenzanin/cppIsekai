@@ -39,7 +39,7 @@ bool chapter_cached(const std::string& ns, const std::string& slug, int chapter,
         bool any = false;
         while (pos < name.size() && name[pos] >= '0' && name[pos] <= '9') {
             any = true;
-            num = num * 10 + (name[pos] - '0');
+            num = (num * 10) + (name[pos] - '0');
             ++pos;
         }
         if (!any || num != chapter) {
@@ -63,16 +63,19 @@ bool chapter_cached(const std::string& ns, const std::string& slug, int chapter,
 
 std::string pct_decode(const std::string& s) {
     auto nib = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        if (c >= '0' && c <= '9') { return c - '0';
+}
+        if (c >= 'a' && c <= 'f') { return c - 'a' + 10;
+}
+        if (c >= 'A' && c <= 'F') { return c - 'A' + 10;
+}
         return -1;
     };
     std::string out;
     out.reserve(s.size());
     for (size_t i = 0; i < s.size(); ++i) {
         if (s[i] == '%' && i + 2 < s.size() && nib(s[i + 1]) >= 0 && nib(s[i + 2]) >= 0) {
-            out += static_cast<char>(nib(s[i + 1]) * 16 + nib(s[i + 2]));
+            out += static_cast<char>((nib(s[i + 1]) * 16) + nib(s[i + 2]));
             i += 2;
         } else {
             out += s[i];

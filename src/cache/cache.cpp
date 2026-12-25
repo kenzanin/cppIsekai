@@ -52,7 +52,7 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
             if (!slugdir.is_directory(e)) {
                 continue;
             }
-            const fs::path dir = slugdir.path();
+            const fs::path& dir = slugdir.path();
             std::vector<fs::path> chdirs;
             for (const auto& ch : fs::directory_iterator(dir, e)) {
                 if (e) {
@@ -92,7 +92,7 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
                         continue;
                     }
                     std::string flat = rel.parent_path().generic_string();
-                    std::replace(flat.begin(), flat.end(), '/', '_');
+                    std::ranges::replace(flat, '/', '_');
                     const fs::path to = dir / flat / f.filename();
                     if (f == to) {
                         continue;
@@ -128,7 +128,7 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
                 bool any = false;
                 while (pos < name.size() && name[pos] >= '0' && name[pos] <= '9') {
                     any = true;
-                    num = num * 10 + (name[pos] - '0');
+                    num = (num * 10) + (name[pos] - '0');
                     ++pos;
                 }
                 const auto dash = name.find('-', pos);
@@ -141,9 +141,8 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
                 if (vec.size() < 2) {
                     continue;
                 }
-                auto best = std::max_element(vec.begin(), vec.end(), [](const auto& a, const auto& b) {
-                    return a.first < b.first;
-                });
+                auto best =
+                    std::ranges::max_element(vec, [](const auto& a, const auto& b) { return a.first < b.first; });
                 if (best->first <= 0) {
                     continue;
                 }
@@ -167,7 +166,7 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
                             continue;
                         }
                         std::string flat = rel.parent_path().generic_string();
-                        std::replace(flat.begin(), flat.end(), '/', '_');
+                        std::ranges::replace(flat, '/', '_');
                         const fs::path to = target / flat / f.filename();
                         std::error_code me;
                         fs::create_directories(to.parent_path(), me);

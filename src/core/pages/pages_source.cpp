@@ -15,7 +15,7 @@ std::string envelope_error(const std::string& env) {
         return {};
     }
     const auto& obj = g.get_object();
-    const auto it = obj.find("error");
+    const auto *const it = obj.find("error");
     if (it == obj.end()) {
         return {};
     }
@@ -66,7 +66,7 @@ std::string resolve_chapter_id(const std::string& chs_env, const std::string& wa
             continue;
         }
         const auto* d = std::get_if<double>(&num->second.data);
-        if (!d || *d != chd) {
+        if ((d == nullptr) || *d != chd) {
             continue;
         }
         const std::string id = entry_id(item);
@@ -93,7 +93,7 @@ std::vector<std::string> sibling_ids(const std::string& chs_env, double chd, con
             continue;
         }
         const auto* d = std::get_if<double>(&num->second.data);
-        if (!d || *d != chd) {
+        if ((d == nullptr) || *d != chd) {
             continue;
         }
         const auto* const idf = entry.find("id");
@@ -101,10 +101,10 @@ std::vector<std::string> sibling_ids(const std::string& chs_env, double chd, con
             continue;
         }
         const auto* s = std::get_if<std::string>(&idf->second.data);
-        if (!s || s->empty() || *s == primary) {
+        if ((s == nullptr) || s->empty() || *s == primary) {
             continue;
         }
-        const auto at = std::lower_bound(out.begin(), out.end(), *s);
+        const auto at = std::ranges::lower_bound(out, *s);
         if (at == out.end() || *at != *s) {
             out.insert(at, *s);
             if (out.size() > 3) {

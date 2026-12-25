@@ -1,4 +1,3 @@
-#include "cdp/CDP.hpp"
 #include <glaze/glaze.hpp>
 #include "browser/chrome.hpp"
 
@@ -16,7 +15,7 @@
 namespace browser {
 
 std::string call(const std::string& tool, const std::string& args_json, std::string* err) {
-    std::lock_guard lock(mutex());
+    std::scoped_lock lock(mutex());
     touch();
     const auto fail = [&](const std::string& why) {
         spdlog::debug("[browser] {} failed: {}", tool, why);
@@ -53,7 +52,7 @@ std::string call(const std::string& tool, const std::string& args_json, std::str
                 }
                 int tmo = 15000;
                 if (args.is_object()) {
-                    const auto it = args.get_object().find("timeout_ms");
+                    auto *const it = args.get_object().find("timeout_ms");
                     if (it != args.get_object().end() && it->second.is_number()) {
                         tmo = static_cast<int>(it->second.get_number());
                     }
@@ -102,21 +101,21 @@ std::string call(const std::string& tool, const std::string& args_json, std::str
                     }
                     const auto& o = c.get_object();
                     const auto str = [&o](const char* k) {
-                        const auto it = o.find(k);
+                        const auto *const it = o.find(k);
                         return it != o.end() && it->second.is_string()
                                    ? std::string{std::get<std::string>(it->second.data)}
                                    : std::string{};
                     };
                     const std::string dom = str("domain");
-                    if (dom.find(domain) == std::string::npos) {
+                    if (!dom.contains(domain)) {
                         continue;
                     }
                     double exp = 0;
-                    if (const auto it = o.find("expires"); it != o.end() && it->second.is_number()) {
+                    if (const auto *const it = o.find("expires"); it != o.end() && it->second.is_number()) {
                         exp = it->second.get_number();
                     }
                     bool secure = false;
-                    if (const auto it = o.find("secure"); it != o.end() && it->second.is_boolean()) {
+                    if (const auto *const it = o.find("secure"); it != o.end() && it->second.is_boolean()) {
                         secure = it->second.get<bool>();
                     }
                     // Netscape: domain TAB flag path secure expiry name value

@@ -16,7 +16,7 @@ namespace {
 // challenge page would otherwise be cached as an image.
 bool looks_like_challenge_html(const std::string& b) {
     const auto contains = [&](std::string_view s) {
-        return b.find(s) != std::string::npos;
+        return b.contains(s);
     };
     return contains("<!DOCTYPE html") || contains("<!doctype html") ||
            contains("<html") || contains("cf-chl") ||
@@ -169,12 +169,12 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
         struct Permit { // RAII: acquire before fetch, release after (no-op for covers)
             std::counting_semaphore<>* s{};
             explicit Permit(std::counting_semaphore<>* sem) : s(sem) {
-                if (s) {
+                if (s != nullptr) {
                     s->acquire();
                 }
             }
             ~Permit() {
-                if (s) {
+                if (s != nullptr) {
                     s->release();
                 }
             }
