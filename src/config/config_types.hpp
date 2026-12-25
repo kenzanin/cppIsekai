@@ -39,6 +39,8 @@ struct Config {
     std::string log_file;
     std::string data_dir;
     std::string log_level;         // [log] level: trace|debug|info|warning|error
+    std::int64_t log_max_mb{};     // [log] max_mb: rotation threshold MiB, 0 disables
+    int log_max_files{};           // [log] max_files: rotated files kept
     std::string templates_dir;     // [paths] templates_dir: mustache template root
     std::string enrichment_dir;    // [paths] enrichment_dir: metadata-only enrichment plugins (NOT scraper plugins)
     int update_interval_days{};    // [update] interval_days: days between auto-update runs

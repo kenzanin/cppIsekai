@@ -1,0 +1,1 @@
+Introduce a measured performance backlog for cppIsekai covering log rotation, SQLite write/read hygiene, image derivative caching, frontend lazy loading, startup responsiveness, and plugin request deduplication. No user-visible behavior changes except lower disk, memory, and latency overhead.

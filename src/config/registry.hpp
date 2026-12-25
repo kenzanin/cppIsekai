@@ -29,7 +29,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 37> kEntries{
+inline constexpr std::array<Entry, 39> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -419,6 +419,27 @@ inline constexpr std::array<Entry, 37> kEntries{
             .type = Type::Int,
             .min_value = 0,
             .restart = true,
+        },
+        {
+            .section = "log",
+            .key = "max_mb",
+            .flag = "log-max-mb",
+            .alias = "",
+            .env = "CPPISEKAI_LOG_MAX_MB",
+            .def = "16",
+            .doc = "Log rotation threshold (MiB); 0 disables",
+            .type = Type::Int64,
+        },
+        {
+            .section = "log",
+            .key = "max_files",
+            .flag = "log-max-files",
+            .alias = "",
+            .env = "CPPISEKAI_LOG_MAX_FILES",
+            .def = "3",
+            .doc = "Rotated log files kept",
+            .type = Type::Int,
+            .min_value = 1,
         },
     },
 };

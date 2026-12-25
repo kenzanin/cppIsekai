@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include <ranges>
+
 #include "cache/sha1.hpp"
 
 #include <spdlog/spdlog.h>
@@ -263,12 +265,29 @@ Cache::Cache(Config conf, Fetcher fetch, NsResolver ns)
 
     migrate_nested_chapter_dirs(root);
 
+    // The walk is the slow part of a large cache. Stamps above stay on the
+    // caller (a later request must not race the cutover); indexing does not.
+    scan_ = std::thread([this] {
+        index_tree();
+        scan_done_.store(true, std::memory_order_release);
+    });
+}
+
+Cache::~Cache() {
+    if (scan_.joinable()) {
+        scan_.join();
+    }
+}
+
+void Cache::index_tree() {
+    const fs::path root(conf_.root);
     struct Seed {
         std::string path;
         std::int64_t bytes;
         fs::file_time_type mtime;
     };
     std::vector<Seed> seeds;
+    std::error_code ec;
     for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end{};
          !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
@@ -291,7 +310,13 @@ Cache::Cache(Config conf, Fetcher fetch, NsResolver ns)
                         });
     }
     std::ranges::stable_sort(seeds, [](const Seed& a, const Seed& b) { return a.mtime < b.mtime; });
+
+    std::scoped_lock lock(mu_);
     for (Seed& s : seeds) {
+        std::error_code exists_ec;
+        if (entries_.contains(s.path) || !fs::exists(s.path, exists_ec)) {
+            continue; // a request stored or evicted this path while the walk ran
+        }
         bytes_ += s.bytes;
         entries_.emplace(std::move(s.path), Entry{.bytes = s.bytes, .tick = ++tick_});
     }

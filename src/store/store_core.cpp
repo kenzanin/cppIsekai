@@ -17,7 +17,9 @@ Store::Store(const std::string& path) : impl_(std::make_unique<StoreImpl>(path))
     // power-loss may drop the last txn(s) -- bounded by the hourly [backup] snapshot.
     impl_->storage.pragma.synchronous(1); // 1 = NORMAL
     // wait on writers instead of failing instantly: raw api_cache opens and this
-    // ORM connection are concurrent writers (db-lock regression).
+    // ORM connection are concurrent writers (db-lock regression). The handler is
+    // the retry; busy_timeout is the same bound, readable back as the pragma.
+    impl_->storage.pragma.busy_timeout(store_detail::kBusyMs);
     impl_->storage.busy_handler([](int count) { return store_detail::busy_wait(count); });
     // Hold the ORM connection open for the storage lifetime. sqlite_orm's lazy
     // open/close per use is a documented data race with concurrent raw-handle

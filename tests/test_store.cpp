@@ -1340,6 +1340,70 @@ TEST_CASE("Store: raw-handle ops progress beside ORM ops (store-contention 2.2)"
     CHECK(state_ok == 50);
 }
 
+TEST_CASE("Store: chapter_pages_replace is one transaction (delete+insert atomic)") {
+    Store store("test_store.db");
+    const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string plugin = "txp", slug = "tp-" + run;
+    store.save_manga(SavedManga{.plugin = plugin, .slug = slug, .name = "T"});
+
+    // Seed three pages, then replace atomically.
+    store.chapter_pages_replace(plugin, slug, "c1", {"p1", "p2", "p3"});
+    CHECK(store.chapter_pages_count(plugin, slug, "c1") == 3);
+
+    // Replace with a shorter list: delete+insert commit together, no ghost rows.
+    store.chapter_pages_replace(plugin, slug, "c1", {"x1", "x2"});
+    CHECK(store.chapter_pages_count(plugin, slug, "c1") == 2);
+    CHECK(store.chapter_pages_urls(plugin, slug, "c1") ==
+          std::vector<std::string>{"x1", "x2"});
+
+    // Replace an empty list: all rows gone, connection still usable for a
+    // follow-up write (the txn guard committed cleanly).
+    store.chapter_pages_replace(plugin, slug, "c1", {});
+    CHECK(store.chapter_pages_count(plugin, slug, "c1") == 0);
+    store.chapter_pages_replace(plugin, slug, "c1", {"z1"});
+    CHECK(store.chapter_pages_urls(plugin, slug, "c1") ==
+          std::vector<std::string>{"z1"});
+}
+
+TEST_CASE("Store: WAL + busy handling lets a writer wait on a lock") {
+    TestStoreDb fixture;
+    Store store(fixture.path);
+    const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string plugin = "wal", slug = "wal-" + run;
+
+    sqlite3* blocker = nullptr;
+    REQUIRE(sqlite3_open(fixture.path.c_str(), &blocker) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(blocker, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK);
+
+    std::atomic<bool> wrote{false};
+    std::thread writer([&] {
+        try {
+            store.save_manga(SavedManga{.plugin = plugin, .slug = slug, .name = "T"});
+            wrote = true;
+        } catch (...) {
+        }
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    REQUIRE(sqlite3_exec(blocker, "COMMIT", nullptr, nullptr, nullptr) == SQLITE_OK);
+    writer.join();
+    sqlite3_close(blocker);
+
+    CHECK(wrote.load());
+    CHECK(store.saved_get(plugin, slug).has_value());
+
+    sqlite3* probe = nullptr;
+    REQUIRE(sqlite3_open(fixture.path.c_str(), &probe) == SQLITE_OK);
+    sqlite3_stmt* st = nullptr;
+    REQUIRE(sqlite3_prepare_v2(probe, "PRAGMA journal_mode", -1, &st, nullptr) == SQLITE_OK);
+    std::string mode;
+    if (sqlite3_step(st) == SQLITE_ROW && sqlite3_column_text(st, 0)) {
+        mode = reinterpret_cast<const char*>(sqlite3_column_text(st, 0));
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(probe);
+    CHECK(mode == "wal");
+}
+
 TEST_CASE("Store: chapters_upsert fingerprint skip (store-contention 3.3)") {
     Store store("test_store.db");
     const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());

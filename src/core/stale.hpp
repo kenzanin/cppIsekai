@@ -18,9 +18,14 @@
 
 #include <glaze/glaze.hpp>
 
+#include <condition_variable>
 #include <ctime>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 #include <spdlog/spdlog.h>
@@ -110,31 +115,92 @@ std::string call_cached(Store& store, const std::string& id, const std::string& 
     if (plugin_quiet(store, plugins, id)) {
         return store.plugin_upstream(id) == Upstream::orphan ? kOrphanEnv : kDisabledEnv;
     }
-    std::string res = call();
 
-    glz::generic env;
-    if (glz::read_json(env, res)) {
-        return res; // malformed: no shape to key on
-    }
-
-    if (envelope_ok(env)) {
-        spdlog::debug("[plugin:{}] {} fresh envelope cached", id, method);
-        store.api_cache_put(id, key, params_json, res, now, effective_ttl(plugins, id, method));
-        return res;
-    }
-
-    spdlog::debug("[plugin:{}] {} plugin call FAILED, looking up last-good", id, method);
-
-    if (auto row = store.api_cache_get(id, key)) {
-        spdlog::debug("[plugin:{}] {} failed -> stale-serve", id, method);
-        glz::generic served;
-        if (!glz::read_json(served, row->payload) && served.is_object()) {
-            served.get_object()["cached"].data = true; // top-level flag, via glaze
-            if (auto out = glz::write_json(served)) {
-                return std::move(*out);
-            }
+    // One in-flight fetch per cache key. Waiters share the leader's result,
+    // including a failure, so a burst does not stampede the plugin.
+    struct Flight {
+        std::mutex mu;
+        std::condition_variable cv;
+        bool done = false;
+        std::string result;
+    };
+    static std::mutex gate;
+    static std::unordered_map<std::string, std::shared_ptr<Flight>> inflight;
+    std::shared_ptr<Flight> mine;
+    bool leader = false;
+    {
+        const std::scoped_lock lock(gate);
+        if (const auto it = inflight.find(key); it != inflight.end()) {
+            mine = it->second;
+        } else {
+            mine = std::make_shared<Flight>();
+            inflight.emplace(key, mine);
+            leader = true;
         }
-        return row->payload; // unshapeable last-good still beats a fresh error
     }
+    if (!leader) {
+        std::unique_lock lock(mine->mu);
+        mine->cv.wait(lock, [&] { return mine->done; });
+        return mine->result;
+    }
+
+    std::string res;
+    // The gate entry leaves the map on every leader exit path, throw included
+    // (RAII), so a later miss can take over instead of waiting on a dead promise.
+    struct GateClear {
+        std::mutex* gate;
+        const std::string& key;
+        ~GateClear() {
+            const std::scoped_lock lock(*gate);
+            inflight.erase(key);
+        }
+    } clear{&gate, key};
+    {
+        auto run = [&] {
+            res = call();
+            glz::generic env;
+            if (!glz::read_json(env, res)) {
+                if (envelope_ok(env)) {
+                    spdlog::debug("[plugin:{}] {} fresh envelope cached", id, method);
+                    store.api_cache_put(id, key, params_json, res, now, effective_ttl(plugins, id, method));
+                } else {
+                    spdlog::debug("[plugin:{}] {} plugin call FAILED, looking up last-good", id, method);
+                    if (auto row = store.api_cache_get(id, key)) {
+                        spdlog::debug("[plugin:{}] {} failed -> stale-serve", id, method);
+                        glz::generic served;
+                        if (!glz::read_json(served, row->payload) && served.is_object()) {
+                            served.get_object()["cached"].data = true; // top-level flag, via glaze
+                            if (auto out = glz::write_json(served)) {
+                                res = std::move(*out);
+                            } else {
+                                res = row->payload;
+                            }
+                        } else {
+                            res = row->payload; // unshapeable last-good still beats a fresh error
+                        }
+                    }
+                }
+            }
+        };
+        try {
+            run();
+        } catch (...) {
+            // Release the waiters with an error envelope before rethrowing to
+            // the leader's own caller; without this they would hang.
+            {
+                const std::scoped_lock lock(mine->mu);
+                mine->result = R"({"ok":false,"error":"plugin call failed"})";
+                mine->done = true;
+            }
+            mine->cv.notify_all();
+            throw;
+        }
+    }
+    {
+        const std::scoped_lock lock(mine->mu);
+        mine->result = res;
+        mine->done = true;
+    }
+    mine->cv.notify_all();
     return res;
 }

@@ -21,6 +21,7 @@
  * hermetic on a temp dir + fake fetcher, the production fetcher attaches
  CURLOPT_PROXY, and the worker reuses this same primitive. */
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -28,6 +29,7 @@
 #include <optional>
 #include <semaphore>
 #include <string>
+#include <thread>
 #include <unordered_map>
 
 namespace cache {
@@ -52,12 +54,17 @@ struct Config {
 
 class Cache {
 public:
-    /** \brief Walks the whole root tree: existing files keep serving and count
-     *  toward the cap. */
+    /** \brief Cutover stamps, then indexes the root tree off the calling
+     *  thread. Existing files keep serving and count toward the cap once the
+     *  scan finishes; `ready()` is false until then. */
     Cache(Config conf, Fetcher fetch, NsResolver ns = {});
+    ~Cache();
 
     Cache(const Cache&) = delete;
     Cache& operator=(const Cache&) = delete;
+
+    /** \brief True once the boot walk has published the in-memory index. */
+    [[nodiscard]] bool ready() const { return scan_done_.load(std::memory_order_acquire); }
 
     /** \brief Cache namespace for a plugin id: the directory under
      *  <root>/img/ that owns its files. Defaults to the id when no resolver
@@ -164,6 +171,8 @@ private:
      *  file back. */
     void trim(const std::string& keep);
 
+    void index_tree();
+
     Config conf_;
     Fetcher fetch_;
     NsResolver ns_;
@@ -171,6 +180,8 @@ private:
     std::int64_t bytes_{};
     std::uint64_t tick_{}; // recency clock; disk seed = mtime order
     std::mutex mu_;
+    std::thread scan_;
+    std::atomic<bool> scan_done_{false};
     std::mutex host_mu_; // guards host_gates_
     // Per-(host, plugin) gate for remote img misses: CF-hosted CDNs (mkissa's
     // ytimgf) 403/tarpit bursts, but tolerant CDNs admit a few in-flight

@@ -110,6 +110,9 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.fetch_engine = v[34];
     c.bind = v[35];
     c.lua_debug = num_or<int>(v[36], kEntries[36].def);
+    c.log_max_mb = num_or<std::int64_t>(v[37], kEntries[37].def);
+    c.log_max_files = num_or<int>(v[38], kEntries[38].def);
+    if (c.log_max_files < 1) c.log_max_files = num_or<int>(kEntries[38].def, kEntries[38].def);
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

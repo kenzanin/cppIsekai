@@ -13,7 +13,9 @@
 #include <spdlog/sinks/base_sink.h>
 #include <spdlog/spdlog.h>
 
+#include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -33,7 +35,8 @@ protected:
 
 class LogBuffer {
 public:
-    explicit LogBuffer(const std::string& path) : file_(path, std::ios::app) {}
+    LogBuffer(const std::string& path, std::int64_t max_bytes = 0, int max_files = 3)
+        : file_(path, std::ios::app), path_(path), max_bytes_(max_bytes), max_files_(max_files), bytes_(max_bytes > 0 ? existing_size(path) : 0) {}
 
     void drain() {
         std::string line;
@@ -49,7 +52,11 @@ public:
 
 private:
     void push(std::string line) {
+        bytes_ += static_cast<std::int64_t>(line.size());
         file_ << line << std::flush;
+        if (max_bytes_ > 0 && bytes_ >= max_bytes_) {
+            rotate_();
+        }
         std::scoped_lock lock(mu_);
         lines_.push_back(std::move(line));
         if (lines_.size() > 200) {
@@ -57,7 +64,42 @@ private:
         }
     }
 
+    void rotate_() {
+        file_.close();
+        for (int i = max_files_ - 1; i >= 1; --i) {
+            std::error_code ec;
+            const std::filesystem::path src = path_ + "." + std::to_string(i);
+            const std::filesystem::path dst = path_ + "." + std::to_string(i + 1);
+            if (std::filesystem::exists(src, ec)) {
+                std::filesystem::rename(src, dst, ec);
+            }
+        }
+        std::error_code ec;
+        if (std::filesystem::exists(path_, ec)) {
+            std::filesystem::rename(path_, path_ + ".1", ec);
+        }
+        if (max_files_ > 0) {
+            std::error_code ec2;
+            const std::filesystem::path oldest = path_ + "." + std::to_string(max_files_ + 1);
+            if (std::filesystem::exists(oldest, ec2)) {
+                std::filesystem::remove(oldest, ec2);
+            }
+        }
+        file_.open(path_, std::ios::out | std::ios::trunc);
+        bytes_ = 0;
+    }
+
+    static std::int64_t existing_size(const std::string& path) {
+        std::error_code ec;
+        const auto sz = std::filesystem::file_size(path, ec);
+        return ec ? 0 : static_cast<std::int64_t>(sz);
+    }
+
     std::ofstream file_;
+    std::string path_;
+    std::int64_t max_bytes_ = 0;
+    int max_files_ = 3;
+    std::int64_t bytes_ = 0;
     mutable std::mutex mu_;
     std::deque<std::string> lines_;
 };

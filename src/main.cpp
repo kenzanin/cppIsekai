@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
     // Chrome is NOT started here: browser::call() boots it on first use, so an
     // idle daemon costs nothing (reaped again by browser::shutdown_if_idle).
     Store store(cfg.db);
-    LogBuffer logs(cfg.log_file);
+    LogBuffer logs(cfg.log_file, cfg.log_max_mb * 1024 * 1024, cfg.log_max_files);
 
     // db pool stays 1:1, Store holds one connection; crow runs its own pool.
     // ponytail: db_pool exists for the storage.* layout target, nothing queued yet.

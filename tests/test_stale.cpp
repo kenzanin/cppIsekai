@@ -3,12 +3,15 @@
 
 #include <glaze/glaze.hpp>
 
+#include <atomic>
+#include <barrier>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <string>
 #include <string_view>
+#include <thread>
 
 #include "core/stale.hpp"
 #include "store/store.hpp"
@@ -144,6 +147,37 @@ TEST_CASE("stale: failure with no last-good returns the error envelope") {
     const std::string res = call_cached(store, "m", "detail", R"({"id":"7"})", std::ref(call));
     CHECK(has(res, R"("ok":false)")); // honest failure, no fake cached flag
     CHECK(!has(res, "cached"));
+}
+
+TEST_CASE("stale: concurrent cold misses share one upstream call") {
+    TempRoot root;
+    const std::string db = (root.path / "test.db").string();
+    {
+        Store init(db);
+        reg(init, "m");
+    }
+    Store s1(db), s2(db);
+    std::barrier gate(2);
+    std::atomic<int> calls{0};
+    auto call = [&]() {
+        calls.fetch_add(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        return std::string(R"({"ok":true,"data":{"n":1}})");
+    };
+    std::string r1, r2;
+    std::thread t1([&] {
+        gate.arrive_and_wait();
+        r1 = call_cached(s1, "m", "search", R"({"q":"same"})", call);
+    });
+    std::thread t2([&] {
+        gate.arrive_and_wait();
+        r2 = call_cached(s2, "m", "search", R"({"q":"same"})", call);
+    });
+    t1.join();
+    t2.join();
+    CHECK(calls.load() == 1);
+    CHECK(has(r1, R"("n":1)"));
+    CHECK(has(r2, R"("n":1)"));
 }
 
 // Link stub: call_cached's ttl hook (stale.hpp effective_ttl) references

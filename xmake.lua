@@ -330,6 +330,13 @@ cxx_bin("test_vrf", {
     test = true,
 })
 
+cxx_bin("test_log", {
+    files = {"tests/test_log.cpp"},
+    incs = {"src"},
+    reqs = {"readerwriterqueue", "spdlog"},
+    test = true,
+})
+
 cxx_bin("test_config", {
     files = {"tests/test_config.cpp"},
     incs = {"src"},

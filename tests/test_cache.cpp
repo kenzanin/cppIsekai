@@ -70,6 +70,14 @@ void age(const fs::path& p, std::chrono::hours h) {
     REQUIRE(!ec);
 }
 
+void wait_ready(cache::Cache& c) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!c.ready() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    REQUIRE(c.ready());
+}
+
 } // namespace
 
 TEST_CASE("cache: sha1 known vectors") {
@@ -148,6 +156,7 @@ TEST_CASE("cache: restart rescans disk, counts toward cap, keeps recency") {
     REQUIRE(!ec);
 
     cache::Cache again(conf, [state](const std::string& k, const std::string&) { return state->get(k); });
+    wait_ready(again);
     const int calls = state->calls;
     CHECK(again.ensure("a", "api") == a); // rebooted entries serve from disk
     CHECK(state->calls == calls);
@@ -158,6 +167,20 @@ TEST_CASE("cache: restart rescans disk, counts toward cap, keeps recency") {
     CHECK_FALSE(fs::exists(*c)); // rebuilt pool counted a+c, evicts by LRU
     CHECK(fs::exists(*a));
     CHECK(fs::exists(*d));
+}
+
+TEST_CASE("cache: background scan reports ready and preserves existing entries") {
+    TempRoot root;
+    auto state = std::make_shared<FakeState>();
+    state->bodies = {{"a", forty('a')}};
+    const cache::Config conf{root.path.string(), 1 << 20};
+    {
+        cache::Cache seed(conf, [state](const std::string& k, const std::string&) { return state->get(k); });
+        REQUIRE(ok(seed.ensure("a", "api")));
+    }
+    cache::Cache cache(conf, [state](const std::string& k, const std::string&) { return state->get(k); });
+    wait_ready(cache);
+    CHECK(ok(cache.ensure("a", "api")));
 }
 
 TEST_CASE("cache: failed fetch leaves nothing behind") {
@@ -216,6 +239,7 @@ TEST_CASE("cache: boot walk spans tree depth; trim evicts across pools by mtime"
     state->bodies = {{"n", forty('n')}};
     cache::Cache cache(cache::Config{root.path.string(), 100},
                        [state](const std::string& k, const std::string&) { return state->get(k); });
+    wait_ready(cache);
 
     const auto n = cache.ensure("n", "api"); // 160B > 100B: oldest evicted
     REQUIRE(ok(n));
@@ -640,18 +664,23 @@ TEST_CASE("cache v3: image_concurrency admits N in-flight fetches per (host, plu
 
     // Independent gates: a serial plugin on the same host runs beside "fast".
     Overlap slow_o;
-    cache::Cache c2(cache::Config{root.path.string(), 1 << 20}, [&](const std::string&, const std::string&) {
-        slow_o.enter();
+    cache::Cache c2(cache::Config{root.path.string(), 1 << 20}, [&](const std::string&, const std::string& plugin) {
+        const bool tracked = plugin == "slow";
+        if (tracked) slow_o.enter();
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        slow_o.leave();
+        if (tracked) slow_o.leave();
         return forty('f');
     });
     c2.set_img_limit([](const std::string& p) { return p == "fast" ? 2 : 1; });
+    cache::Cache::PageCtx slow2 = slow;
+    slow2.page = 2;
     std::thread ta([&] { CHECK(ok(c2.img_ensure("http://h/x.jpg", {}, fast))); });
     std::thread tb([&] { CHECK(ok(c2.img_ensure("http://h/y.jpg", {}, slow))); });
+    std::thread tc([&] { CHECK(ok(c2.img_ensure("http://h/z.jpg", {}, slow2))); });
     ta.join();
     tb.join();
-    CHECK(slow_o.max_seen == 1); // each plugin held its own permit ceiling
+    tc.join();
+    CHECK(slow_o.max_seen == 1); // per-plugin gate keeps two slow fetches serial
 }
 
 TEST_CASE("cache v3: disabled plugin serves hits, never fetches on miss") {
