@@ -9,7 +9,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_http_fetch(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_http_fetch([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t url_off = arg_i32(args);
@@ -35,7 +35,7 @@ const void* host_http_fetch(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void
     return m3Err_none;
 }
 
-const void* host_http_fetch_body(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_http_fetch_body([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t url_off = arg_i32(args);
@@ -59,13 +59,13 @@ const void* host_http_fetch_body(IM3Runtime, IM3ImportContext ctx, uint64_t* sp,
                         if (obj == nullptr) {
                             rc = kNotFound;
                         } else {
-                            auto sit = obj->find("status");
+                            const auto* const sit = obj->find("status");
                             const auto* bs = (sit == obj->end()) ? nullptr : std::get_if<double>(&sit->second.data);
                             const bool is_200 = (bs != nullptr && *bs == 200.0);
                             if (!is_200) {
                                 rc = kNotFound;
                             } else {
-                                auto bit = obj->find("body");
+                                const auto* const bit = obj->find("body");
                                 const auto* bv = (bit == obj->end()) ? nullptr : std::get_if<std::string>(&bit->second.data);
                                 if (bv == nullptr) {
                                     rc = kNotFound;

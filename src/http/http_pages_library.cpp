@@ -1,24 +1,17 @@
+#include "assets/assets.hpp"
+#include "plugin/url_codec.hpp"
+#include <glaze/glaze.hpp>
+#include <spdlog/spdlog.h>
 #include "enrich/enrich_internal.hpp"
 #include "http_routes.hpp"
 
-#include "assets/assets.hpp"
-#include "plugin/url_codec.hpp"
 
-#include <glaze/glaze.hpp>
 #include <optional>
-#include <utility>
 
-#include <fstream>
-#include <iterator>
-#include <sstream>
 
-#include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
-#include <map>
 #include <string>
-#include <vector>
 
 #include "http_pages_context.hpp"
 

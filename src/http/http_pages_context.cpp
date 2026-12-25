@@ -1,15 +1,12 @@
+#include <glaze/glaze.hpp>
 #include "enrich/enrich_internal.hpp"
 #include "http_routes.hpp"
 
 #include "plugin/url_codec.hpp"
 
-#include <glaze/glaze.hpp>
 #include <optional>
 #include <utility>
 
-#include <fstream>
-#include <iterator>
-#include <sstream>
 
 #include <spdlog/spdlog.h>
 
@@ -28,7 +25,7 @@ std::string title_key(const std::string& s) {
     std::string out;
     out.reserve(s.size());
     for (const char c : s) {
-        const unsigned char u = static_cast<unsigned char>(c);
+        const auto u = static_cast<unsigned char>(c);
         if (std::isalnum(u) != 0) {
             out += static_cast<char>(std::tolower(u));
         }
@@ -86,8 +83,7 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
         }
         counted_rows.emplace_back(saved_by_plugin[item.plugin_id], std::move(row));
     }
-    std::stable_sort(counted_rows.begin(), counted_rows.end(),
-                     [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::ranges::stable_sort(counted_rows, [](const auto& a, const auto& b) { return a.first > b.first; });
     std::vector<crow::json::wvalue> plugin_rows;
     plugin_rows.reserve(counted_rows.size());
     for (auto& p : counted_rows) {
@@ -105,9 +101,15 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     // "unknown" = no category bit at all (hiatus/canceled keep their own bits
     // and are not broken out here -- the grid filters cover them).
     const auto has_bit = [](const SavedManga& m, StatusFlag b) {
-        return (m.status_flags & static_cast<int>(std::to_underlying(b))) != 0;
+        return (static_cast<unsigned>(m.status_flags) &
+                static_cast<unsigned>(std::to_underlying(b))) != 0;
     };
-    int stat_read = 0, stat_done = 0, stat_new = 0, stat_ongoing = 0, stat_complete = 0, stat_unknown = 0;
+    int stat_read = 0;
+    int stat_done = 0;
+    int stat_new = 0;
+    int stat_ongoing = 0;
+    int stat_complete = 0;
+    int stat_unknown = 0;
     for (const auto& m : saved) {
         if (m.read_ch > 0) {
             ++stat_read;
@@ -149,7 +151,7 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
             return std::nullopt;
         }
         const auto& cd = chosen.get_object();
-        const auto it = cd.find(key);
+        const auto* const it = cd.find(key);
         if (it == cd.end()) {
             return std::nullopt;
         }
@@ -174,7 +176,7 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
     }
     std::vector<reader::CoverJob> jobs;
     for (std::size_t i = 0; i < saved.size(); ++i) {
-        const std::string& c = ovl[i].has_value() ? *ovl[i] : saved[i].cover;
+        const std::string c = ovl[i].value_or(saved[i].cover);
         if (!c.empty()) {
             jobs.push_back({.url = c, .plugin = saved[i].plugin});
         }
@@ -209,7 +211,8 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
         row["status_flags"] = m.status_flags; // bit0 carries the New state (was has_update)
         // display-dim 2.1: SSR the dim class -- the client paintDim repaint must
         // never be the first styler, or dimmed covers flash unstyled on refresh.
-        row["dimmed"] = (m.status_flags & static_cast<int>(std::to_underlying(StatusFlag::kDim))) != 0;
+        row["dimmed"] = (static_cast<unsigned>(m.status_flags) &
+                          static_cast<unsigned>(std::to_underlying(StatusFlag::kDim))) != 0;
         row["last_read_at"] = static_cast<double>(m.last_read_at);
         row["added_at"] = static_cast<double>(m.added_at);
         row["dup"] = m.dup_group; // library-dedup 3.1: grid duplicate filter/sort marker

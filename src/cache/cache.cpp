@@ -1,9 +1,10 @@
+#include "cache/sha1.hpp"
+#include <spdlog/spdlog.h>
 #include "cache/cache.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <map>
 #include <string>
 #include <utility>
@@ -11,9 +12,7 @@
 
 #include <ranges>
 
-#include "cache/sha1.hpp"
 
-#include <spdlog/spdlog.h>
 
 #include "cache_internal.hpp"
 

@@ -1,7 +1,7 @@
+#include "plugin/url_codec.hpp"
 #include "api_ctx.hpp"
 
 #include "cache/slug.hpp"
-#include "plugin/url_codec.hpp"
 #include "core/state_fields.hpp"
 
 #include <filesystem>
@@ -25,7 +25,8 @@ void register_state_state(Ctx& c) {
     CROW_ROUTE(app, "/chapter/state").methods(crow::HTTPMethod::POST)([&](const crow::request& req) -> crow::response {
         const auto body = crow::json::load(req.body);
         std::vector<std::string> ids;
-        std::string plugin, slug;
+        std::string plugin;
+        std::string slug;
         if (body && body.has("ids") && body["ids"].t() == crow::json::type::List) {
             for (const auto& v : body["ids"]) {
                 if (v.t() == crow::json::type::String) {
@@ -103,10 +104,12 @@ void register_state_state(Ctx& c) {
                 plugin.empty() ? std::map<std::string, int>{} : store.chapter_read_max_list(plugin, slug);
             for (const auto& id : ids) {
                 if (const auto f = flags.find(id); f != flags.end()) {
-                    if (f->second & std::to_underlying(ChapterFlag::kSkip)) {
+                    if ((static_cast<unsigned>(f->second) &
+                         static_cast<unsigned>(std::to_underlying(ChapterFlag::kSkip))) != 0) {
                         out[id]["skip"] = true;
                     }
-                    if (f->second & std::to_underlying(ChapterFlag::kRead)) {
+                    if ((static_cast<unsigned>(f->second) &
+                         static_cast<unsigned>(std::to_underlying(ChapterFlag::kRead))) != 0) {
                         out[id]["done"] = true;
                     }
                 }

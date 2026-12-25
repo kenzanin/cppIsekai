@@ -1,13 +1,13 @@
 #include "store.hpp"
 #include "store_busy.hpp"
 #include "store_internal.hpp"
+#include <sqlite3.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
-#include <sqlite3.h>
 #include <utf8proc.h>
 
 
@@ -57,17 +57,17 @@ void encode_utf8(uint32_t cp, std::string& out) {
     if (cp < 0x80) {
         out.push_back(static_cast<char>(cp));
     } else if (cp < 0x800) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        out.push_back(static_cast<char>(0xC0U | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
     } else if (cp < 0x10000) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        out.push_back(static_cast<char>(0xE0U | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
     } else {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        out.push_back(static_cast<char>(0xF0U | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 12) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
     }
 }
 } // namespace
@@ -83,7 +83,7 @@ TokenMultiset tokenize(const std::string& s) {
         out[std::move(cur)] += 1;
         cur.clear();
     };
-    const utf8proc_ssize_t max_cp = static_cast<utf8proc_ssize_t>(s.size()) * 4 + 16;
+    const utf8proc_ssize_t max_cp = (static_cast<utf8proc_ssize_t>(s.size()) * 4) + 16;
     std::vector<utf8proc_int32_t> buffer(max_cp);
     const utf8proc_ssize_t ncp = utf8proc_decompose(
         reinterpret_cast<const utf8proc_uint8_t*>(s.data()),
@@ -94,7 +94,7 @@ TokenMultiset tokenize(const std::string& s) {
         return out; // undecomposable input: no tokens
     }
     for (utf8proc_ssize_t i = 0; i < ncp; ++i) {
-        const uint32_t cp = static_cast<uint32_t>(buffer[i]);
+        const auto cp = static_cast<uint32_t>(buffer[i]);
         if (is_separator(cp)) {
             flush();
             continue;

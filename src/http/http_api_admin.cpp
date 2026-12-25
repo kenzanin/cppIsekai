@@ -1,23 +1,10 @@
+#include "core/img.hpp"
+#include <SimpleIni.h>
 #include "api_ctx.hpp"
 
-#include "core/img.hpp"
 
-#include <SimpleIni.h>
 
-#include <fstream>
-#include <filesystem>
-#include <map>
-#include <sstream>
-#include <system_error>
-#include <vector>
 
-#include <cerrno>
-#include <chrono>
-#include <csignal>
-#include <cstdlib>
-#include <sys/wait.h>
-#include <thread>
-#include <unistd.h>
 
 namespace http::api {
 

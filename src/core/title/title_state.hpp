@@ -18,6 +18,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <map>
 #include <optional>
@@ -46,10 +47,7 @@ inline bool valid_title_pair(const std::string& plugin, const std::string& slug)
                 return false;
             }
         }
-        if (s.contains("..")) {
-            return false;
-        }
-        return true;
+        return !s.contains("..");
     };
     return ok(plugin) && ok(slug);
 }
@@ -118,7 +116,7 @@ inline std::string normalize_status_field(const std::string& envelope) {
         return envelope;
     }
     auto& obj = data->second.get_object();
-    const auto it = obj.find("status");
+    auto* const it = obj.find("status");
     if (it == obj.end()) {
         return envelope;
     }
@@ -182,7 +180,8 @@ inline void materialize_chapters(Store& store, BS::thread_pool<>& db, const std:
                                     .number = number,
                                     .title = detail::envelope_str(entry, "title"),
                                     .url = detail::envelope_str(entry, "url"),
-                                    .release_at = release_at});
+                                    .release_at = release_at,
+                                    });
     }
     // REQ-PLUGINS-CHAPTERS-ASC: the plugin owns the order (ascending by
     // number). The host never re-sorts -- it names the offender instead.
@@ -228,7 +227,7 @@ inline std::string chapters_row_response(Store& store, BS::thread_pool<>& db, co
         o["flags"].data = static_cast<double>(r.flags);
         arr.push_back(std::move(item));
     }
-    root["data"] = std::move(arr);
+    root["data"].data = std::move(arr);
     return glz::write_json(env).value_or(std::string{});
 }
 
@@ -252,7 +251,7 @@ inline void apply_read_rollup(Store& store, BS::thread_pool<>& db, const std::st
             return 0;
         });
         for (const auto& [id, f] : flags) {
-            if (f & std::to_underlying(ChapterFlag::kRead)) {
+            if ((static_cast<unsigned>(f) & static_cast<unsigned>(std::to_underlying(ChapterFlag::kRead))) != 0) {
                 ++completed;
             }
         }
@@ -379,7 +378,7 @@ inline RefreshOutcome refresh_title(Store& store, BS::thread_pool<>& db, BS::thr
     const std::string params = glz::write_json(p).value_or(std::string{});
     const std::vector<const char*> methods =
         chapters_only ? std::vector<const char*>{"chapters"} : std::vector<const char*>{"detail", "chapters"};
-    std::string fresh[2];
+    std::array<std::string, 2> fresh;
     for (std::size_t i = 0; i < methods.size(); ++i) {
         fresh[i] = on_pool(plugin_pool, [&] { return plugins.call(plugin, methods[i], params); });
         glz::generic env;

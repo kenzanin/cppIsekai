@@ -1,13 +1,12 @@
 #include "store.hpp"
 #include "store_busy.hpp"
+#include <spdlog/spdlog.h>
 #include "store_internal.hpp"
 
+#include <array>
 #include <ctime>
-#include <spdlog/spdlog.h>
-#include <stdexcept>
 #include <string_view>
 #include <unordered_set>
-#include <utility>
 using namespace sqlite_orm;
 
 // The saved_manga column migration (design D5), ordered and idempotent:
@@ -42,7 +41,7 @@ void migrate_saved_manga(const std::string& path) {
             sqlite3_finalize(st);
         }
     }
-    constexpr std::string_view stmts[] = {
+    constexpr std::array<std::string_view, 17> stmts = {
         "ALTER TABLE saved_manga ADD COLUMN status TEXT NOT NULL DEFAULT 'ongoing'",
         "ALTER TABLE saved_manga ADD COLUMN total_ch INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE saved_manga ADD COLUMN read_ch INTEGER NOT NULL DEFAULT 0",
@@ -61,7 +60,7 @@ void migrate_saved_manga(const std::string& path) {
         "ALTER TABLE saved_manga ADD COLUMN novel INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE saved_manga ADD COLUMN detail_url TEXT NOT NULL DEFAULT ''",
     };
-    constexpr std::string_view names[] = {
+    constexpr std::array<std::string_view, 17> names = {
         "status",     "total_ch", "read_ch",    "last_read_at", "updated_at",
         "synopsis",   "alt_titles", "dup_group", "status_flags",
         "authors", "artists", "tags", "synopsis_display", "pinned",
@@ -69,7 +68,7 @@ void migrate_saved_manga(const std::string& path) {
     };
     for (std::size_t i = 0; i < std::size(stmts); ++i) {
         if (!have.contains(std::string(names[i]))) {
-            sqlite3_exec(db, stmts[i].data(), nullptr, nullptr, nullptr);
+            sqlite3_exec(db, std::string(stmts[i]).c_str(), nullptr, nullptr, nullptr);
         }
     }
     if (have.contains("has_update")) {

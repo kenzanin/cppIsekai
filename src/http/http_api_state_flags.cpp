@@ -1,9 +1,8 @@
+#include "cache/slug.hpp"
 #include "api_ctx.hpp"
 
-#include "cache/slug.hpp"
 #include "plugin/url_codec.hpp"
 
-#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -30,8 +29,10 @@ void register_state_flags(Ctx& c) {
             const auto body = crow::json::load(req.body);
             std::vector<std::string> ids;
             bool all = false;
-            int set = 0, clear = 0;
-            std::string plugin, slug;
+            int set = 0;
+            int clear = 0;
+            std::string plugin;
+            std::string slug;
             if (body) {
                 if (body.has("ids") && body["ids"].t() == crow::json::type::List) {
                     for (const auto& v : body["ids"]) {
@@ -71,7 +72,7 @@ void register_state_flags(Ctx& c) {
             if (!all_flags.empty()) {
                 int read = 0;
                 for (const auto& [cid, f] : all_flags) {
-                    if (f & std::to_underlying(ChapterFlag::kRead)) {
+                    if ((static_cast<unsigned>(f) & static_cast<unsigned>(std::to_underlying(ChapterFlag::kRead))) != 0) {
                         ++read;
                     }
                 }
@@ -99,7 +100,8 @@ void register_state_flags(Ctx& c) {
         .methods(crow::HTTPMethod::POST)([&](const crow::request& req, std::string id) -> crow::response {
             id = plugin::url_decode(id); // crow leaves %3A etc. encoded in path params
             bool skipped = false;
-            std::string plugin, slug;
+            std::string plugin;
+            std::string slug;
             if (const auto body = crow::json::load(req.body); body) {
                 if (body.has("skipped")) {
                     const auto t = body["skipped"].t();
@@ -169,7 +171,8 @@ void register_state_flags(Ctx& c) {
             id = plugin::url_decode(id); // keep state keys identical to the reader/body paths
             const auto body = crow::json::load(req.body);
             const int page = static_cast<int>(std::max(0L, num_field(body, "page", 0)));
-            std::string plugin, slug;
+            std::string plugin;
+            std::string slug;
             if (body) {
                 if (body.has("plugin") && body["plugin"].t() == crow::json::type::String) {
                     plugin = body["plugin"].s();

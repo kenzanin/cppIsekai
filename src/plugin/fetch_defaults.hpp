@@ -44,7 +44,7 @@ inline const glz::generic* member(const glz::generic::object_t* obj, const char*
     if (obj == nullptr) {
         return nullptr;
     }
-    const auto it = obj->find(key);
+    const auto* const it = obj->find(key);
     return it == obj->end() ? nullptr : &it->second;
 }
 

@@ -1,14 +1,14 @@
-#include "plugin/lua/bindings.hpp"
-
 #include "browser/chrome.hpp"
+#include <spdlog/spdlog.h>
 #include "plugin/host_codecs.hpp"
 #include "plugin/host_crypto.hpp"
 #include "plugin/host_text.hpp"
 #include "plugin/host_xpath.hpp"
-#include "plugin/htmltext.hpp"
 #include "plugin/url_codec.hpp"
+#include "plugin/lua/bindings.hpp"
 
-#include <spdlog/spdlog.h>
+#include "plugin/htmltext.hpp"
+
 
 namespace plugin::lua {
 
@@ -71,7 +71,7 @@ void bind_re2(lua_State* L, sol::table host, const HostCtx& /*ctx*/) {
         auto shared = std::make_shared<std::vector<std::vector<std::string>>>(std::move(all));
         auto* idx = new size_t(0); // heap: outlives the call
         lua_State* L = ts.lua_state();
-        return sol::make_object(L, [shared, idx, L]() -> std::optional<sol::table> {
+        return sol::make_object(L, [shared, idx, L] -> std::optional<sol::table> {
             if (*idx >= shared->size()) {
                 return std::nullopt; // end
             }
@@ -82,7 +82,7 @@ void bind_re2(lua_State* L, sol::table host, const HostCtx& /*ctx*/) {
             for (size_t j = 0; j < groups.size(); ++j) {
                 row[j + 1] = groups[j];
             }
-            return std::optional<sol::table>(std::move(row));
+            return {std::move(row)};
         });
     };
     re2["replace"] = [](const std::string& p, const std::string& r, const std::string& t) {

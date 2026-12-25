@@ -140,7 +140,7 @@ inline ImgReply serve_cached_image(
  *  sleeps. The route wraps this with steady_clock and the pool task. */
 inline bool hotlink_refresh_due(std::map<std::string, long long>& last, long long now_ms,
                                 const std::string& plugin, const std::string& slug,
-                                long long window_ms = 10 * 60 * 1000) {
+                                long long window_ms = 10LL * 60 * 1000) {
     const auto it = last.find(plugin + '|' + slug);
     if (it != last.end() && now_ms - it->second < window_ms) {
         return false;

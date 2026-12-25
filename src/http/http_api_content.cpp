@@ -1,13 +1,12 @@
+#include "cache/slug.hpp"
 #include "api_ctx.hpp"
 
-#include "cache/slug.hpp"
 #include "core/export_cbz.hpp"
 #include "core/img.hpp"
 #include "core/pages/pages_api.hpp"
 #include "core/pages/pages_source.hpp"
 
 #include <chrono>
-#include <filesystem>
 #include <map>
 #include <mutex>
 #include <set>
@@ -73,7 +72,7 @@ void register_content(Ctx& c) {
         // walk into them either: prev/next resolution steps over these ids.
         std::set<std::string> hidden;
         for (const auto& [id, flags] : store.chapter_flags_list(plugin, slug)) {
-            if ((flags & std::to_underlying(ChapterFlag::kSkip)) != 0) {
+            if ((static_cast<unsigned>(flags) & static_cast<unsigned>(std::to_underlying(ChapterFlag::kSkip))) != 0) {
                 hidden.insert(id);
             }
         }
@@ -146,7 +145,8 @@ void register_content(Ctx& c) {
                                                  .slug = slug,
                                                  .ch = chd,
                                                  .ch_id = src.id,
-                                                 .hidden = hidden})
+                                                 .hidden = hidden,
+                                                 })
                 .value_or(std::string{});
         });
 
@@ -202,7 +202,8 @@ void register_content(Ctx& c) {
     // Image cache clear. {plugin,slug} = one title (pages); empty = all images.
     CROW_ROUTE(app, "/api/cache/clear-images").methods(crow::HTTPMethod::POST)([&](const crow::request& req) {
         glz::generic body;
-        std::string plugin, slug;
+        std::string plugin;
+        std::string slug;
         if (!req.body.empty()) {
             if (glz::read_json(body, req.body) != glz::error_code{} || !body.is_object()) {
                 crow::response r{400, R"({"ok":false,"error":"invalid json"})"};

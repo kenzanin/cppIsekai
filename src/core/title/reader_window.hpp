@@ -42,7 +42,8 @@ inline std::vector<reader::WindowPart> reader_window(Store& store, BS::thread_po
         // chapter-store 3.4: skip lives in the chapters.flags bitfield now
         // (bit1); the legacy host/skip keys ride in via chapters_upsert (D2).
         for (const auto& [ch_id, flags] : store.chapter_flags_list(plugin_id, manga_id)) {
-            skip[ch_id] = (flags & std::to_underlying(ChapterFlag::kSkip)) != 0;
+            skip[ch_id] = (static_cast<unsigned>(flags) &
+                           static_cast<unsigned>(std::to_underlying(ChapterFlag::kSkip))) != 0;
         }
         return 0; // on_pool is value-based
     });

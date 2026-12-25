@@ -1,3 +1,4 @@
+#include "plugin/host_text.hpp"
 /** \file bindings/text.cpp
  *  \brief host.text.* / host.codecs.* / host.url_* -- string-in, string-out
  *  marshals over the shared cores.
@@ -6,7 +7,6 @@
 #include "host_bindings.hpp"
 
 #include "plugin/host_codecs.hpp"
-#include "plugin/host_text.hpp"
 #include "plugin/url_codec.hpp" // plugin::url_{encode,decode} -- host.url_* body
 
 #include <string>

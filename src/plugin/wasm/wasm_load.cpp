@@ -1,8 +1,6 @@
 #include "wasm_internal.hpp"
 #include "wasm_rt.hpp"
 
-#include <stdexcept>
-#include <string_view>
 
 namespace plugin::wasm {
 
@@ -88,7 +86,9 @@ Loaded load(std::string id, std::string dir, std::vector<std::uint8_t> wasm_byte
         IM3Function* slot;
     };
     for (const Export& x :
-         {Export{"alloc", &inst->f_alloc}, Export{"handle", &inst->f_handle}, Export{"last_len", &inst->f_last_len}}) {
+         {Export{.name = "alloc", .slot = &inst->f_alloc},
+          Export{.name = "handle", .slot = &inst->f_handle},
+          Export{.name = "last_len", .slot = &inst->f_last_len}}) {
         if (const M3Result e = m3_FindFunctionIn(x.slot, inst->module, x.name)) {
             return fail(std::string("export ") + x.name + ": " + (e != nullptr ? e : "missing"));
         }

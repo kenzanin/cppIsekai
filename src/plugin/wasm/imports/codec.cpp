@@ -12,7 +12,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_codec_base64_encode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_codec_base64_encode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -33,7 +33,7 @@ const void* host_codec_base64_encode(IM3Runtime, IM3ImportContext ctx, uint64_t*
     return m3Err_none;
 }
 
-const void* host_codec_base64_decode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_codec_base64_decode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -55,7 +55,7 @@ const void* host_codec_base64_decode(IM3Runtime, IM3ImportContext ctx, uint64_t*
     return m3Err_none;
 }
 
-const void* host_codec_hex_encode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_codec_hex_encode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -76,7 +76,7 @@ const void* host_codec_hex_encode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp
     return m3Err_none;
 }
 
-const void* host_codec_hex_decode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_codec_hex_decode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);

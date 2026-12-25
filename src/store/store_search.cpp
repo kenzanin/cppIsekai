@@ -1,10 +1,8 @@
-#include "store.hpp"
 #include "store_busy.hpp"
+#include "store.hpp"
 #include "store_internal.hpp"
 
-#include <ctime>
 #include <string>
-#include <string_view>
 #include <vector>
 
 using namespace sqlite_orm;
@@ -57,7 +55,8 @@ void Store::upsert_plugin(const std::string& id, const std::string& name, const 
                                                      .version = version,
                                                      .capabilities = capabilities,
                                                      .enabled = 1,
-                                                     .runtime = runtime});
+                                                     .runtime = runtime,
+                                                     });
 }
 
 void Store::set_plugin_enabled(std::int64_t id, bool on) {
@@ -89,6 +88,6 @@ std::optional<std::string> Store::state_get(const std::string& plugin_id, const 
 void Store::state_set(const std::string& plugin_id, const std::string& key, const std::string& value) {
     const store_detail::OpTrace _op{"state_set"};
     impl_->storage.replace(store_detail::StateEntity{
-        .plugin_id = plugin_id, .key = key, .value = value}); // INSERT OR REPLACE on the composite pk: upsert
+        .plugin_id = plugin_id, .key = key, .value = value,}); // INSERT OR REPLACE on the composite pk: upsert
 }
 

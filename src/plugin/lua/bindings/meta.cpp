@@ -15,7 +15,7 @@ void bind_meta(lua_State* L, sol::table host, const HostCtx& ctx) {
         if (!has_cfg || obj == nullptr) {
             return sol::make_object(ts, sol::lua_nil);
         }
-        if (auto it = obj->find(key); it != obj->end()) {
+        if (const auto* it = obj->find(key); it != obj->end()) {
             return json_to_sol(ts, it->second);
         }
         return sol::make_object(ts, sol::lua_nil);

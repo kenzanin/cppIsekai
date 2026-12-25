@@ -1,6 +1,5 @@
 #include "plugin_internal.hpp"
 
-#include <algorithm>
 #include <utility>
 
 namespace plugin {

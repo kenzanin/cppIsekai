@@ -1,22 +1,17 @@
-#include "enrich/enrich_internal.hpp"
 #include "http_routes.hpp"
-
 #include "assets/assets.hpp"
 #include "plugin/url_codec.hpp"
-
 #include <glaze/glaze.hpp>
-#include <optional>
+#include "enrich/enrich_internal.hpp"
+
+
 #include <utility>
 
 #include <fstream>
-#include <iterator>
 #include <sstream>
 
 #include <spdlog/spdlog.h>
 
-#include <algorithm>
-#include <cctype>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -61,7 +56,9 @@ void register_pages_misc(crow::SimpleApp& app, Store& store, BS::thread_pool<>& 
     ([&] {
         crow::json::wvalue lines(crow::json::type::List);
         int i = 0;
-        for (const auto& line : logs.snapshot()) lines[i++] = line;
+        for (const auto& line : logs.snapshot()) {
+            lines[i++] = line;
+        }
         crow::json::wvalue out;
         out["ok"] = true;
         out["lines"] = std::move(lines);

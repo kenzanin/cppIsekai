@@ -1,31 +1,21 @@
-#include "bridge.hpp"
-#include "bindings.hpp"
 #include "browser/chrome.hpp"
-#include "plugin/url_codec.hpp"
-
-#include "plugin/host_text.hpp"
 #include "plugin/htmltext.hpp" // host.re2/html core (task 1.3)
 #include "plugin/http_client.hpp"
+#include "plugin/vrf.hpp"
+#include <spdlog/spdlog.h>
+#include "plugin/url_codec.hpp"
+#include "plugin/host_text.hpp"
 #include "plugin/host_codecs.hpp"
 #include "plugin/host_crypto.hpp"
 #include "plugin/host_xpath.hpp"
+#include "bridge.hpp"
+#include "bindings.hpp"
+
 #include "plugin/plugin.hpp"
-#include "plugin/vrf.hpp"
 
 #include <map>
-#include <vector>
-#include <filesystem>
 
-#include <spdlog/spdlog.h>
 
-#include <cctype>
-#include <cstdlib>
-#include <ctime>
-#include <fstream>
-#include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <utility>
 
 namespace plugin::lua {
 
@@ -63,7 +53,16 @@ void install_host_tools(lua_State* L, const std::string& id, const Config& conf,
                         const FetchDefaults& defaults) {
     sol::state_view sv(L);
     sol::table host = sv.create_named_table("host");
-    const HostCtx ctx{id, conf, cfg, has_cfg, sget, sset, dir, live_profile, params, defaults};
+    const HostCtx ctx{.id = id,
+                      .conf = conf,
+                      .cfg = cfg,
+                      .has_cfg = has_cfg,
+                      .sget = sget,
+                      .sset = sset,
+                      .dir = dir,
+                      .live = live_profile,
+                      .params = params,
+                      .defaults = defaults};
 
     // Historical table names/keys are unchanged; bodies now live one topic per
     // TU under bindings/. Registration order is preserved.

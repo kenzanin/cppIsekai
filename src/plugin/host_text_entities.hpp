@@ -15,6 +15,7 @@
 #include <utf8proc.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -94,13 +95,13 @@ inline std::string escape_invalid_refs(std::string_view s) {
     std::string out;
     size_t pos = 0;
     size_t copied = 0;
-    re2::StringPiece g[2];
+    std::array<re2::StringPiece, 2> g{};
     while (pos < s.size()) {
         const std::string_view rest = s.substr(pos);
-        if (!re.Match(rest, 0, rest.size(), re2::RE2::UNANCHORED, g, 2)) {
+        if (!re.Match(rest, 0, rest.size(), re2::RE2::UNANCHORED, g.data(), 2)) {
             break;
         }
-        const size_t at = static_cast<size_t>(g[0].data() - rest.data());
+        const auto at = static_cast<size_t>(g[0].data() - rest.data());
         if (valid_cp(ref_cp(std::string_view(g[1].data(), g[1].size())))) {
             pos += at + static_cast<size_t>(g[0].size());
             continue;
@@ -121,21 +122,21 @@ inline std::string numeric_sweep(std::string_view s) {
     std::string out;
     size_t pos = 0;
     size_t copied = 0;
-    re2::StringPiece g[2];
+    std::array<re2::StringPiece, 2> g{};
     while (pos < s.size()) {
         const std::string_view rest = s.substr(pos);
-        if (!re.Match(rest, 0, rest.size(), re2::RE2::UNANCHORED, g, 2)) {
+        if (!re.Match(rest, 0, rest.size(), re2::RE2::UNANCHORED, g.data(), 2)) {
             break;
         }
-        const size_t at = static_cast<size_t>(g[0].data() - rest.data());
+        const auto at = static_cast<size_t>(g[0].data() - rest.data());
         const int64_t cp = ref_cp(std::string_view(g[1].data(), g[1].size()));
         const size_t end = pos + at + static_cast<size_t>(g[0].size());
         if (valid_cp(cp)) {
             out.append(s.substr(copied, pos + at - copied));
-            utf8proc_uint8_t buf[4];
-            const utf8proc_ssize_t n = utf8proc_encode_char(static_cast<utf8proc_int32_t>(cp), buf);
+            std::array<utf8proc_uint8_t, 4> buf{};
+            const utf8proc_ssize_t n = utf8proc_encode_char(static_cast<utf8proc_int32_t>(cp), buf.data());
             if (n > 0) {
-                out.append(reinterpret_cast<const char*>(buf), static_cast<size_t>(n));
+                out.append(reinterpret_cast<const char*>(buf.data()), static_cast<size_t>(n));
             }
             copied = end;
         }

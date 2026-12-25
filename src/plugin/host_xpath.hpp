@@ -30,7 +30,8 @@ namespace plugin::host_xpath {
 /** \brief HTML5 void elements — the serializer leaves them unclosed. */
 constexpr std::array<std::string_view, 14> kVoidTags = {
     "area", "base", "br", "col", "embed", "hr", "img", "input",
-    "link", "meta", "param", "source", "track", "wbr"};
+    "link", "meta", "param", "source", "track", "wbr",
+};
 
 /** \brief Named entities beyond the XML five, folded to UTF-8. */
 constexpr std::array<std::pair<std::string_view, std::string_view>, 10> kEntities = {{
@@ -55,7 +56,7 @@ inline std::string close_voids(const std::string& s) {
             ++n;
         }
         const std::string_view name(s.data() + i + 1, n - i - 1);
-        const bool voided = n > i + 1 && std::find(kVoidTags.begin(), kVoidTags.end(), name) != kVoidTags.end();
+        const bool voided = n > i + 1 && std::ranges::find(kVoidTags, name) != kVoidTags.end();
         if (!voided) {
             out += s[i++];
             continue;

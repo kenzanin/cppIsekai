@@ -15,7 +15,7 @@
 namespace plugin::wasm::imports {
 namespace {
 
-const void* re2_call(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*, bool full) {
+const void* re2_call([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem, bool full) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t pat_off = arg_i32(args);
@@ -70,7 +70,7 @@ const void* host_re2_find(IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, voi
     return re2_call(rt, ctx, sp, mem, /*full=*/false);
 }
 
-const void* host_re2_find_all(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_re2_find_all([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t pat_off = arg_i32(args);

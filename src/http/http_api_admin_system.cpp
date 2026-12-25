@@ -1,21 +1,17 @@
+#include "core/img.hpp"
+#include <SimpleIni.h>
 #include "api_ctx.hpp"
 
-#include "core/img.hpp"
 
-#include <SimpleIni.h>
 
 #include <fstream>
 #include <filesystem>
-#include <map>
-#include <sstream>
 #include <system_error>
 #include <vector>
 
 #include <cerrno>
 #include <chrono>
-#include <csignal>
 #include <cstdlib>
-#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 
@@ -46,9 +42,13 @@ void register_admin_system(Ctx& c) {
         std::error_code ec;
         if (std::filesystem::exists(dir, ec)) {
             for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-                if (!entry.is_regular_file(ec)) continue;
+                if (!entry.is_regular_file(ec)) {
+                    continue;
+                }
                 const auto name = entry.path().filename().string();
-                if (name.rfind("library-", 0) != 0 || entry.path().extension() != ".db") continue;
+                if (!name.starts_with("library-") || entry.path().extension() != ".db") {
+                    continue;
+                }
                 crow::json::wvalue f;
                 f["name"] = name;
                 f["size"] = static_cast<std::int64_t>(entry.file_size(ec));
@@ -114,12 +114,12 @@ void register_admin_system(Ctx& c) {
             // Parent is gone but the kernel may still hold the listening
             // socket briefly; give the port a beat to free before re-exec.
             std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-            char exe_buf[4096];
-            const ssize_t n = readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
+            std::array<char, 4096> exe_buf{};
+            const ssize_t n = readlink("/proc/self/exe", exe_buf.data(), exe_buf.size() - 1);
             if (n <= 0) {
                 _exit(1);
             }
-            std::string exe(exe_buf, static_cast<std::size_t>(n));
+            std::string exe(exe_buf.data(), static_cast<std::size_t>(n));
             // Rebuilt binary since boot: the kernel reports the link-time inode
             // path, and xmake links to a temp name that it renames afterwards
             // (".cppIsekai.123 (deleted)"). Stripping the marker then points at a

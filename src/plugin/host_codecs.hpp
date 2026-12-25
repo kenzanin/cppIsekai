@@ -7,36 +7,37 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace plugin::host_codec {
 
 /** \brief Standard-alphabet base64 with padding (Go StdEncoding). */
 inline std::string base64_encode(const std::string& in) {
-    static constexpr char alpha[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static constexpr std::string_view alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string out;
-    out.reserve((in.size() + 2) / 3 * 4);
+    out.reserve(((in.size() + 2) / 3) * 4);
     size_t i = 0;
     for (; i + 2 < in.size(); i += 3) {
-        const uint32_t n = (static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16) |
-                           (static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8) |
+        const uint32_t n = (static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16U) |
+                           (static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8U) |
                            static_cast<uint32_t>(static_cast<uint8_t>(in[i + 2]));
-        out.push_back(alpha[(n >> 18) & 0x3F]);
-        out.push_back(alpha[(n >> 12) & 0x3F]);
-        out.push_back(alpha[(n >> 6) & 0x3F]);
-        out.push_back(alpha[n & 0x3F]);
+        out.push_back(alpha[(n >> 18U) & 0x3FU]);
+        out.push_back(alpha[(n >> 12U) & 0x3FU]);
+        out.push_back(alpha[(n >> 6U) & 0x3FU]);
+        out.push_back(alpha[n & 0x3FU]);
     }
     const size_t rem = in.size() - i;
     if (rem == 1) {
-        const uint32_t n = static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16;
-        out.push_back(alpha[(n >> 18) & 0x3F]);
-        out.push_back(alpha[(n >> 12) & 0x3F]);
+        const uint32_t n = static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16U;
+        out.push_back(alpha[(n >> 18U) & 0x3FU]);
+        out.push_back(alpha[(n >> 12U) & 0x3FU]);
         out += "==";
     } else if (rem == 2) {
-        const uint32_t n = (static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16) |
-                           (static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8);
-        out.push_back(alpha[(n >> 18) & 0x3F]);
-        out.push_back(alpha[(n >> 12) & 0x3F]);
-        out.push_back(alpha[(n >> 6) & 0x3F]);
+        const uint32_t n = (static_cast<uint32_t>(static_cast<uint8_t>(in[i])) << 16U) |
+                           (static_cast<uint32_t>(static_cast<uint8_t>(in[i + 1])) << 8U);
+        out.push_back(alpha[(n >> 18U) & 0x3FU]);
+        out.push_back(alpha[(n >> 12U) & 0x3FU]);
+        out.push_back(alpha[(n >> 6U) & 0x3FU]);
         out += '=';
     }
     return out;
@@ -50,12 +51,12 @@ inline std::optional<std::string> base64_decode(const std::string& s) {
 
 /** \brief Lowercase hex (Go hex.EncodeToString). */
 inline std::string hex_encode(const std::string& in) {
-    static constexpr char hex[] = "0123456789abcdef";
+    static constexpr std::string_view hex = "0123456789abcdef";
     std::string out;
     out.reserve(in.size() * 2);
     for (const char c : in) {
-        out.push_back(hex[(static_cast<uint8_t>(c) >> 4) & 0xF]);
-        out.push_back(hex[static_cast<uint8_t>(c) & 0xF]);
+        out.push_back(hex[(static_cast<uint8_t>(c) >> 4U) & 0x0FU]);
+        out.push_back(hex[static_cast<uint8_t>(c) & 0x0FU]);
     }
     return out;
 }
@@ -85,7 +86,7 @@ inline std::optional<std::string> hex_decode(const std::string& s) {
         if (hi < 0 || lo < 0) {
             return std::nullopt;
         }
-        out.push_back(static_cast<char>((hi << 4) | lo));
+        out.push_back(static_cast<char>((static_cast<unsigned>(hi) << 4U) | static_cast<unsigned>(lo)));
     }
     return out;
 }

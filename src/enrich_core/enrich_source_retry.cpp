@@ -1,6 +1,6 @@
 #include "enrich_core/enrich_source.hpp"
-
 #include "core/stale.hpp"
+
 #include "core/title/title_state.hpp"
 
 #include <algorithm>

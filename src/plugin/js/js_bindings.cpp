@@ -1,3 +1,4 @@
+#include "js_rt.hpp"
 /** \file js_bindings.cpp
  *  \brief The host.* registration table: property names + order live here;
  *  the handler bodies live in bindings/<topic>.cpp.
@@ -5,7 +6,6 @@
 
 #include "bindings/host_bindings.hpp"
 #include "js_internal.hpp"
-#include "js_rt.hpp"
 
 namespace plugin::js {
 

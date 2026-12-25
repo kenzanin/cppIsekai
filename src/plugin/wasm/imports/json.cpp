@@ -29,12 +29,12 @@ std::optional<std::string> http_json_body(Instance& self, const std::string& url
     if (obj == nullptr) {
         return std::nullopt;
     }
-    const auto sit = obj->find("status");
+    const auto* const sit = obj->find("status");
     const auto* sd = (sit != obj->end()) ? std::get_if<double>(&sit->second.data) : nullptr;
     if (sd == nullptr || *sd != 200.0) {
         return std::nullopt;
     }
-    const auto bit = obj->find("body");
+    const auto* const bit = obj->find("body");
     const auto* bv = (bit != obj->end()) ? std::get_if<std::string>(&bit->second.data) : nullptr;
     if (bv == nullptr) {
         return std::nullopt;
@@ -48,7 +48,7 @@ std::optional<std::string> http_json_body(Instance& self, const std::string& url
 
 } // namespace
 
-const void* host_http_get_json(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_http_get_json([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t url_off = arg_i32(args);
@@ -62,7 +62,7 @@ const void* host_http_get_json(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, v
     const auto url = guest_str(self, url_off, url_len);
     const auto hdr = guest_str(self, hdr_off, hdr_len);
     if (url && hdr) {
-        std::string opts = "{\"method\":\"GET\"}";
+        std::string opts = R"({"method":"GET"})";
         if (!hdr->empty()) {
             opts.resize(opts.size() - 1);
             opts += ",\"headers\":" + *hdr + "}";
@@ -79,7 +79,7 @@ const void* host_http_get_json(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, v
     return m3Err_none;
 }
 
-const void* host_http_post_json(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_http_post_json([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t url_off = arg_i32(args);
@@ -96,7 +96,7 @@ const void* host_http_post_json(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, 
     const auto body = guest_str(self, body_off, body_len);
     const auto hdr = guest_str(self, hdr_off, hdr_len);
     if (url && body && hdr) {
-        std::string opts = "{\"method\":\"POST\"";
+        std::string opts = R"({"method":"POST")";
         if (!body->empty()) {
             std::string esc;
             if (auto w = glz::write_json(*body)) {

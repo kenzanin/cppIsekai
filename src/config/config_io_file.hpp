@@ -42,7 +42,7 @@ inline std::string dump() {
     // template stays one header per group (asserted by test_config).
     std::vector<std::string> order;
     for (const Entry& e : kEntries) {
-        if (std::find(order.begin(), order.end(), e.section) == order.end()) {
+        if (std::ranges::find(order, e.section) == order.end()) {
             order.emplace_back(e.section);
         }
     }
@@ -54,7 +54,9 @@ inline std::string dump() {
         out += section;
         out += "]\n";
         for (const Entry& e : kEntries) {
-            if (section != e.section) continue;
+            if (section != e.section) {
+                continue;
+            }
             out += "; ";
             out += e.doc;
             out += '\n';

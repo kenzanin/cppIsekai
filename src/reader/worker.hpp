@@ -98,7 +98,7 @@ private:
                             .slug = slug,
                             .chapter = chapter,
                             .page = part.first_page + static_cast<int>(i),
-                            .chapter_id = part.chapter_id
+                            .chapter_id = part.chapter_id,
                         };
                         const auto p = images_.img_ensure(part.urls[i], {}, pctx); // transcode to [cache] image_format
                         spdlog::debug("worker: prefetch {} -> {}", part.urls[i], p ? *p : std::string("failed"));

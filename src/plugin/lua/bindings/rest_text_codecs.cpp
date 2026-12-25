@@ -1,14 +1,14 @@
-#include "plugin/lua/bindings.hpp"
-
 #include "browser/chrome.hpp"
-#include "plugin/host_codecs.hpp"
+#include "plugin/htmltext.hpp"
+#include <spdlog/spdlog.h>
 #include "plugin/host_crypto.hpp"
 #include "plugin/host_text.hpp"
 #include "plugin/host_xpath.hpp"
-#include "plugin/htmltext.hpp"
 #include "plugin/url_codec.hpp"
+#include "plugin/lua/bindings.hpp"
 
-#include <spdlog/spdlog.h>
+#include "plugin/host_codecs.hpp"
+
 
 namespace plugin::lua {
 

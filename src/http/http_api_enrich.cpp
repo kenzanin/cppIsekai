@@ -62,7 +62,7 @@ void register_enrich(Ctx& c) {
             }
             const auto& obj = json.get_object();
             const auto field = [&obj](const char* key) -> std::string {
-                const auto it = obj.find(key);
+                const auto* const it = obj.find(key);
                 if (it == obj.end()) {
                     return {};
                 }
@@ -71,7 +71,7 @@ void register_enrich(Ctx& c) {
             };
             const std::string plugin = field("plugin");
             const std::string slug = field("slug");
-            const auto chosen_it = obj.find("chosen");
+            const auto* const chosen_it = obj.find("chosen");
             if (plugin.empty() || slug.empty() || chosen_it == obj.end()) {
                 return crow::response{400, R"({"ok":false,"error":"missing plugin/slug/chosen"})"};
             }

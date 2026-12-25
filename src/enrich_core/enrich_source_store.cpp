@@ -1,6 +1,6 @@
+#include "core/envelope.hpp"
 #include "enrich_core/enrich.hpp"
 
-#include "core/envelope.hpp"
 
 namespace core::enrich {
 

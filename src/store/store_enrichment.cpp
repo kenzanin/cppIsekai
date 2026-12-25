@@ -1,11 +1,10 @@
 #include "store.hpp"
 #include "store_internal.hpp"
 
-#include <ctime>
+#include <glaze/glaze.hpp>
 #include <optional>
 #include <spdlog/spdlog.h>
 #include <string>
-#include <glaze/glaze.hpp>
 using namespace sqlite_orm;
 
 static bool title_meta_row_bad(const std::string& json) {
@@ -25,7 +24,8 @@ std::optional<Store::TitleMetaRow> Store::title_meta_get(const std::string& plug
                 return std::nullopt;
             }
             return TitleMetaRow{
-                .plugin = r.plugin, .slug = r.slug, .fetched = r.fetched, .chosen = r.chosen, .fetched_at = r.fetched_at};
+                .plugin = r.plugin, .slug = r.slug, .fetched = r.fetched, .chosen = r.chosen, .fetched_at = r.fetched_at,
+            };
         }
         return std::nullopt;
     }
@@ -41,7 +41,8 @@ std::optional<Store::TitleMetaRow> Store::title_meta_get(const std::string& plug
         return std::nullopt;
     }
     return TitleMetaRow{
-        .plugin = r.plugin, .slug = r.slug, .fetched = r.fetched, .chosen = r.chosen, .fetched_at = r.fetched_at};
+        .plugin = r.plugin, .slug = r.slug, .fetched = r.fetched, .chosen = r.chosen, .fetched_at = r.fetched_at,
+    };
 }
 
 std::map<std::pair<std::string, std::string>, Store::TitleMetaRow> Store::title_meta_get_many(
@@ -66,7 +67,8 @@ std::map<std::pair<std::string, std::string>, Store::TitleMetaRow> Store::title_
                                                              .slug = r.slug,
                                                              .fetched = r.fetched,
                                                              .chosen = r.chosen,
-                                                             .fetched_at = r.fetched_at});
+                                                             .fetched_at = r.fetched_at,
+                                                             });
         }
     }
     return out;
@@ -83,7 +85,8 @@ void Store::title_meta_put_fetched(const std::string& plugin, const std::string&
                                                    .slug = slug,
                                                    .fetched = fetched_json,
                                                    .chosen = "{}",
-                                                   .fetched_at = fetched_at};
+                                                   .fetched_at = fetched_at,
+            };
         } else {
             e.meta->fetched = fetched_json; // chosen survives a re-fetch
             e.meta->fetched_at = fetched_at;
@@ -92,7 +95,8 @@ void Store::title_meta_put_fetched(const std::string& plugin, const std::string&
     }
 
     store_detail::TitleMetaEntity row{
-        .plugin = plugin, .slug = slug, .fetched = fetched_json, .chosen = "{}", .fetched_at = fetched_at};
+        .plugin = plugin, .slug = slug, .fetched = fetched_json, .chosen = "{}", .fetched_at = fetched_at,
+    };
     if (!rows.empty()) {
         row.chosen = rows[0].chosen; // chosen survives a re-fetch
     }
@@ -110,7 +114,8 @@ void Store::title_meta_put_chosen(const std::string& plugin, const std::string& 
                                                    .slug = slug,
                                                    .fetched = "[]",
                                                    .chosen = chosen_json,
-                                                   .fetched_at = 0};
+                                                   .fetched_at = 0,
+            };
         } else {
             e.meta->chosen = chosen_json; // fetched survives a chosen save
         }
@@ -118,7 +123,8 @@ void Store::title_meta_put_chosen(const std::string& plugin, const std::string& 
     }
 
     store_detail::TitleMetaEntity row{
-        .plugin = plugin, .slug = slug, .fetched = "[]", .chosen = chosen_json, .fetched_at = 0};
+        .plugin = plugin, .slug = slug, .fetched = "[]", .chosen = chosen_json, .fetched_at = 0,
+    };
     if (!rows.empty()) {
         row.fetched = rows[0].fetched; // fetched survives a chosen save
         row.fetched_at = rows[0].fetched_at;

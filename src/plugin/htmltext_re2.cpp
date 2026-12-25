@@ -3,9 +3,7 @@
 
 #include <re2/re2.h>
 
-#include <algorithm>
 #include <cstring>
-#include <memory>
 #include <stdexcept>
 #include <optional>
 #include <string>

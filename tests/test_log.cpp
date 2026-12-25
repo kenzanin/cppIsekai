@@ -32,7 +32,7 @@ TEST_CASE("log: rotation threshold bounds file count and keeps active path") {
     {
         LogBuffer lb(path, 64, 2);
         for (int i = 0; i < 50; ++i) {
-            g_log_queue.enqueue(std::string(40, 'x') + "\n");
+            log_queue().enqueue(std::string(40, 'x') + "\n");
         }
         lb.drain();
     }
@@ -48,7 +48,7 @@ TEST_CASE("log: rotation disabled preserves single-file behavior") {
     {
         LogBuffer lb(path, 0, 2);
         for (int i = 0; i < 20; ++i) {
-            g_log_queue.enqueue(std::string(40, 'x') + "\n");
+            log_queue().enqueue(std::string(40, 'x') + "\n");
         }
         lb.drain();
     }

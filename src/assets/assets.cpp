@@ -4,7 +4,6 @@
 #include <spdlog/spdlog.h>
 
 #include <fstream>
-#include <functional>
 #include <iterator>
 #include <unordered_map>
 #include <utility>

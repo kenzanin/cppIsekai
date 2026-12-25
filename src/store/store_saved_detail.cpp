@@ -1,12 +1,9 @@
-#include "store.hpp"
 #include "store_busy.hpp"
+#include "store.hpp"
 #include "store_internal.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <ctime>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -31,9 +28,9 @@ void Store::saved_stats_update(const std::string& plugin, const std::string& slu
     // is_new = "previously set OR grew in this call" (design D4): a flat
     // refresh neither raises nor clears the badge.
     const bool grown = new_total > e.total_ch;
-    const int news = (e.status_flags & static_cast<int>(std::to_underlying(StatusFlag::kNew))) | (grown ? 1 : 0);
+    const bool was_new = store_detail::has_flag(e.status_flags, std::to_underlying(StatusFlag::kNew));
     e.total_ch = new_total;            // compose against the NEW total (done = read_ch >= total_ch)
-    e.status_flags = compose_flags(e, status, news != 0);
+    e.status_flags = store_detail::compose_flags(e, status, was_new || grown);
     if (changed) {
         e.updated_at = now;
     }
@@ -90,8 +87,8 @@ void Store::saved_read_rollup(const std::string& plugin, const std::string& slug
     // same composition as the stats path (design D2): read_ch drives bit1,
     // the category + dim bits ride through untouched. is_new is "previously
     // set OR grew in this call" (the rollup never observes the chapter list).
-    const int news = e.status_flags & static_cast<int>(std::to_underlying(StatusFlag::kNew));
-    e.status_flags = compose_flags(e, "", news != 0);
+    const bool was_new = store_detail::has_flag(e.status_flags, std::to_underlying(StatusFlag::kNew));
+    e.status_flags = store_detail::compose_flags(e, "", was_new);
     // Guarded like the stats path: a rollup that re-learns the same counts must
     // not rewrite the row (every row-served detail open runs this).
     if (e.read_ch != old_read || e.status_flags != old_flags || e.last_read_at != old_last) {
@@ -112,7 +109,7 @@ void Store::saved_clear_update(const std::string& plugin, const std::string& slu
     // detail is the source of truth for status_flags: a reader touch means the
     // title is no longer "new" — clear bit0 so library grid and detail agree;
     // category and dim bits survive.
-    e.status_flags &= ~static_cast<int>(std::to_underlying(StatusFlag::kNew));
+    e.status_flags = store_detail::flags_apply(e.status_flags, 0, static_cast<int>(std::to_underlying(StatusFlag::kNew)));
     impl_->storage.replace(e);
 }
 

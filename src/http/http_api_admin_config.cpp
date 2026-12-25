@@ -1,21 +1,10 @@
+#include "core/img.hpp"
 #include "api_ctx.hpp"
 
-#include "core/img.hpp"
 
-#include <fstream>
-#include <filesystem>
 #include <map>
-#include <sstream>
-#include <system_error>
 #include <vector>
 
-#include <cerrno>
-#include <chrono>
-#include <csignal>
-#include <cstdlib>
-#include <sys/wait.h>
-#include <thread>
-#include <unistd.h>
 
 namespace http::api {
 
@@ -47,7 +36,13 @@ void register_admin_config(Ctx& c) {
             k["key"] = d.key;
             k["fullKey"] = d.full_key;
             k["doc"] = d.doc;
-            k["type"] = d.type == config::Type::Str ? "str" : (d.type == config::Type::Int ? "int" : "int64");
+            if (d.type == config::Type::Str) {
+                k["type"] = "str";
+            } else if (d.type == config::Type::Int) {
+                k["type"] = "int";
+            } else {
+                k["type"] = "int64";
+            }
             k["flag"] = d.flag;
             k["env"] = d.env;
             k["default"] = d.def;

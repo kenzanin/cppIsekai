@@ -7,16 +7,15 @@
 #include <spdlog/spdlog.h>
 
 #include <ctime>
-#include <string>
 
 namespace plugin::wasm::imports {
 
-const void* host_now(IM3Runtime, IM3ImportContext, uint64_t* sp, void*) {
+const void* host_now([[maybe_unused]] IM3Runtime rt, [[maybe_unused]] IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     *reinterpret_cast<int64_t*>(sp) = static_cast<int64_t>(std::time(nullptr));
     return m3Err_none;
 }
 
-const void* host_log_info(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_log_info([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     const uint32_t off = arg_i32(sp);
     const uint32_t len = arg_i32(sp);

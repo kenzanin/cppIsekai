@@ -19,8 +19,8 @@ struct PagesCtx {
     std::string plugin;
     std::string slug;
     double ch{}; // chapter numbers are fractional in the wild (1, 1.5, ...)
-    std::string ch_id{}; // resolved chapter id: the route prefers a `ch_id` query param, else the first entry with `ch`
-    std::set<std::string> hidden{}; // chapter ids flagged skip: never offered as prev/next
+    std::string ch_id; // resolved chapter id: the route prefers a `ch_id` query param, else the first entry with `ch`
+    std::set<std::string> hidden; // chapter ids flagged skip: never offered as prev/next
 };
 
 /** Offline envelopes: the route rebuilds these from `chapters` and

@@ -12,7 +12,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_url_encode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_url_encode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -33,7 +33,7 @@ const void* host_url_encode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void
     return m3Err_none;
 }
 
-const void* host_url_decode(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_url_decode([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);

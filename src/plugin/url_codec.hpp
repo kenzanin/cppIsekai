@@ -8,11 +8,12 @@
  *  Header-only: one implementation, three marshals. */
 #include <cctype>
 #include <string>
+#include <string_view>
 
 namespace plugin {
 
 inline std::string url_encode(const std::string& s) {
-    static constexpr char kHex[] = "0123456789ABCDEF";
+    static constexpr std::string_view kHex = "0123456789ABCDEF";
     std::string out;
     out.reserve(s.size() + 8);
     for (const char c : s) {
@@ -21,8 +22,8 @@ inline std::string url_encode(const std::string& s) {
             out += c;
         } else {
             out += '%';
-            out += kHex[uc >> 4];
-            out += kHex[uc & 0x0F];
+            out += kHex[static_cast<unsigned>(uc) >> 4U];
+            out += kHex[static_cast<unsigned>(uc) & 0x0FU];
         }
     }
     return out;
@@ -49,7 +50,7 @@ inline std::string url_decode(const std::string& s) {
             const int hi = url_hex(s[i + 1]);
             const int lo = url_hex(s[i + 2]);
             if (hi >= 0 && lo >= 0) {
-                out += static_cast<char>((hi << 4) | lo);
+                out += static_cast<char>((static_cast<unsigned>(hi) << 4U) | static_cast<unsigned>(lo));
                 i += 2;
                 continue;
             }

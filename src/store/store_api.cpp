@@ -1,11 +1,8 @@
-#include "store.hpp"
 #include "store_busy.hpp"
+#include "store.hpp"
 #include "store_internal.hpp"
 
-#include <algorithm>
 #include <ctime>
-#include <stdexcept>
-#include <utility>
 using namespace sqlite_orm;
 
 std::optional<ApiCacheRow> Store::api_cache_get(const std::string& plugin_id, const std::string& query_hash) {

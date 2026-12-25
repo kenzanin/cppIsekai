@@ -1,12 +1,12 @@
+#include "plugin/host_text.hpp"
+#include "plugin/url_codec.hpp"
 #include "plugin/lua/bindings.hpp"
 
 #include "browser/chrome.hpp"
 #include "plugin/host_codecs.hpp"
 #include "plugin/host_crypto.hpp"
-#include "plugin/host_text.hpp"
 #include "plugin/host_xpath.hpp"
 #include "plugin/htmltext.hpp"
-#include "plugin/url_codec.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -24,14 +24,16 @@ void bind_crypto_html(lua_State* L, sol::table host, const HostCtx& ctx) {
             spdlog::warn("[plugin:{}] vrf_sign {} failed: {}", id, api_path, why);
             return std::make_pair(sol::make_object(ts, sol::lua_nil), std::optional(std::move(why)));
         };
-        if (api_path.empty())
+        if (api_path.empty()) {
             return fail("vrf_sign: api_path is empty");
+        }
 
         std::map<std::string, std::string> prm;
         if (params) {
             for (auto& [k, v] : *params) {
-                if (!k.is<std::string>())
+                if (!k.is<std::string>()) {
                     return fail("vrf_sign: params keys must be strings");
+                }
                 if (v.is<std::string>()) {
                     prm[k.as<std::string>()] = v.as<std::string>();
                 } else if (v.is<bool>()) {
@@ -45,24 +47,27 @@ void bind_crypto_html(lua_State* L, sol::table host, const HostCtx& ctx) {
         }
 
         std::vector<VrfStage> vstages;
-        if (!stages || stages->size() == 0)
+        if (!stages || stages->empty()) {
             return fail("vrf_sign: stages must be a non-empty array");
+        }
         for (size_t i = 0; i < stages->size(); ++i) {
             const size_t idx = i + 1;
             const sol::optional<sol::table> st = (*stages)[idx];
-            if (!st)
+            if (!st) {
                 return fail("vrf_sign: stage " + std::to_string(idx) + ": missing");
+            }
             const sol::optional<double> iv = (*st)["iv"];
             const sol::optional<std::string> key = (*st)["key"];
             const sol::optional<std::string> tbl = (*st)["tbl"];
-            if (!iv || !key || !tbl)
+            if (!iv || !key || !tbl) {
                 return fail("vrf_sign: stage " + std::to_string(idx) + ": needs iv, key, tbl");
+            }
             const double fid = *iv;
             const int ivv = static_cast<int>(fid);
             if (fid != static_cast<double>(ivv) || ivv < 0 || ivv > 255) {
                 return fail("vrf_sign: stage " + std::to_string(idx) + ": iv must be integer 0-255");
             }
-            vstages.push_back({static_cast<uint8_t>(ivv), *key, *tbl});
+            vstages.push_back(VrfStage{.iv = static_cast<uint8_t>(ivv), .key = *key, .tbl = *tbl});
         }
 
         std::string err;

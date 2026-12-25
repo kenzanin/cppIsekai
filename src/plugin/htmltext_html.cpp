@@ -1,14 +1,13 @@
+#include <lexbor/css/css.h>
+#include <lexbor/dom/dom.h>
+#include <lexbor/html/html.h>
 #include "htmltext.hpp"
 #include "htmltext_internal.hpp"
 
-#include <lexbor/css/css.h>
 #include <lexbor/css/selectors/selectors.h>
-#include <lexbor/dom/dom.h>
-#include <lexbor/html/html.h>
 #include <lexbor/selectors/selectors.h>
 
 #include <cstring>
-#include <memory>
 #include <vector>
 
 namespace plugin {
@@ -36,7 +35,7 @@ public:
     HtmlDoc(const HtmlDoc&) = delete;
     HtmlDoc& operator=(const HtmlDoc&) = delete;
 
-    lxb_html_document_t* get() const { return doc_; }
+    [[nodiscard]] lxb_html_document_t* get() const { return doc_; }
 
 private:
     lxb_html_document_t* doc_ = nullptr;

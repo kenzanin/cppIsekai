@@ -77,13 +77,15 @@ inline std::vector<Describe> describe(
             d.source = "flag";
         }
         if (e.type != Type::Str) { // same lenient fallback as to_config: bad numerics show the default
+            bool ok = false;
             try {
                 std::size_t used = 0;
                 std::stoll(d.value, &used);
-                if (used != d.value.size()) {
-                    throw 0;
-                }
-            } catch (...) {
+                ok = used == d.value.size();
+            } catch (const std::exception&) {
+                ok = false;
+            }
+            if (!ok) {
                 d.value = e.def; // lenient fallback (same as to_config)
                 d.source = "default";
             }

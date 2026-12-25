@@ -252,9 +252,9 @@ struct StoreImpl {
     /// on every plugin call, so open once and keep it. Safe to share because
     /// every caller is an OpTrace op that holds raw_db_mutex; open/close happen
     /// under the same serialization. A dead handle is dropped and reopened.
-    sqlite3* raw = nullptr;
+    mutable sqlite3* raw = nullptr;
 
-    sqlite3* raw_db() {
+    sqlite3* raw_db() const {
         if (raw != nullptr) {
             return raw;
         }
@@ -293,7 +293,7 @@ struct StoreImpl {
         }
     }
 
-    explicit StoreImpl(const std::string& p) : path(p), storage(store_detail::create_storage(p)) {}
+    explicit StoreImpl(std::string p) : path(std::move(p)), storage(store_detail::create_storage(path)) {}
 };
 
 // library-dedup FTS maintenance (defined in store_dedup.cc): the saved writers
@@ -310,7 +310,7 @@ void fts_delete(StoreImpl& impl, const std::string& plugin, const std::string& s
 namespace store_detail {
 inline unsigned status_category_mask(std::string_view status) {
     std::string low(status);
-    std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return std::tolower(c); });
+    std::ranges::transform(low, low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (low == "ongoing") {
         return static_cast<unsigned>(std::to_underlying(StatusFlag::kOngoing));
     }
@@ -326,11 +326,23 @@ inline unsigned status_category_mask(std::string_view status) {
     return 0;
 }
 
+inline bool has_flag(int flags, auto bit) {
+    return (static_cast<unsigned>(flags) & static_cast<unsigned>(bit)) != 0;
+}
+
+inline int flags_apply(int flags, int set, int clear) {
+    return static_cast<int>((static_cast<unsigned>(flags) | static_cast<unsigned>(set)) & ~static_cast<unsigned>(clear));
+}
+
+inline int flags_or(int flags, auto bit) {
+    return static_cast<int>(static_cast<unsigned>(flags) | static_cast<unsigned>(bit));
+}
+
 inline int compose_flags(const SavedMangaEntity& e, const std::string& status, bool is_new) {
     const unsigned cat = status_category_mask(status.empty() ? e.status : status);
     const bool done = e.total_ch > 0 && e.read_ch >= e.total_ch;
-    const unsigned new_bit = (is_new && !done) ? static_cast<unsigned>(std::to_underlying(StatusFlag::kNew)) : 0u;
+    const unsigned new_bit = (is_new && !done) ? static_cast<unsigned>(std::to_underlying(StatusFlag::kNew)) : 0U;
     const unsigned dim = static_cast<unsigned>(e.status_flags) & static_cast<unsigned>(std::to_underlying(StatusFlag::kDim));
-    return static_cast<int>(cat | (done ? static_cast<unsigned>(std::to_underlying(StatusFlag::kDone)) : 0u) | new_bit | dim);
+    return static_cast<int>(cat | (done ? static_cast<unsigned>(std::to_underlying(StatusFlag::kDone)) : 0U) | new_bit | dim);
 }
 } // namespace store_detail

@@ -45,7 +45,7 @@ inline bool plugin_quiet(const Store& store, const plugin::Host* plugins, const 
     if (up == Upstream::offline) {
         return true; // disabled: quiet even while the runtime stays loaded
     }
-    return !(plugins != nullptr && plugins->loaded(id));
+    return plugins == nullptr || !plugins->loaded(id);
 }
 
 /** \brief Per-method host defaults; manifest `cache_ttl` (plugin-side) wins

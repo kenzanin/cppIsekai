@@ -47,9 +47,15 @@ namespace detail {
 /** \brief Lenient numeric read: empty/unparseable falls back to the registry
  *  default. */
 template <class T> inline T num_or(const std::string& s, const char* def) {
+    long long n = 0;
+    std::size_t used = 0;
     try {
-        return static_cast<T>(std::stoll(s));
-    } catch (...) { // ponytail: bad numerics silently take the default; surface when 1.2 wires logging
+        n = std::stoll(s, &used);
+    } catch (const std::exception&) {
+        used = 0;
+    }
+    if (used > 0 && used == s.size()) {
+        return static_cast<T>(n);
     }
     return static_cast<T>(std::stoll(def)); // registry defaults are well-formed
 }
@@ -89,9 +95,7 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.chrome_args = v[19];
     c.chrome_headless = v[20];
     c.backup_interval_h = num_or<int>(v[21], kEntries[21].def);
-    if (c.backup_interval_h < 0) {
-        c.backup_interval_h = 0;
-    }
+    c.backup_interval_h = std::max(0, c.backup_interval_h);
     c.backup_keep = num_or<int>(v[22], kEntries[22].def);
     if (c.backup_keep < 1) {
         c.backup_keep = num_or<int>(kEntries[22].def, kEntries[22].def); // min 1
@@ -112,7 +116,9 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     c.lua_debug = num_or<int>(v[36], kEntries[36].def);
     c.log_max_mb = num_or<std::int64_t>(v[37], kEntries[37].def);
     c.log_max_files = num_or<int>(v[38], kEntries[38].def);
-    if (c.log_max_files < 1) c.log_max_files = num_or<int>(kEntries[38].def, kEntries[38].def);
+    if (c.log_max_files < 1) {
+        c.log_max_files = num_or<int>(kEntries[38].def, kEntries[38].def);
+    }
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

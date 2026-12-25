@@ -1,3 +1,4 @@
+#include "store_busy.hpp"
 // library-migrate: repoint a saved entry at another source (goIsekai
 // MigrateMangaSource port). The read state carries by number boundary -- every
 // target chapter with number <= the highest read source chapter becomes read
@@ -6,7 +7,6 @@
 // before that chapter are read as well. Cached page files do not carry (the LRU
 // reclaims the old pair's tree).
 #include "store.hpp"
-#include "store_busy.hpp"
 #include "store_internal.hpp"
 
 #include <algorithm>
@@ -54,7 +54,7 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
     // Read boundary: highest read chapter number on the old pair.
     double bound = -1.0;
     for (const auto& ch : st.get_all<store_detail::ChapterEntity>(where(ch_pair_of(old_plugin, old_slug)))) {
-        if ((ch.flags & static_cast<int>(std::to_underlying(ChapterFlag::kRead))) != 0) {
+        if (store_detail::has_flag(ch.flags, std::to_underlying(ChapterFlag::kRead))) {
             bound = std::max(bound, ch.number);
         }
     }
@@ -89,15 +89,15 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
     }
 
     const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
-    const int read_bit = static_cast<int>(std::to_underlying(ChapterFlag::kRead));
+    const auto read_bit = static_cast<unsigned>(std::to_underlying(ChapterFlag::kRead));
     int read_ch = 0;
     for (auto& ch : target_chs) {
         // boundary carry: OR, never stomp -- a previewed target keeps its reads
-        if (bound >= 0.0 && ch.number <= bound && (ch.flags & read_bit) == 0) {
-            ch.flags |= read_bit;
+        if (bound >= 0.0 && ch.number <= bound && !store_detail::has_flag(ch.flags, read_bit)) {
+            ch.flags = store_detail::flags_or(ch.flags, read_bit);
             ch.updated_at = now;
         }
-        if ((ch.flags & read_bit) != 0) {
+        if (store_detail::has_flag(ch.flags, read_bit)) {
             ++read_ch;
         }
     }
@@ -151,7 +151,7 @@ bool Store::migrate_source(const std::string& old_plugin, const std::string& old
     st.remove_all<store_detail::ReaderPositionEntity>(
         where(c(&store_detail::ReaderPositionEntity::plugin) == old_plugin &&
               c(&store_detail::ReaderPositionEntity::slug) == old_slug));
-    if (pos_ch != nullptr) {
+    if (pos && pos_ch != nullptr) {
         const bool same_chapter = std::fabs(pos_ch->number - pos->chapter_number) < 1e-6;
         st.replace(store_detail::ReaderPositionEntity{
             .plugin = new_plugin,

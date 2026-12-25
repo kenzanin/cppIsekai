@@ -7,7 +7,6 @@
 #include "store_busy.hpp"
 #include "store_internal.hpp"
 
-#include <ctime>
 #include <utility>
 
 using namespace sqlite_orm;

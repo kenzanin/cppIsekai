@@ -1,11 +1,12 @@
+#include <glaze/glaze.hpp>
 /** \file bindings/http.cpp
  *  \brief host.http.* -- fetch / fetch_body / get_json / post_json.
  */
 
 #include "host_bindings.hpp"
 
-#include <glaze/glaze.hpp>
 
+#include <array>
 #include <string>
 
 namespace plugin::js::bindings {
@@ -90,7 +91,7 @@ JSValue js_http_json_call(JSContext* ctx, JSValueConst* argv, int argc, bool pos
         return JS_NULL;
     }
     const std::string url = arg_str(ctx, argv[0]);
-    std::string opts = post ? "{\"method\":\"POST\"}" : "{}";
+    std::string opts = post ? R"({"method":"POST"})" : "{}";
     if (post) {
         if (argc > 1 && JS_IsString(argv[1]) && !arg_str(ctx, argv[1]).empty()) {
             JSValue s = JS_NewStringLen(ctx, arg_str(ctx, argv[1]).data(), arg_str(ctx, argv[1]).size());
@@ -107,8 +108,9 @@ JSValue js_http_json_call(JSContext* ctx, JSValueConst* argv, int argc, bool pos
         // plugin-host-promotion: a table carrying known opt keys is the full
         // fetch envelope (parity with lua get_json); anything else is the
         // legacy flat headers map.
-        static const char* kKnown[] = {"timeout_ms", "profile", "method", "body",
-                                       "accept",     "user_agent", "cookie", "headers"};
+        static constexpr std::array<const char*, 8> kKnown = {
+            "timeout_ms", "profile", "method", "body", "accept", "user_agent", "cookie", "headers",
+        };
         bool has_known = false;
         for (const char* k : kKnown) {
             JSValue v = JS_GetPropertyStr(ctx, argv[1], k);

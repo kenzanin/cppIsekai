@@ -1,3 +1,4 @@
+#include "view_library.hpp"
 // dgui unit tests: header-only helpers + image decode. No GLFW window, no
 // OpenGL context, no daemon, no network -- everything below is pure or
 // headless (ImGui context only). Runs from `xmake test test_dgui`.
@@ -11,7 +12,6 @@
 #include "ui_style.hpp"
 #include "view_admin.hpp"
 #include "view_detail.hpp"
-#include "view_library.hpp"
 #include "view_reader.hpp"
 #include "view_search.hpp"
 #include "view_tools.hpp"

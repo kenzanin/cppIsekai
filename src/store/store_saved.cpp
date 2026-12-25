@@ -1,13 +1,9 @@
-#include "store.hpp"
 #include "store_busy.hpp"
+#include "store.hpp"
 #include "store_internal.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <ctime>
 #include <string>
-#include <string_view>
-#include <utility>
 #include <vector>
 
 using namespace sqlite_orm;

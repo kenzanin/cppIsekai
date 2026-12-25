@@ -1,16 +1,12 @@
-#include "update/scheduler.hpp"
-
 #include "config/config.hpp"
 #include "core/pool.hpp"
 #include "core/title/title_state.hpp"
 #include "plugin/plugin.hpp"
 #include "store/store.hpp"
-
-#include <chrono>
-#include <cstdlib>
-#include <ctime>
-#include <filesystem>
 #include <spdlog/spdlog.h>
+#include "update/scheduler.hpp"
+
+
 
 namespace {
 constexpr const char* kLastRunKey = "update/last_run";

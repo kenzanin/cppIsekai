@@ -9,8 +9,8 @@
 
 #include <spdlog/spdlog.h>
 
+#include <array>
 #include <ctime>
-#include <stdexcept>
 #include <string>
 
 namespace plugin::js {
@@ -30,8 +30,8 @@ std::string json_stringify(JSContext* ctx, JSValueConst v) {
     JSValue g = JS_GetGlobalObject(ctx);
     JSValue json = JS_GetPropertyStr(ctx, g, "JSON");
     JSValue stringify = JS_GetPropertyStr(ctx, json, "stringify");
-    JSValue args[] = {v};
-    JSValue ret = JS_Call(ctx, stringify, JS_UNDEFINED, 1, args);
+    std::array<JSValue, 1> args{v};
+    JSValue ret = JS_Call(ctx, stringify, JS_UNDEFINED, 1, args.data());
     std::string out;
     if (!JS_IsException(ret)) {
         out = arg_str(ctx, ret);
@@ -159,9 +159,9 @@ JSValue js_require(JSContext* ctx, JSValueConst /*this*/, int argc, JSValueConst
     JS_SetPropertyStr(ctx, module, "exports", JS_DupValue(ctx, exports));
     // cache placeholder before running (circular requires)
     JSValue require_fn = JS_GetPropertyStr(ctx, g, "require");
-    JSValue args[3] = {JS_DupValue(ctx, exports), JS_DupValue(ctx, module), require_fn};
+    std::array<JSValue, 3> args{JS_DupValue(ctx, exports), JS_DupValue(ctx, module), require_fn};
     JS_SetPropertyStr(ctx, cache, name.c_str(), JS_DupValue(ctx, exports)); // may be replaced by module.exports below
-    JSValue ret = JS_Call(ctx, fn, JS_UNDEFINED, 3, args);
+    JSValue ret = JS_Call(ctx, fn, JS_UNDEFINED, 3, args.data());
     for (auto& a : args) {
         JS_FreeValue(ctx, a);
     }

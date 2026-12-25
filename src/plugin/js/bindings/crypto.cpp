@@ -1,3 +1,4 @@
+#include <glaze/glaze.hpp>
 /** \file bindings/crypto.cpp
  *  \brief host.crypto.* -- hash/hmac/aes cores plus vrf_sign.
  */
@@ -7,7 +8,6 @@
 #include "plugin/host_crypto.hpp"
 #include "plugin/vrf.hpp" // plugin::vrf_sign -- the host.crypto body
 
-#include <glaze/glaze.hpp>
 
 #include <spdlog/spdlog.h>
 

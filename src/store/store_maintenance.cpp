@@ -4,6 +4,7 @@
 #include "store_ops.hpp"
 
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <filesystem>
 #include <spdlog/spdlog.h>
@@ -21,23 +22,23 @@ std::string Store::maintenance_vacuum_backup(const std::string& backup_dir, int 
         return {};
     }
 
-    char ts[20];
+    std::array<char, 20> ts{};
     {
         const std::time_t now = std::time(nullptr);
         std::tm tm{};
-        if (localtime_r(&now, &tm) == nullptr || std::strftime(ts, sizeof(ts), "%Y%m%d-%H%M%S", &tm) == 0) {
+        if (localtime_r(&now, &tm) == nullptr || std::strftime(ts.data(), ts.size(), "%Y%m%d-%H%M%S", &tm) == 0) {
             spdlog::warn("[backup] timestamp build failed");
             return {};
         }
     }
-    const std::string target = backup_dir + "/library-" + ts + ".db";
+    std::string target = backup_dir + "/library-" + ts.data() + ".db";
     // same-second rerun (tests, manual + scheduler race): VACUUM INTO fails on
     // an existing target, so overwrite is deliberate.
     std::filesystem::remove(target, ec);
 
     sqlite3* db = nullptr;
     if (sqlite3_open(impl_->path.c_str(), &db) != SQLITE_OK) {
-        if (db) {
+        if (db != nullptr) {
             sqlite3_close(db);
         }
         spdlog::warn("[backup] open {} failed", impl_->path);
@@ -49,7 +50,7 @@ std::string Store::maintenance_vacuum_backup(const std::string& backup_dir, int 
     //    snapshot below still happens this run.
     char* err = nullptr;
     if (sqlite3_exec(db, "VACUUM", nullptr, nullptr, &err) != SQLITE_OK) {
-        spdlog::warn("[backup] live VACUUM deferred: {}", err ? err : "?");
+        spdlog::warn("[backup] live VACUUM deferred: {}", err != nullptr ? err : "?");
         sqlite3_free(err);
     }
 
@@ -70,17 +71,15 @@ std::string Store::maintenance_vacuum_backup(const std::string& backup_dir, int 
     }
 
     // 3) prune: name embeds the timestamp, lexical sort == age order.
-    if (keep < 1) {
-        keep = 1;
-    }
+    keep = std::max(1, keep);
     std::vector<std::filesystem::path> snaps;
     for (const auto& it : std::filesystem::directory_iterator(backup_dir, ec)) {
-        if (!ec && it.is_regular_file() && it.path().filename().string().rfind("library-", 0) == 0 &&
+        if (!ec && it.is_regular_file() && it.path().filename().string().starts_with("library-") &&
             it.path().extension() == ".db") {
             snaps.push_back(it.path());
         }
     }
-    std::sort(snaps.begin(), snaps.end());
+    std::ranges::sort(snaps);
     const auto keep_n = static_cast<std::size_t>(keep);
     if (snaps.size() > keep_n) {
         // newest are the lexicographically largest: drop from the front
@@ -98,7 +97,7 @@ std::string Store::maintenance_vacuum_backup(const std::string& backup_dir, int 
 // cache_ttl intact; a busy/failing sweep just retries next tick.
 std::size_t Store::cache_prune_expired() {
     const store_detail::OpTrace _op{"cache_prune_expired"};
-    const std::int64_t horizon = static_cast<std::int64_t>(std::time(nullptr)) - 7 * 86400;
+    const std::int64_t horizon = static_cast<std::int64_t>(std::time(nullptr)) - (std::int64_t{7} * 86400);
     sqlite3* db = impl_->raw_db();
     if (db == nullptr) {
         return 0;

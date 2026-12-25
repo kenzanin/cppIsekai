@@ -11,6 +11,8 @@
 
 #include "plugin/host_codecs.hpp" // hex_decode + the optional convention
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
@@ -60,44 +62,46 @@ namespace detail {
 // right-shift with the 0xE1<<?? reduction entering at the top byte. The
 // mirrored left-shift form gives wrong tags against published vectors --
 // validated against GCM-spec TC4 (76fc6ece...) before landing here.
-inline void gmul(const uint8_t a[16], const uint8_t b[16], uint8_t out[16]) {
-    uint8_t z[16] = {};
-    uint8_t v[16];
-    std::memcpy(v, b, 16);
+using Block = std::array<uint8_t, 16>;
+
+inline void gmul(const Block& a, const Block& b, Block& out) {
+    Block z{};
+    Block v = b;
     for (int i = 0; i < 16; ++i) {
-        for (uint8_t mask = 0x80; mask != 0; mask >>= 1) {
-            if (a[i] & mask) {
+        for (unsigned mask = 0x80U; mask != 0U; mask >>= 1U) {
+            if ((static_cast<unsigned>(a[i]) & mask) != 0U) {
                 for (int k = 0; k < 16; ++k) {
-                    z[k] ^= v[k];
+                    z[k] = static_cast<uint8_t>(z[k] ^ v[k]);
                 }
             }
-            const auto carry = static_cast<bool>(v[15] & 1);
+            const auto carry = static_cast<bool>((static_cast<unsigned>(v[15]) & 1U) != 0U);
             for (int k = 15; k > 0; --k) {
-                v[k] = static_cast<uint8_t>((v[k] >> 1) | (v[k - 1] << 7));
+                v[k] = static_cast<uint8_t>((static_cast<unsigned>(v[k]) >> 1U) |
+                                              (static_cast<unsigned>(v[k - 1]) << 7U));
             }
-            v[0] = static_cast<uint8_t>((v[0] >> 1) ^ (carry ? 0xE1 : 0));
+            v[0] = static_cast<uint8_t>((static_cast<unsigned>(v[0]) >> 1U) ^ (carry ? 0xE1U : 0U));
         }
     }
-    std::memcpy(out, z, 16);
+    out = z;
 }
 
 // GHASH: y = y xor block; y *= H, over zero-padded data then the 16-byte
 // (64-bit bitlen A || 64-bit bitlen C) trailer appended by the caller.
-inline void ghash(const uint8_t h[16], const uint8_t* data, size_t len, uint8_t y[16]) {
+inline void ghash(const Block& h, const uint8_t* data, size_t len, Block& y) {
     for (size_t off = 0; off < len; off += 16) {
-        uint8_t block[16] = {};
+        Block block{};
         const size_t n = (len - off < 16) ? len - off : 16;
-        std::memcpy(block, data + off, n);
+        std::memcpy(block.data(), data + off, n);
         for (int k = 0; k < 16; ++k) {
-            y[k] ^= block[k];
+            y[k] = static_cast<uint8_t>(y[k] ^ block[k]);
         }
-        uint8_t tmp[16];
+        Block tmp{};
         gmul(y, h, tmp);
-        std::memcpy(y, tmp, 16);
+        y = tmp;
     }
 }
 
-inline void inc32(uint8_t ctr[16]) {
+inline void inc32(Block& ctr) {
     for (int i = 15; i >= 12; --i) {
         if (++ctr[i] != 0) {
             break;
@@ -106,19 +110,17 @@ inline void inc32(uint8_t ctr[16]) {
 }
 
 // XOR data with the CTR keystream starting at counter block j0.
-inline void ctr_xor(AES_ctx& ctx, const uint8_t j0[16], const std::string& in, std::string& out) {
-    uint8_t ctr[16];
-    std::memcpy(ctr, j0, 16);
+inline void ctr_xor(AES_ctx& ctx, const Block& j0, const std::string& in, std::string& out) {
+    Block ctr = j0;
     out.clear();
     out.reserve(in.size());
     for (size_t off = 0; off < in.size(); off += 16) {
         inc32(ctr);
-        uint8_t ks[16];
-        std::memcpy(ks, ctr, 16);
-        AES_ECB_encrypt(&ctx, ks);
+        Block ks = ctr;
+        AES_ECB_encrypt(&ctx, ks.data());
         const size_t n = (in.size() - off < 16) ? in.size() - off : 16;
         for (size_t k = 0; k < n; ++k) {
-            out.push_back(static_cast<char>(in[off + k] ^ ks[k]));
+            out.push_back(static_cast<char>(in[off + k] ^ static_cast<char>(ks[k])));
         }
     }
 }
@@ -144,25 +146,24 @@ inline std::optional<std::string> aes_gcm_decrypt(std::string_view iv_hex, std::
     AES_init_ctx(&ctx, reinterpret_cast<const uint8_t*>(key->data()));
 
     // H = Ek(0^128).
-    uint8_t h[16] = {};
-    AES_ECB_encrypt(&ctx, h);
+    detail::Block h{};
+    AES_ECB_encrypt(&ctx, h.data());
 
     // J0: 96-bit IV used verbatim with a fixed 1; otherwise GHASH-derived.
-    uint8_t j0[16];
+    detail::Block j0{};
     if (iv->size() == 12) {
-        std::memcpy(j0, iv->data(), 12);
+        std::memcpy(j0.data(), iv->data(), 12);
         j0[12] = 0;
         j0[13] = 0;
         j0[14] = 0;
         j0[15] = 1;
     } else {
-        std::memset(j0, 0, 16);
         std::string buf(reinterpret_cast<const char*>(iv->data()), iv->size());
-        buf.resize((iv->size() + 15) / 16 * 16 + 16, '\0'); // pad + len block slot
-        const uint64_t bits = static_cast<uint64_t>(iv->size()) * 8;
+        buf.resize((((iv->size() + 15) / 16) * 16) + 16, '\0'); // pad + len block slot
+        const uint64_t bits = static_cast<uint64_t>(iv->size()) * 8U;
         for (int k = 0; k < 8; ++k) {
             // trailer block = 0^64 || len: same shape as the tag's lenblk
-            buf[buf.size() - 8 + k] = static_cast<char>((bits >> (56 - 8 * k)) & 0xFF);
+            buf[buf.size() - 8 + k] = static_cast<char>((bits >> (56U - (8U * static_cast<unsigned>(k)))) & 0xFFU);
         }
         detail::ghash(h, reinterpret_cast<const uint8_t*>(buf.data()), buf.size(), j0);
     }
@@ -170,22 +171,21 @@ inline std::optional<std::string> aes_gcm_decrypt(std::string_view iv_hex, std::
     // Tag over AAD(empty)||CT: S = GHASH(CT||pad||len), T = Ek(J0) xor S.
     const size_t ct_len = ct->size();
     std::string gbuf;
-    gbuf.resize((ct_len + 15) / 16 * 16 + 16, '\0');
-    std::copy(ct->begin(), ct->end(), gbuf.begin());
-    const uint64_t bits = static_cast<uint64_t>(ct_len) * 8;
-    uint8_t lenblk[16] = {}; // len(A) = 0 (no aad), len(C) big-endian bits
+    gbuf.resize((((ct_len + 15) / 16) * 16) + 16, '\0');
+    std::ranges::copy(*ct, gbuf.begin());
+    const uint64_t bits = static_cast<uint64_t>(ct_len) * 8U;
+    detail::Block lenblk{}; // len(A) = 0 (no aad), len(C) big-endian bits
     for (int k = 0; k < 8; ++k) {
-        lenblk[15 - k] = static_cast<uint8_t>((bits >> (8 * k)) & 0xFF);
+        lenblk[15 - k] = static_cast<uint8_t>((bits >> (8U * static_cast<unsigned>(k))) & 0xFFU);
     }
-    std::copy(lenblk, lenblk + 16, gbuf.end() - 16);
-    uint8_t s[16] = {};
+    std::memcpy(gbuf.data() + gbuf.size() - 16, lenblk.data(), 16);
+    detail::Block s{};
     detail::ghash(h, reinterpret_cast<const uint8_t*>(gbuf.data()), gbuf.size(), s);
 
-    uint8_t expect[16];
-    std::memcpy(expect, j0, 16);
-    AES_ECB_encrypt(&ctx, expect);
+    detail::Block expect = j0;
+    AES_ECB_encrypt(&ctx, expect.data());
     for (int k = 0; k < 16; ++k) {
-        expect[k] ^= s[k];
+        expect[k] = static_cast<uint8_t>(expect[k] ^ s[k]);
         // uint8 compare: char sign-extends >=0x80 tag bytes on the != path
         if (expect[k] != static_cast<uint8_t>((*tag)[k])) {
             return std::nullopt; // unverified plaintext never leaves
@@ -218,11 +218,11 @@ inline std::optional<std::string> aes_gcm_encrypt(std::string_view iv_hex, std::
     AES_ctx ctx;
     AES_init_ctx(&ctx, reinterpret_cast<const uint8_t*>(key->data()));
 
-    uint8_t h[16] = {};
-    AES_ECB_encrypt(&ctx, h);
+    detail::Block h{};
+    AES_ECB_encrypt(&ctx, h.data());
 
-    uint8_t j0[16];
-    std::memcpy(j0, iv->data(), 12);
+    detail::Block j0{};
+    std::memcpy(j0.data(), iv->data(), 12);
     j0[12] = 0;
     j0[13] = 0;
     j0[14] = 0;
@@ -234,26 +234,25 @@ inline std::optional<std::string> aes_gcm_encrypt(std::string_view iv_hex, std::
 
     const size_t ct_len = ct.size();
     std::string gbuf;
-    gbuf.resize((ct_len + 15) / 16 * 16 + 16, '\0');
-    std::copy(ct.begin(), ct.end(), gbuf.begin());
-    const uint64_t bits = static_cast<uint64_t>(ct_len) * 8;
-    uint8_t lenblk[16] = {};
+    gbuf.resize((((ct_len + 15) / 16) * 16) + 16, '\0');
+    std::ranges::copy(ct, gbuf.begin());
+    const uint64_t bits = static_cast<uint64_t>(ct_len) * 8U;
+    detail::Block lenblk{};
     for (int k = 0; k < 8; ++k) {
-        lenblk[15 - k] = static_cast<uint8_t>((bits >> (8 * k)) & 0xFF);
+        lenblk[15 - k] = static_cast<uint8_t>((bits >> (8U * static_cast<unsigned>(k))) & 0xFFU);
     }
-    std::copy(lenblk, lenblk + 16, gbuf.end() - 16);
-    uint8_t s[16] = {};
+    std::memcpy(gbuf.data() + gbuf.size() - 16, lenblk.data(), 16);
+    detail::Block s{};
     detail::ghash(h, reinterpret_cast<const uint8_t*>(gbuf.data()), gbuf.size(), s);
 
-    uint8_t tag[16];
-    std::memcpy(tag, j0, 16);
-    AES_ECB_encrypt(&ctx, tag);
+    detail::Block tag = j0;
+    AES_ECB_encrypt(&ctx, tag.data());
     for (int k = 0; k < 16; ++k) {
-        tag[k] ^= s[k];
+        tag[k] = static_cast<uint8_t>(tag[k] ^ s[k]);
     }
 
     std::string out = std::move(ct);
-    out.append(reinterpret_cast<const char*>(tag), 16);
+    out.append(reinterpret_cast<const char*>(tag.data()), 16);
     return out;
 }
 
@@ -265,13 +264,13 @@ inline std::optional<std::string> aes_cbc_decrypt(std::string_view iv_hex, std::
     struct Evp {
         void* (*ctx_new)();
         void (*ctx_free)(void*);
-        const void* (*aes_cbc)(void);
+        const void* (*aes_cbc)();
         int (*init)(void*, const void*, void*, const unsigned char*, const unsigned char*);
         int (*update)(void*, unsigned char*, int*, const unsigned char*, int);
         int (*final)(void*, unsigned char*, int*);
         int (*padding)(void*, int);
     };
-    static const Evp* api = []() -> const Evp* {
+    static const Evp* api = [] -> const Evp* {
         void* h = dlopen("libcrypto.so.3", RTLD_LAZY | RTLD_LOCAL);
         if (h == nullptr) { h = dlopen("libcrypto.so", RTLD_LAZY | RTLD_LOCAL); }
         if (h == nullptr) { return nullptr; }
@@ -283,7 +282,8 @@ inline std::optional<std::string> aes_cbc_decrypt(std::string_view iv_hex, std::
         e->update = reinterpret_cast<decltype(Evp::update)>(dlsym(h, "EVP_DecryptUpdate"));
         e->final = reinterpret_cast<decltype(Evp::final)>(dlsym(h, "EVP_DecryptFinal_ex"));
         e->padding = reinterpret_cast<decltype(Evp::padding)>(dlsym(h, "EVP_CIPHER_CTX_set_padding"));
-        if (!e->ctx_new || !e->ctx_free || !e->aes_cbc || !e->init || !e->update || !e->final || !e->padding) {
+        if (e->ctx_new == nullptr || e->ctx_free == nullptr || e->aes_cbc == nullptr || e->init == nullptr ||
+            e->update == nullptr || e->final == nullptr || e->padding == nullptr) {
             return nullptr;
         }
         return e;
@@ -298,7 +298,8 @@ inline std::optional<std::string> aes_cbc_decrypt(std::string_view iv_hex, std::
     void* ctx = api->ctx_new();
     if (ctx == nullptr) { return std::nullopt; }
     std::string out(ct->size() + 16, '\0');
-    int n1 = 0, n2 = 0;
+    int n1 = 0;
+    int n2 = 0;
     const bool ok = api->init(ctx, api->aes_cbc(), nullptr,
                               reinterpret_cast<const unsigned char*>(key->data()),
                               reinterpret_cast<const unsigned char*>(iv->data())) == 1 &&
@@ -308,7 +309,7 @@ inline std::optional<std::string> aes_cbc_decrypt(std::string_view iv_hex, std::
                     api->final(ctx, reinterpret_cast<unsigned char*>(out.data()) + n1, &n2) == 1;
     api->ctx_free(ctx);
     if (!ok) { return std::nullopt; }
-    out.resize(static_cast<std::size_t>(n1 + n2));
+    out.resize(static_cast<std::size_t>(n1) + static_cast<std::size_t>(n2));
     return out;
 }
 

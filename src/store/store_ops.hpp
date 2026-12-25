@@ -71,7 +71,7 @@ inline std::string tid_str() {
 /// RAII scope over one Store operation: serializes it, names it, times it.
 class OpTrace {
 public:
-    explicit OpTrace(const char* op) : op_(op), t0_(std::chrono::steady_clock::now()), lock_() {
+    explicit OpTrace(const char* op) : op_(op), t0_(std::chrono::steady_clock::now()) {
         // api_cache_*/maintenance open their own sqlite handle (raw): they never
         // touch the shared ORM connection, so serializing them behind db_mutex
         // only added queue wait (store-contention C2). One mutex per handle
@@ -80,7 +80,7 @@ public:
                          std::strcmp(op_, "maintenance_vacuum_backup") == 0 ||
                          std::strcmp(op_, "cache_prune_expired") == 0;
         lock_ = std::unique_lock<std::recursive_mutex>(raw ? raw_db_mutex() : db_mutex());
-        std::lock_guard<std::mutex> lock(mutex());
+        std::scoped_lock lock(mutex());
         for (const auto& [tid, name, other_raw] : active()) {
             if (tid != std::this_thread::get_id()) {
                 const std::string msg = "store: overlapping access -- " + std::string(op_) + " (t" + tid_str() +
@@ -104,7 +104,7 @@ public:
         } else {
             spdlog::debug("store: {} {:.1f} ms (t{})", op_, ms, tid_str());
         }
-        std::lock_guard<std::mutex> lock(mutex());
+        std::scoped_lock lock(mutex());
         auto& a = active();
         for (std::size_t i = a.size(); i > 0; --i) {
             if (std::get<0>(a[i - 1]) == std::this_thread::get_id() && std::get<1>(a[i - 1]) == op_) {

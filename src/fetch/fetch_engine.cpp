@@ -1,3 +1,4 @@
+#include <glaze/glaze.hpp>
 #include "fetch/fetch_engine.hpp"
 
 #include <dlfcn.h>
@@ -16,7 +17,6 @@
 #include <utility>
 #include <vector>
 
-#include <glaze/glaze.hpp>
 #include <spdlog/spdlog.h>
 
 namespace fetch {

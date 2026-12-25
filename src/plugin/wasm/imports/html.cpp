@@ -14,14 +14,15 @@
 namespace plugin::wasm::imports {
 namespace {
 
-const void* html_call(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*, bool want_attr) {
+const void* html_call([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem, bool want_attr) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t html_off = arg_i32(args);
     const uint32_t html_len = arg_i32(args);
     const uint32_t sel_off = arg_i32(args);
     const uint32_t sel_len = arg_i32(args);
-    uint32_t attr_off = 0, attr_len = 0;
+    uint32_t attr_off = 0;
+    uint32_t attr_len = 0;
     if (want_attr) {
         attr_off = arg_i32(args);
         attr_len = arg_i32(args);
@@ -73,7 +74,7 @@ const void* host_html_attr(IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, vo
 
 // P8/P9: host.html.xpath(expr, html) -- values as a JSON string array (house
 // list convention); kBadPattern on xpath error, kNotFound on guest faults.
-const void* host_html_xpath(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_html_xpath([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t expr_off = arg_i32(args);

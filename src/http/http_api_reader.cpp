@@ -59,7 +59,8 @@ void register_reader(Ctx& c) {
                 return r;
             }
             const reader::Position pos{.chapter_id = chapter,
-                                       .page = static_cast<int>(std::max(1L, num_field(body, "page", 1)))};
+                                       .page = static_cast<int>(std::max(1L, num_field(body, "page", 1))),
+                                       };
 
             // reader-page 2.2: optional mode/direction -- absent keeps the stored
             // value (the same db hop stamps updated_at and stores the result).

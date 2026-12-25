@@ -2,11 +2,7 @@
 #include "store_busy.hpp"
 #include "store_internal.hpp"
 
-#include <algorithm>
-#include <cctype>
-#include <ctime>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -77,7 +73,8 @@ void Store::saved_dim_update(const std::string& plugin, const std::string& slug,
     }
     auto& e = rows[0];
     const int dim = static_cast<int>(std::to_underlying(StatusFlag::kDim));
-    e.status_flags = on ? e.status_flags | dim : e.status_flags & ~dim; // bit6 only, owned by this path
+    e.status_flags = on ? store_detail::flags_or(e.status_flags, dim)
+                        : store_detail::flags_apply(e.status_flags, 0, dim); // bit6 only, owned by this path
     impl_->storage.replace(e);
 }
 

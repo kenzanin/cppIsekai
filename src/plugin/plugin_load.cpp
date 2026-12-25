@@ -2,7 +2,6 @@
 #include "store/store.hpp"
 
 #include <filesystem>
-#include <functional>
 #include <spdlog/spdlog.h>
 
 namespace fs = std::filesystem;

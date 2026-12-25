@@ -1,3 +1,4 @@
+#include "view_tools.hpp"
 #include "app_state.hpp"
 #include "ui_style.hpp"
 #include "view_admin.hpp"
@@ -5,7 +6,6 @@
 #include "view_library.hpp"
 #include "view_reader.hpp"
 #include "view_search.hpp"
-#include "view_tools.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>

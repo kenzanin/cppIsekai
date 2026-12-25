@@ -12,7 +12,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_fs_read(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_fs_read([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1; // over the i32 return slot
     const uint32_t rel_off = arg_i32(args);
@@ -34,7 +34,7 @@ const void* host_fs_read(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) 
     return m3Err_none;
 }
 
-const void* host_storage_get(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_storage_get([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t key_off = arg_i32(args);
@@ -58,7 +58,7 @@ const void* host_storage_get(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, voi
     return m3Err_none;
 }
 
-const void* host_storage_set(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_storage_set([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     const uint32_t key_off = arg_i32(sp); // void import: no return slot
     const uint32_t key_len = arg_i32(sp);
@@ -76,7 +76,7 @@ const void* host_storage_set(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, voi
     return m3Err_none;
 }
 
-const void* host_plugin_param(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_plugin_param([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t key_off = arg_i32(args);

@@ -1,5 +1,5 @@
-#include "api_ctx.hpp"
 #include "enrich/enrich_internal.hpp"
+#include "api_ctx.hpp"
 
 namespace http::api {
 
@@ -40,8 +40,13 @@ void register_library_read(Ctx& c) {
             // library-ownership 3.2: derived upstream state drives the orphan
             // badge/filter; never stored, recomputed per request.
             const auto up = store.plugin_upstream(r.plugin);
-            row["state"] = up == Upstream::orphan ? "orphan"
-                            : (up == Upstream::offline ? "offline" : "live");
+            if (up == Upstream::orphan) {
+                row["state"] = "orphan";
+            } else if (up == Upstream::offline) {
+                row["state"] = "offline";
+            } else {
+                row["state"] = "live";
+            }
             row["last_read_at"] = static_cast<double>(r.last_read_at);
             row["updated_at"] = static_cast<double>(r.updated_at);
             // manga-detail-table 1.3: expose the materialized display columns (raw

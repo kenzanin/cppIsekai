@@ -1,8 +1,6 @@
-#include "plugin_internal.hpp"
 #include "store/store.hpp"
+#include "plugin_internal.hpp"
 
-#include <filesystem>
-#include <functional>
 #include <spdlog/spdlog.h>
 
 namespace fs = std::filesystem;

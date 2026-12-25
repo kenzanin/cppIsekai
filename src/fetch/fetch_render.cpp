@@ -1,12 +1,10 @@
+#include <spdlog/spdlog.h>
 #include "fetch/fetch.hpp"
 #include "fetch/fetch_render.hpp"
 
-#include <algorithm>
-#include <cctype>
 
 #include <cstdio>
 
-#include <spdlog/spdlog.h>
 
 namespace fetch {
 

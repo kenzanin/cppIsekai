@@ -25,7 +25,7 @@ inline constexpr std::size_t slug_dir_max = 40;
 /** \brief Longest prefix <= max that ends on a UTF-8 character boundary. */
 inline std::size_t capped_len(std::string_view s, std::size_t max) {
     std::size_t n = std::min(s.size(), max);
-    while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) {
+    while (n > 0 && n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0U) == 0x80U) {
         --n;
     }
     return n;

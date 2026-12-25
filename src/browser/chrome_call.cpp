@@ -1,16 +1,13 @@
+#include "cdp/CDP.hpp"
+#include <glaze/glaze.hpp>
 #include "browser/chrome.hpp"
 
-#include "cdp/CDP.hpp"
 #include "plugin/http_client.hpp" // cookie_jar_path: one owner for the plugin jar path
 
 #include "spdlog/spdlog.h"
 
 #include <chrono>
-#include <filesystem>
 #include <fstream>
-#include <glaze/glaze.hpp>
-#include <memory>
-#include <sstream>
 #include <string>
 #include <thread>
 

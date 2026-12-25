@@ -47,7 +47,7 @@ inline std::string trim(std::string_view raw) {
     size_t e = raw.size();
     while (e > b) {
         size_t start = e - 1;
-        while (start > b && (raw[start] & 0xC0) == 0x80) {
+        while (start > b && (static_cast<unsigned char>(raw[start]) & 0xC0U) == 0x80U) {
             --start;
         }
         const auto n = utf8proc_iterate(bytes + start, static_cast<utf8proc_ssize_t>(e - start), &cp);
@@ -64,11 +64,11 @@ inline std::string trim(std::string_view raw) {
 // ---------------------------------------------------------------------------
 
 inline std::string unescape(std::string_view str) {
-    if (str.find('&') == std::string_view::npos) {
+    if (!str.contains('&')) {
         return std::string(str); // no entity marker: no parse at all
     }
     std::string s{str};
-    for (int pass = 0; pass < 4 && s.find('&') != std::string::npos; ++pass) {
+    for (int pass = 0; pass < 4 && s.contains('&'); ++pass) {
         std::string next = detail::decode_pass(s);
         if (next == s) {
             break;

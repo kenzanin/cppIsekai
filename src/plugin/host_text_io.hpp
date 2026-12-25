@@ -29,7 +29,7 @@
 namespace plugin::host_text {
 
 inline std::string strip_html(std::string_view html) {
-    const std::string s{html};
+    std::string s{html};
     if (s.empty()) {
         return s;
     }
@@ -83,10 +83,8 @@ inline std::optional<std::string> json_blob(std::string_view text, std::string_v
             in_string = true;
         } else if (c == open) {
             ++depth;
-        } else if (c == closer) {
-            if (--depth == 0) {
-                return std::string(text.substr(start, i - start + 1));
-            }
+        } else if (c == closer && --depth == 0) {
+            return std::string(text.substr(start, i - start + 1));
         }
     }
     return std::nullopt;

@@ -1,15 +1,13 @@
+#include <spdlog/spdlog.h>
 #include "cache/cache.hpp"
 
-#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <utility>
 #include <vector>
 
 #include "cache/sha1.hpp"
 
-#include <spdlog/spdlog.h>
 
 #include "cache_internal.hpp"
 

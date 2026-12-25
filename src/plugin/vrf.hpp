@@ -6,6 +6,7 @@
  */
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -25,13 +26,13 @@ struct VrfStage {
 // the first invalid char, which cannot produce the validation error contract
 // the host tool needs, so decode is local and strict here.
 inline std::optional<std::string> vrf_b64_decode(const std::string& s) {
-    int8_t table[256];
-    for (signed char& i : table) {
+    std::array<int, 256> table{};
+    for (int& i : table) {
         i = -1;
     }
     const char* alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for (int i = 0; i < 64; ++i) {
-        table[static_cast<uint8_t>(alpha[i])] = static_cast<int8_t>(i);
+        table[static_cast<uint8_t>(alpha[i])] = i;
     }
 
     // validate (padding only trailing, max two)
@@ -57,11 +58,11 @@ inline std::optional<std::string> vrf_b64_decode(const std::string& s) {
         if (d < 0) {
             return std::nullopt;
         }
-        val = (val << 6) | static_cast<uint32_t>(d);
+        val = (val << 6U) | static_cast<uint32_t>(d);
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
-            out.push_back(static_cast<char>((val >> bits) & 0xFF));
+            out.push_back(static_cast<char>((val >> static_cast<unsigned>(bits)) & 0xFFU));
         }
     }
     return out;
@@ -70,19 +71,19 @@ inline std::optional<std::string> vrf_b64_decode(const std::string& s) {
 inline std::string vrf_b64url_encode(const std::string& in) {
     const char* alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     std::string out;
-    out.reserve((in.size() + 2) / 3 * 4);
+    out.reserve(((in.size() + 2) / 3) * 4);
     for (size_t i = 0; i < in.size(); i += 3) {
         const uint32_t a = static_cast<uint8_t>(in[i]);
         const uint32_t b = (i + 1 < in.size()) ? static_cast<uint8_t>(in[i + 1]) : 0;
         const uint32_t c = (i + 2 < in.size()) ? static_cast<uint8_t>(in[i + 2]) : 0;
-        const uint32_t n = (a << 16) | (b << 8) | c;
-        out.push_back(alpha[(n >> 18) & 0x3F]);
-        out.push_back(alpha[(n >> 12) & 0x3F]);
+        const uint32_t n = (a << 16U) | (b << 8U) | c;
+        out.push_back(alpha[(n >> 18U) & 0x3FU]);
+        out.push_back(alpha[(n >> 12U) & 0x3FU]);
         if (i + 1 < in.size()) {
-            out.push_back(alpha[(n >> 6) & 0x3F]);
+            out.push_back(alpha[(n >> 6U) & 0x3FU]);
         }
         if (i + 2 < in.size()) {
-            out.push_back(alpha[n & 0x3F]);
+            out.push_back(alpha[n & 0x3FU]);
         }
     }
     return out;
@@ -143,7 +144,9 @@ inline std::optional<std::string> vrf_sign(const std::string& api_path,
         const size_t klen = st.key.size();
         const auto& tbl = st.tbl;
         for (size_t i = 0; i < data.size(); ++i) {
-            const uint8_t x = static_cast<uint8_t>(data[i]) ^ static_cast<uint8_t>(st.key[i % klen]) ^ prev;
+            const auto x = static_cast<uint8_t>(
+                static_cast<unsigned>(static_cast<uint8_t>(data[i])) ^
+                static_cast<unsigned>(static_cast<uint8_t>(st.key[i % klen])) ^ static_cast<unsigned>(prev));
             prev = static_cast<uint8_t>(tbl[x]);
             out[i] = static_cast<char>(prev);
         }

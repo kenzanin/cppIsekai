@@ -13,7 +13,7 @@ namespace plugin::wasm::imports {
 
 // (tool_off,tool_len,args_off,args_len,out,cap) -> len; kNotFound covers
 // tool/RPC/transport failure, kTruncated on cap.
-const void* host_browser_call(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_browser_call([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t tool_off = arg_i32(args);

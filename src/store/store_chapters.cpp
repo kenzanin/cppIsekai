@@ -1,6 +1,7 @@
 #include "parse_num.hpp"
-#include "store.hpp"
 #include "store_busy.hpp"
+#include <spdlog/spdlog.h>
+#include "store.hpp"
 #include "store_internal.hpp"
 
 #include <cstdint>
@@ -13,7 +14,6 @@
 
 using namespace sqlite_orm;
 
-#include <spdlog/spdlog.h>
 
 // --- chapter-store (chapter-state): identity rows + per-chapter flag bitfield ---
 
@@ -23,8 +23,8 @@ namespace {
 // std::hash) so the plugin_state value compares after restarts. Covers id,
 // number, title, url -- the fields the upsert would rewrite.
 std::string chapters_fingerprint(const std::vector<ChapterSeed>& rows) {
-    std::uint64_t h = 1469598103934665603ull;
-    auto mix = [&h](unsigned char c) { h ^= c; h *= 1099511628211ull; };
+    std::uint64_t h = 1469598103934665603ULL;
+    auto mix = [&h](unsigned char c) { h ^= c; h *= 1099511628211ULL; };
     const auto mix_str = [&mix](const std::string& s, unsigned char sep) {
         for (char c : s) {
             mix(static_cast<unsigned char>(c));
@@ -130,7 +130,8 @@ int Store::chapters_upsert(const std::string& plugin, const std::string& slug,
                                       .release_at = r.release_at,
                                       .flags = 0,
                                       .read_max = 0,
-                                      .updated_at = now};
+                                      .updated_at = now,
+                                      };
         writes.push_back(std::move(e));
     }
     if (writes.empty()) {
@@ -184,7 +185,8 @@ std::vector<ChapterSeed> Store::chapters_list(const std::string& plugin, const s
                                           .title = c.title,
                                           .url = c.url,
                                           .release_at = c.release_at,
-                                          .flags = c.flags});
+                                          .flags = c.flags,
+                                          });
             }
             std::ranges::sort(out, {}, &ChapterSeed::number);
         }
@@ -201,7 +203,8 @@ std::vector<ChapterSeed> Store::chapters_list(const std::string& plugin, const s
                                   .title = r.title,
                                   .url = r.url,
                                   .release_at = r.release_at,
-                                  .flags = r.flags});
+                                  .flags = r.flags,
+                                  });
     }
     return out;
 }
@@ -223,10 +226,11 @@ std::vector<std::string> Store::chapter_pages_urls(const std::string& plugin, co
         }
         std::vector<std::string> out;
         for (const auto& [idx, url] : it->second.pages) {
-            if (static_cast<int>(out.size()) <= idx) {
-                out.resize(static_cast<std::size_t>(idx) + 1);
+            const auto i = static_cast<std::size_t>(idx);
+            if (out.size() <= i) {
+                out.resize(i + 1);
             }
-            out[static_cast<std::size_t>(idx)] = url;
+            out[i] = url;
         }
         return out;
     }
@@ -273,7 +277,8 @@ void Store::chapter_pages_replace(const std::string& plugin, const std::string& 
                                                   .slug = slug,
                                                   .chapter_id = chapter_id,
                                                   .idx = static_cast<int>(i),
-                                                  .url = urls[i]});
+                                                  .url = urls[i],
+                                                  });
     }
     tx.commit();
     // A re-parse can move the completion threshold under an already-recorded

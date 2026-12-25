@@ -2,7 +2,6 @@
 #include "wasm_internal.hpp"
 
 #include <cstring>
-#include <utility>
 
 namespace plugin::wasm {
 

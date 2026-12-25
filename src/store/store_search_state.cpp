@@ -1,10 +1,9 @@
-#include "store.hpp"
 #include "store_busy.hpp"
+#include "store.hpp"
 #include "store_internal.hpp"
 
 #include <ctime>
 #include <string>
-#include <string_view>
 #include <vector>
 
 using namespace sqlite_orm;
@@ -48,7 +47,8 @@ void Store::position_set(const ReaderPosition& pos) {
                                                         .mode = pos.mode,
                                                         .direction = pos.direction,
                                                         .zoom = pos.zoom,
-                                                        .updated_at = std::time(nullptr)};
+                                                        .updated_at = std::time(nullptr),
+                                                        };
         return;
     }
 
@@ -78,7 +78,8 @@ std::optional<ReaderPosition> Store::position_get(const std::string& plugin, con
                                   .mode = r.mode,
                                   .direction = r.direction,
                                   .zoom = r.zoom,
-                                  .updated_at = r.updated_at};
+                                  .updated_at = r.updated_at,
+                                  };
         }
         return std::nullopt;
     }
@@ -113,7 +114,8 @@ std::optional<ReaderPosition> Store::position_last() {
                               .mode = r.mode,
                               .direction = r.direction,
                               .zoom = r.zoom,
-                              .updated_at = r.updated_at};
+                              .updated_at = r.updated_at,
+                              };
     };
     std::optional<ReaderPosition> best;
     // ephemeral pairs race the SQL rows for the anchor: newest updated_at wins

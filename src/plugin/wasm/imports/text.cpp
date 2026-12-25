@@ -1,3 +1,4 @@
+#include "plugin/host_text.hpp"
 /** \file imports/text.cpp
  *  \brief env.text_* -- status normalization, chapter-number extraction,
  *  date->ISO (P2, host_text.hpp -- one core, six thin marshals; design D4).
@@ -5,7 +6,6 @@
 
 #include "host_imports.hpp"
 
-#include "plugin/host_text.hpp"
 
 #include <bit>
 #include <cstdint>
@@ -13,7 +13,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_text_normalize_status(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_normalize_status([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -34,7 +34,7 @@ const void* host_text_normalize_status(IM3Runtime, IM3ImportContext ctx, uint64_
     return m3Err_none;
 }
 
-const void* host_text_chapter_num(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_chapter_num([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -55,7 +55,7 @@ const void* host_text_chapter_num(IM3Runtime, IM3ImportContext ctx, uint64_t* sp
     return m3Err_none;
 }
 
-const void* host_text_date_to_iso(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_date_to_iso([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -77,7 +77,7 @@ const void* host_text_date_to_iso(IM3Runtime, IM3ImportContext ctx, uint64_t* sp
     return m3Err_none;
 }
 
-const void* host_text_trim(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_trim([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -98,7 +98,7 @@ const void* host_text_trim(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*
     return m3Err_none;
 }
 
-const void* host_text_unescape(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_unescape([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -119,7 +119,7 @@ const void* host_text_unescape(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, v
     return m3Err_none;
 }
 
-const void* host_text_clean(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_clean([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -140,7 +140,7 @@ const void* host_text_clean(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void
     return m3Err_none;
 }
 
-const void* host_text_strip_html(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_text_strip_html([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);

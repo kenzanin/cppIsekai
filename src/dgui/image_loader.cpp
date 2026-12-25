@@ -1,3 +1,4 @@
+#include <vips/vips.h>
 #include "image_loader.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -8,7 +9,6 @@
 // otherwise render as a broken cover.
 #include "cache/transcode.hpp"
 
-#include <vips/vips.h>
 
 #if defined(__has_include)
 #if __has_include(<webp/decode.h>)

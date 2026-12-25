@@ -1,9 +1,9 @@
+#include "assets/assets.hpp"
 #include "http.hpp"
 #include "http_routes.hpp"
 
 #include "assets_loader.hpp"
 
-#include "assets/assets.hpp"
 
 #include "core/img.hpp" // img_looks_image
 
@@ -12,7 +12,6 @@
 #include "reader/cover_worker.hpp"
 #include "reader/worker.hpp"
 
-#include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>

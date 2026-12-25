@@ -1,14 +1,13 @@
+#include <utf8proc.h>
 #include "store.hpp"
 #include "store_busy.hpp"
 #include "store_internal.hpp"
 
 #include <algorithm>
-#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 #include <sqlite3.h>
-#include <utf8proc.h>
 
 #include "store_dedup_internal.hpp"
 

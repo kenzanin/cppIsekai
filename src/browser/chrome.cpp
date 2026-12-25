@@ -1,16 +1,15 @@
+#include "cdp/CDP.hpp"
+#include <glaze/glaze.hpp>
 #include "browser/chrome.hpp"
 
 #include "browser/cloexec.hpp"
-#include "cdp/CDP.hpp"
 
 #include "spdlog/spdlog.h"
 
 #include <chrono>
-#include <glaze/glaze.hpp>
 #include <memory>
 #include <sstream>
 #include <string>
-#include <thread>
 
 namespace browser {
 

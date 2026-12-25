@@ -15,6 +15,7 @@
 #include <utf8proc.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -35,8 +36,9 @@ inline std::string format_date(std::chrono::system_clock::time_point tp) {
     const std::time_t t = std::chrono::system_clock::to_time_t(tp);
     std::tm tm{};
     gmtime_r(&t, &tm);
-    char out[16];
-    return std::string(out, std::strftime(out, sizeof out, "%Y-%m-%d", &tm));
+    std::array<char, 16> out{};
+    const auto n = std::strftime(out.data(), out.size(), "%Y-%m-%d", &tm);
+    return {out.data(), n};
 }
 
 } // namespace detail
@@ -63,7 +65,7 @@ inline std::optional<std::chrono::system_clock::time_point> parse_date(std::stri
     const auto now = std::chrono::system_clock::now();
 
     // --- unix seconds / milliseconds ----------------------------------------
-    const bool all_digits = std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    const bool all_digits = std::ranges::all_of(s, [](unsigned char c) { return std::isdigit(c) != 0; });
     if (all_digits) {
         const size_t len = s.size();
         if ((len >= 9 && len <= 11) || (len >= 12 && len <= 14)) {
@@ -81,7 +83,7 @@ inline std::optional<std::chrono::system_clock::time_point> parse_date(std::stri
     // --- relative phrases ----------------------------------------------------
     {
         std::string lower(s);
-        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+        std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (lower == "just now" || lower == "today" || lower == "moments ago") {
             return now;
         }
@@ -92,12 +94,12 @@ inline std::optional<std::chrono::system_clock::time_point> parse_date(std::stri
         rel_opts.set_case_sensitive(false);
         static const re2::RE2 kRel(R"((\d+)\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s+ago\b)",
                                    rel_opts);
-        re2::StringPiece m[3]; // whole, num, unit
-        if (kRel.Match(s, 0, s.size(), re2::RE2::UNANCHORED, m, 3)) {
+        std::array<re2::StringPiece, 3> m{}; // whole, num, unit
+        if (kRel.Match(s, 0, s.size(), re2::RE2::UNANCHORED, m.data(), 3)) {
             try {
                 const int64_t n = std::stoll(std::string(m[1].data(), m[1].size()));
                 std::string unit(m[2].data(), m[2].size());
-                std::transform(unit.begin(), unit.end(), unit.begin(), [](unsigned char c) { return std::tolower(c); });
+                std::ranges::transform(unit, unit.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
                 if (!unit.empty() && unit.back() == 's') {
                     unit.pop_back();
                 }
@@ -122,7 +124,7 @@ inline std::optional<std::chrono::system_clock::time_point> parse_date(std::stri
 
     // --- fixed layouts via strptime -------------------------------------------
     // The layouts the host knows; Go dateLayouts port.
-    static const char* kLayouts[] = {
+    static constexpr std::array<const char*, 13> kLayouts = {
         "%Y-%m-%dT%H:%M:%S",       // RFC3339 (no tz) / ISO 8601
         "%Y-%m-%d %H:%M:%S",       // space separator
         "%Y-%m-%d %H:%M",          // no seconds

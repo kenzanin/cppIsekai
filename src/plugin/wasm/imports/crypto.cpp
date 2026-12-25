@@ -12,7 +12,7 @@
 
 namespace plugin::wasm::imports {
 
-const void* host_crypto_sha256_hex(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_crypto_sha256_hex([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -33,7 +33,7 @@ const void* host_crypto_sha256_hex(IM3Runtime, IM3ImportContext ctx, uint64_t* s
     return m3Err_none;
 }
 
-const void* host_crypto_md5_hex(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_crypto_md5_hex([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t in_off = arg_i32(args);
@@ -54,7 +54,7 @@ const void* host_crypto_md5_hex(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, 
     return m3Err_none;
 }
 
-const void* host_crypto_hmac_sha256_hex(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_crypto_hmac_sha256_hex([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t data_off = arg_i32(args);
@@ -79,7 +79,7 @@ const void* host_crypto_hmac_sha256_hex(IM3Runtime, IM3ImportContext ctx, uint64
     return m3Err_none;
 }
 
-const void* host_crypto_aes_gcm_decrypt(IM3Runtime, IM3ImportContext ctx, uint64_t* sp, void*) {
+const void* host_crypto_aes_gcm_decrypt([[maybe_unused]] IM3Runtime rt, IM3ImportContext ctx, uint64_t* sp, [[maybe_unused]] void* mem) {
     auto& self = *static_cast<Instance*>(ctx->userdata);
     uint64_t* args = sp + 1;
     const uint32_t iv_off = arg_i32(args);

@@ -13,7 +13,7 @@
 #include <string>
 
 /** Constant TTL for the api_cache read model; ponytail: knob later. */
-inline constexpr std::int64_t kApiCacheTtl = 24 * 3600;
+inline constexpr std::int64_t kApiCacheTtl = std::int64_t{24} * 3600;
 
 /** \brief `ok` of an ABI envelope; anything but a literal true is a failure
  *  to serve. */

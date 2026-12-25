@@ -12,6 +12,7 @@
 #include <re2/re2.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -81,14 +82,16 @@ inline std::string normalize_status(std::string_view raw) {
         std::string_view needle;
         std::string_view canon;
     };
-    static constexpr Rule kRules[] = {
-        {"notyet", "Upcoming"},   {"ongoing", "Ongoing"},  {"releasing", "Ongoing"},
-        {"publishing", "Ongoing"}, {"complete", "Completed"}, {"finish", "Completed"},
-        {"hiatus", "Hiatus"},     {"onhold", "Hiatus"},    {"pause", "Hiatus"},
-        {"cancel", "Dropped"},    {"drop", "Dropped"},     {"upcoming", "Upcoming"},
+    static constexpr std::array kRules = {
+        Rule{.needle = "notyet", .canon = "Upcoming"},   Rule{.needle = "ongoing", .canon = "Ongoing"},
+        Rule{.needle = "releasing", .canon = "Ongoing"}, Rule{.needle = "publishing", .canon = "Ongoing"},
+        Rule{.needle = "complete", .canon = "Completed"}, Rule{.needle = "finish", .canon = "Completed"},
+        Rule{.needle = "hiatus", .canon = "Hiatus"},     Rule{.needle = "onhold", .canon = "Hiatus"},
+        Rule{.needle = "pause", .canon = "Hiatus"},      Rule{.needle = "cancel", .canon = "Dropped"},
+        Rule{.needle = "drop", .canon = "Dropped"},      Rule{.needle = "upcoming", .canon = "Upcoming"},
     };
     for (const auto& r : kRules) {
-        if (k.find(r.needle) != std::string::npos) {
+        if (k.contains(r.needle)) {
             return std::string(r.canon);
         }
     }
@@ -117,7 +120,7 @@ inline std::optional<double> chapter_num(std::string_view s) {
             return 0.0;
         }
         std::string tmp(sv);
-        std::replace(tmp.begin(), tmp.end(), ',', '.');
+        std::ranges::replace(tmp, ',', '.');
         try {
             return std::stod(tmp);
         } catch (...) {
@@ -129,8 +132,8 @@ inline std::optional<double> chapter_num(std::string_view s) {
 
     // 1) Number attached to a chapter word wins.
     {
-        re2::StringPiece groups[2]; // groups[0]=whole match, groups[1]=the number
-        if (kChapterMarker.Match(text, 0, text.size(), re2::RE2::UNANCHORED, groups, 2)) {
+        std::array<re2::StringPiece, 2> groups{}; // groups[0]=whole match, groups[1]=the number
+        if (kChapterMarker.Match(text, 0, text.size(), re2::RE2::UNANCHORED, groups.data(), 2)) {
             const auto& sp = groups[1];
             return parse_decimal(sp.data() != nullptr ? std::string_view(sp.data(), sp.size()) : std::string_view{});
         }
@@ -141,7 +144,7 @@ inline std::optional<double> chapter_num(std::string_view s) {
     {
         re2::StringPiece dummy;
         if (kVolumeOnly.Match(text, 0, text.size(), re2::RE2::UNANCHORED, &dummy, 1)) {
-            return 0.0f;
+            return 0.0F;
         }
     }
 

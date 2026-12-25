@@ -1,13 +1,12 @@
+#include "store_busy.hpp"
 // library-ownership: the ephemeral browse store. Pairs with no saved_manga row
 // keep their state here; a save promotes it, a restart discards it. Every
 // public entry is reached through the routed store methods — nothing outside
 // src/store writes to these structures.
 
 #include "store.hpp"
-#include "store_busy.hpp"
 #include "store_internal.hpp"
 
-#include <ctime>
 #include <utility>
 
 using namespace sqlite_orm;
@@ -38,14 +37,16 @@ void ephem_copy_chapters(StoreImpl& impl, const std::string& plugin, const std::
                                               .release_at = c.release_at,
                                               .flags = c.flags,
                                               .read_max = c.read_max,
-                                              .updated_at = c.updated_at};
+                                              .updated_at = c.updated_at,
+                                              };
         st.replace(row);
         for (const auto& [idx, url] : c.pages) {
             st.replace(store_detail::ChapterPageEntity{.plugin = plugin,
                                                        .slug = slug,
                                                        .chapter_id = id,
                                                        .idx = idx,
-                                                       .url = url});
+                                                       .url = url,
+                                                       });
         }
     }
 }
@@ -121,7 +122,7 @@ void Store::ephem_copy_into(const std::string& plugin, const std::string& slug) 
 }
 
 void Store::ephem_promote(const std::string& plugin, const std::string& slug) {
-    if (impl_->ephem.find(key_of(plugin, slug)) == impl_->ephem.end()) {
+    if (!impl_->ephem.contains(key_of(plugin, slug))) {
         return;
     }
     {

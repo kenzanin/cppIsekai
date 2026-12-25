@@ -1,5 +1,5 @@
-#include "api_ctx.hpp"
 #include "enrich/enrich_internal.hpp"
+#include "api_ctx.hpp"
 
 namespace http::api {
 
@@ -44,7 +44,7 @@ void register_library_write(Ctx& c) {
     // gone. Same wipe path as the single remove (rows + api_cache + images);
     // live/offline entries are untouched.
     CROW_ROUTE(app, "/api/library/purge-orphans")
-        .methods(crow::HTTPMethod::POST)([&]() -> crow::response {
+        .methods(crow::HTTPMethod::POST)([&] -> crow::response {
             const auto orphans = on_pool(db, [&] { return store.orphan_list(); });
             int purged = 0;
             for (const auto& [p, s] : orphans) {
@@ -85,7 +85,7 @@ void register_library_write(Ctx& c) {
             const auto bad = [](const std::string& msg) {
                 crow::json::wvalue out;
                 out["ok"] = false;
-                out["error"] = std::move(msg);
+                out["error"] = msg;
                 crow::response r{out};
                 r.set_header("Content-Type", "application/json");
                 return r;

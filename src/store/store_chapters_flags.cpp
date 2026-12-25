@@ -1,10 +1,10 @@
 #include "parse_num.hpp"
-#include "store.hpp"
 #include "store_busy.hpp"
+#include <spdlog/spdlog.h>
+#include "store.hpp"
 #include "store_internal.hpp"
 
 #include <cstdint>
-#include <cstdlib>
 #include <ctime>
 #include <map>
 #include <string>
@@ -12,7 +12,6 @@
 
 using namespace sqlite_orm;
 
-#include <spdlog/spdlog.h>
 
 
 std::map<std::string, int> Store::chapter_flags_apply(const std::string& plugin, const std::string& slug,
@@ -30,7 +29,7 @@ std::map<std::string, int> Store::chapter_flags_apply(const std::string& plugin,
                 if (!all && std::ranges::find(ids, id) == ids.end()) {
                     continue;
                 }
-                c.flags = (c.flags | set) & ~clear;
+                c.flags = store_detail::flags_apply(c.flags, set, clear);
                 c.updated_at = now;
                 out.emplace(id, c.flags);
             }
@@ -54,7 +53,7 @@ std::map<std::string, int> Store::chapter_flags_apply(const std::string& plugin,
     store_detail::TxGuard tx{st};
     st.begin_transaction();
     for (auto& e : rows) {
-        e.flags = (e.flags | set) & ~clear;
+        e.flags = store_detail::flags_apply(e.flags, set, clear);
         e.updated_at = now;
         st.update(e);
         out.emplace(e.chapter_id, e.flags);
@@ -151,13 +150,13 @@ int Store::chapter_read_max_bump(const std::string& plugin, const std::string& s
             return 0;
         }
         const int now = std::max(c->second.read_max, page);
-        if (now == c->second.read_max && (c->second.flags & std::to_underlying(ChapterFlag::kRead)) != 0) {
+        if (now == c->second.read_max && store_detail::has_flag(c->second.flags, std::to_underlying(ChapterFlag::kRead))) {
             return now;
         }
         c->second.read_max = now;
-        if ((c->second.flags & std::to_underlying(ChapterFlag::kRead)) == 0) {
+        if (!store_detail::has_flag(c->second.flags, std::to_underlying(ChapterFlag::kRead))) {
             if (const int total = static_cast<int>(c->second.pages.size()); total > 0 && now >= total) {
-                c->second.flags |= std::to_underlying(ChapterFlag::kRead);
+                c->second.flags = store_detail::flags_or(c->second.flags, std::to_underlying(ChapterFlag::kRead));
             }
         }
         c->second.updated_at = std::time(nullptr);
@@ -171,16 +170,16 @@ int Store::chapter_read_max_bump(const std::string& plugin, const std::string& s
     }
     auto& e = rows.front();
     const int now = std::max(e.read_max, page);
-    if (now == e.read_max && (e.flags & std::to_underlying(ChapterFlag::kRead)) != 0) {
+    if (now == e.read_max && store_detail::has_flag(e.flags, std::to_underlying(ChapterFlag::kRead))) {
         return now; // nothing to merge, already read
     }
     e.read_max = now;
     // chapter-store 3.3/D5: last page turned == read, no client flagging.
     // count==0 = pages never parsed; no threshold to reach yet.
     bool just_read = false;
-    if ((e.flags & std::to_underlying(ChapterFlag::kRead)) == 0) {
+    if (!store_detail::has_flag(e.flags, std::to_underlying(ChapterFlag::kRead))) {
         if (const int total = chapter_pages_count(plugin, slug, chapter_id); total > 0 && now >= total) {
-            e.flags |= std::to_underlying(ChapterFlag::kRead);
+            e.flags = store_detail::flags_or(e.flags, std::to_underlying(ChapterFlag::kRead));
             just_read = true;
         }
     }
@@ -194,7 +193,7 @@ int Store::chapter_read_max_bump(const std::string& plugin, const std::string& s
         const auto all_flags = chapter_flags_list(plugin, slug);
         int read = 0;
         for (const auto& [cid, f] : all_flags) {
-            if ((f & std::to_underlying(ChapterFlag::kRead)) != 0) {
+            if (store_detail::has_flag(f, std::to_underlying(ChapterFlag::kRead))) {
                 ++read;
             }
         }
@@ -217,8 +216,8 @@ int Store::chapter_pages_count(const std::string& plugin, const std::string& slu
         }
         return 0;
     }
-    return static_cast<int>(impl_->storage.count<store_detail::ChapterPageEntity>(
+    return impl_->storage.count<store_detail::ChapterPageEntity>(
         where(c(&store_detail::ChapterPageEntity::plugin) == plugin &&
               c(&store_detail::ChapterPageEntity::slug) == slug &&
-              c(&store_detail::ChapterPageEntity::chapter_id) == chapter_id)));
+              c(&store_detail::ChapterPageEntity::chapter_id) == chapter_id));
 }

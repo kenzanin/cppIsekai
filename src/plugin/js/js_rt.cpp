@@ -3,6 +3,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <array>
 #include <utility>
 
 namespace plugin::js {
@@ -90,8 +91,8 @@ wasm::RawReply invoke(Instance& inst, const std::string& envelope_json) {
     if (!JS_IsFunction(c, h)) {
         out.error = "no handle() defined"; // parity: the lua seam's wording
     } else {
-        JSValue args[] = {env};
-        ret = JS_Call(c, h, JS_UNDEFINED, 1, args);
+        std::array<JSValue, 1> args{env};
+        ret = JS_Call(c, h, JS_UNDEFINED, 1, args.data());
         if (JS_IsException(ret)) {
             out.error = "js: " + exception_msg(c);
         } else {
