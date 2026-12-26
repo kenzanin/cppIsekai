@@ -1155,6 +1155,16 @@ TEST_CASE("Store: chapters_list order + release_at round-trip/fingerprint (libra
         CHECK(store.chapters_list(plugin, slug)[0].release_at == "2026-05-05");
     }
 
+    SUBCASE("equal chapter number secondary-sorts by chapter_id") {
+        store.chapters_upsert(plugin, slug, {seed("ch6-2", 6, "2024-07-09"), seed("ch6-1", 6, "2024-06-26")});
+        const auto rows = store.chapters_list(plugin, slug);
+        REQUIRE(rows.size() == 2);
+        CHECK(rows[0].chapter_id == "ch6-1");
+        CHECK(rows[0].number == 6);
+        CHECK(rows[1].chapter_id == "ch6-2");
+        CHECK(rows[1].number == 6);
+    }
+
     SUBCASE("unknown pair is empty") {
         CHECK(store.chapters_list(plugin, "nope-" + run).empty());
     }

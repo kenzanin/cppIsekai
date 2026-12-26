@@ -188,13 +188,19 @@ std::vector<ChapterSeed> Store::chapters_list(const std::string& plugin, const s
                                           .flags = c.flags,
                                           });
             }
-            std::ranges::sort(out, {}, &ChapterSeed::number);
+            std::ranges::sort(out, [](const ChapterSeed& a, const ChapterSeed& b) {
+                if (a.number != b.number) {
+                    return a.number < b.number;
+                }
+                return a.chapter_id < b.chapter_id;
+            });
         }
         return out;
     }
     auto rows = impl_->storage.get_all<store_detail::ChapterEntity>(
         where(c(&store_detail::ChapterEntity::plugin) == plugin && c(&store_detail::ChapterEntity::slug) == slug),
-        order_by(&store_detail::ChapterEntity::number));
+        multi_order_by(order_by(&store_detail::ChapterEntity::number),
+                       order_by(&store_detail::ChapterEntity::chapter_id)));
     std::vector<ChapterSeed> out;
     out.reserve(rows.size());
     for (const auto& r : rows) {
