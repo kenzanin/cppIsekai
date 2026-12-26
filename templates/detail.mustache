@@ -24,7 +24,7 @@
         </template>
         <span x-show="pluginName" x-text="pluginName"></span>
         <span class="px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300 border border-amber-800" x-show="detail.is_novel" x-cloak>novel · no images</span>
-        <span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300" x-show="detail.status && detail.status !== 'unknown' && !(detail.status_flags & 60)" x-text="detail.status"></span>
+        <span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300" x-show="detail.status && detail.status !== 'unknown' && !(detail.status_flags & 188)" x-text="detail.status"></span>
         <span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400" x-show="detail.release_at" x-text="fmtDate(detail.release_at)"></span>
         <span class="px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-300 border border-emerald-800" x-show="cached">cached</span>
         <span class="px-2 py-0.5 rounded-full bg-red-900/40 text-red-300 border border-red-800 inline-flex items-center gap-1" x-show="detail.status_flags & 1" title="New"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 8h20l-8-3z"/></svg></span>
@@ -33,6 +33,7 @@
         <span class="px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-800" x-show="detail.status_flags & 8" title="Hiatus"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg></span>
         <span class="px-2 py-0.5 rounded-full bg-rose-900/40 text-rose-300 border border-rose-800" x-show="detail.status_flags & 16" title="Canceled"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
         <span class="px-2 py-0.5 rounded-full bg-violet-900/40 text-violet-300 border border-violet-800" x-show="detail.status_flags & 32" title="Completed"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12.5 2 2L16 9"/></svg></span>
+        <span class="px-2 py-0.5 rounded-full bg-indigo-900/40 text-indigo-300 border border-indigo-800" x-show="detail.status_flags & 128" title="Upcoming"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
         <span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700" x-show="detail.status_flags & 64">Dim</span>
       </div>
       <div class="flex flex-wrap gap-1.5 mb-3" x-show="detail.tags && detail.tags.length" x-cloak>

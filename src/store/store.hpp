@@ -45,6 +45,7 @@ enum class StatusFlag : std::uint8_t {
     kCanceled = 1U << 4U,  // category: source status folds "canceled"/"cancelled"
     kCompleted = 1U << 5U, // category: source status folds "completed"
     kDim = 1U << 6U,       // is_dim: user toggled dim+blur on the entry
+    kUpcoming = 1U << 7U,  // category: source status folds "upcoming"
 };
 
 /** Per-chapter state bitfield on chapters.flags (chapter-state D1; same

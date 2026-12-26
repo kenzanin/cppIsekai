@@ -326,6 +326,9 @@ inline unsigned status_category_mask(std::string_view status) {
     if (low == "completed") {
         return static_cast<unsigned>(std::to_underlying(StatusFlag::kCompleted));
     }
+    if (low == "upcoming" || low.find("upcoming") != std::string::npos) {
+        return static_cast<unsigned>(std::to_underlying(StatusFlag::kUpcoming));
+    }
     return 0;
 }
 

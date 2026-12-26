@@ -124,7 +124,8 @@ crow::json::wvalue home_context(Store& store, BS::thread_pool<>& db, const crow:
             ++stat_ongoing;
         } else if (has_bit(m, StatusFlag::kCompleted)) {
             ++stat_complete;
-        } else if (!has_bit(m, StatusFlag::kHiatus) && !has_bit(m, StatusFlag::kCanceled)) {
+        } else if (!has_bit(m, StatusFlag::kHiatus) && !has_bit(m, StatusFlag::kCanceled) &&
+                   !has_bit(m, StatusFlag::kUpcoming)) {
             ++stat_unknown;
         }
     }
