@@ -1034,6 +1034,59 @@ TEST_CASE("Store: read_max master progress + bump threshold (library-promote-on-
     }
 }
 
+TEST_CASE("Store: chapter sort_key ordering (chapter-sort-key)") {
+    Store store("test_store.db");
+    const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::string plugin = "md", slug = "sk-" + run;
+
+    SUBCASE("plugin sort_key determines order (6-1 before 6-2)") {
+        store.chapters_upsert(plugin, slug, {
+            ChapterSeed{"ch-6-2", 6.0, "Chapter 6-2", "u2", "", 0, "006-002"},
+            ChapterSeed{"ch-6-1", 6.0, "Chapter 6-1", "u1", "", 0, "006-001"},
+        });
+        const auto rows = store.chapters_list(plugin, slug);
+        REQUIRE(rows.size() == 2);
+        CHECK(rows[0].chapter_id == "ch-6-1");
+        CHECK(rows[1].chapter_id == "ch-6-2");
+    }
+
+    SUBCASE("empty sort_key falls back to number + chapter_id") {
+        store.chapters_upsert(plugin, slug, {
+            ChapterSeed{"b", 2.0, "Ch 2", "u2", "", 0, ""},
+            ChapterSeed{"a", 1.0, "Ch 1", "u1", "", 0, ""},
+        });
+        const auto rows = store.chapters_list(plugin, slug);
+        REQUIRE(rows.size() == 2);
+        CHECK(rows[0].chapter_id == "a");
+        CHECK(rows[1].chapter_id == "b");
+    }
+
+    SUBCASE("mixed: sort_key chapters first, then number+chapter_id fallback") {
+        store.chapters_upsert(plugin, slug, {
+            ChapterSeed{"no-key-b", 2.0, "NoKey 2", "u2", "", 0, ""},
+            ChapterSeed{"with-key", 6.0, "WithKey", "u1", "", 0, "001-001"},
+            ChapterSeed{"no-key-a", 1.0, "NoKey 1", "u0", "", 0, ""},
+        });
+        const auto rows = store.chapters_list(plugin, slug);
+        REQUIRE(rows.size() == 3);
+        CHECK(rows[0].chapter_id == "with-key");
+        CHECK(rows[1].chapter_id == "no-key-a");
+        CHECK(rows[2].chapter_id == "no-key-b");
+    }
+
+    SUBCASE("sort_key change triggers fingerprint change (re-sync)") {
+        store.chapters_upsert(plugin, slug, {
+            ChapterSeed{"c1", 1.0, "Ch 1", "u1", "", 0, "old-key"},
+        });
+        const auto fp1 = store.pair_chapters_fp_get(plugin, slug);
+        store.chapters_upsert(plugin, slug, {
+            ChapterSeed{"c1", 1.0, "Ch 1", "u1", "", 0, "new-key"},
+        });
+        const auto fp2 = store.pair_chapters_fp_get(plugin, slug);
+        CHECK(fp1 != fp2);
+    }
+}
+
 TEST_CASE("Store: reader-side read flip rolls read_ch + Done up (no detail open needed)") {
     Store store("test_store.db");
     const auto run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());

@@ -1,0 +1,1 @@
+Plugin-determined chapter sort order via `sort_key` field. Host stops overriding plugin order with host-side `number` + `chapter_id` secondary sort; instead it sorts by plugin-provided `sort_key` when present, falling back to `number` + `chapter_id` only when `sort_key` is absent (old data / plugins that don't emit it).
