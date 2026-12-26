@@ -78,6 +78,17 @@ Store::Store(const std::string& path) : impl_(std::make_unique<StoreImpl>(path))
                          nullptr);
             sqlite3_close(db);
         }
+        bool has_sort_key = false;
+        for (const auto& c : cols) {
+            has_sort_key = has_sort_key || c.name == "sort_key";
+        }
+        if (!has_sort_key) {
+            sqlite3* db = nullptr;
+            sqlite3_open(path.c_str(), &db);
+            sqlite3_exec(db, "ALTER TABLE chapters ADD COLUMN sort_key TEXT NOT NULL DEFAULT ''", nullptr, nullptr,
+                         nullptr);
+            sqlite3_close(db);
+        }
         // library-promote-on-save 4.4: the host/skip|read|total chapter shadows
         // are retired -- flags/read_max on the master row are the single truth.
         // Backfill read progress once from the shadows, then drop the keys;

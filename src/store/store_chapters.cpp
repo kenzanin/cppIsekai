@@ -34,6 +34,7 @@ std::string chapters_fingerprint(const std::vector<ChapterSeed>& rows) {
     for (const auto& r : rows) {
         mix_str(r.chapter_id, 0x1f);
         mix_str(std::to_string(r.number), 0x1f);
+        mix_str(r.sort_key, 0x1b);
         mix_str(r.title, 0x1e);
         mix_str(r.url, 0x1d);
         mix_str(r.release_at, 0x1c);
@@ -42,6 +43,23 @@ std::string chapters_fingerprint(const std::vector<ChapterSeed>& rows) {
 }
 
 } // namespace
+
+// Plugin-determined chapter order: sort_key when present (non-empty), else number + chapter_id.
+// Keeps plugin intent (e.g. 6-1 before 6-2) instead of host-side number collisions.
+static bool chapter_sort_less(const ChapterSeed& a, const ChapterSeed& b) {
+    bool a_has = !a.sort_key.empty();
+    bool b_has = !b.sort_key.empty();
+    if (a_has != b_has) {
+        return a_has; // chapters with sort_key sort before those without
+    }
+    if (a_has) {
+        return a.sort_key < b.sort_key;
+    }
+    if (a.number != b.number) {
+        return a.number < b.number;
+    }
+    return a.chapter_id < b.chapter_id;
+}
 
 int Store::chapters_upsert(const std::string& plugin, const std::string& slug,
                             const std::vector<ChapterSeed>& rows) {
@@ -72,6 +90,7 @@ int Store::chapters_upsert(const std::string& plugin, const std::string& slug,
             (void)fresh;
             c.chapter_id = r.chapter_id;
             c.number = r.number;
+            c.sort_key = r.sort_key;
             c.title = r.title;
             c.url = r.url;
             c.release_at = r.release_at;
@@ -114,6 +133,7 @@ int Store::chapters_upsert(const std::string& plugin, const std::string& slug,
         if (auto it = known.find(r.chapter_id); it != known.end()) {
             auto e = it->second; // flags ride through untouched
             e.number = r.number;
+            e.sort_key = r.sort_key;
             e.title = r.title;
             e.url = r.url;
             e.release_at = r.release_at;
@@ -131,6 +151,7 @@ int Store::chapters_upsert(const std::string& plugin, const std::string& slug,
                                       .flags = 0,
                                       .read_max = 0,
                                       .updated_at = now,
+                                      .sort_key = r.sort_key,
                                       };
         writes.push_back(std::move(e));
     }
@@ -186,32 +207,29 @@ std::vector<ChapterSeed> Store::chapters_list(const std::string& plugin, const s
                                           .url = c.url,
                                           .release_at = c.release_at,
                                           .flags = c.flags,
+                                          .sort_key = c.sort_key,
                                           });
             }
-            std::ranges::sort(out, [](const ChapterSeed& a, const ChapterSeed& b) {
-                if (a.number != b.number) {
-                    return a.number < b.number;
-                }
-                return a.chapter_id < b.chapter_id;
-            });
+            // sort_key first when present (plugin-determined order); fall back to number + chapter_id
+            std::ranges::sort(out, chapter_sort_less);
         }
         return out;
     }
     auto rows = impl_->storage.get_all<store_detail::ChapterEntity>(
-        where(c(&store_detail::ChapterEntity::plugin) == plugin && c(&store_detail::ChapterEntity::slug) == slug),
-        multi_order_by(order_by(&store_detail::ChapterEntity::number),
-                       order_by(&store_detail::ChapterEntity::chapter_id)));
+        where(c(&store_detail::ChapterEntity::plugin) == plugin && c(&store_detail::ChapterEntity::slug) == slug));
     std::vector<ChapterSeed> out;
     out.reserve(rows.size());
     for (const auto& r : rows) {
         out.push_back(ChapterSeed{.chapter_id = r.chapter_id,
                                   .number = r.number,
+                                  .sort_key = r.sort_key,
                                   .title = r.title,
                                   .url = r.url,
                                   .release_at = r.release_at,
                                   .flags = r.flags,
                                   });
     }
+    std::ranges::sort(out, chapter_sort_less);
     return out;
 }
 
