@@ -175,7 +175,7 @@ TEST_CASE("templates: detail badges are gated on their status_flags bit") {
     crow::mustache::set_base(CPPISEKAI_TEMPLATES_DIR);
     const std::string got = crow::mustache::load("detail.mustache").render(active("library")).dump();
 
-    const std::pair<const char*, int> text_badges[] = {{"New", 1}, {"Dim", 64}};
+    const std::pair<const char*, int> text_badges[] = {{"Dim", 64}};
     for (const auto& [label, bit] : text_badges) {
         const std::string gate = "x-show=\"detail.status_flags & " + std::to_string(bit) + "\"";
         const auto at = got.find(">" + std::string(label) + "</span>");
@@ -187,7 +187,7 @@ TEST_CASE("templates: detail badges are gated on their status_flags bit") {
     }
     // status chips changed to icon-only badges (title tooltip names the state)
     const std::pair<const char*, int> icon_badges[] = {
-        {"Done", 2}, {"Ongoing", 4}, {"Hiatus", 8}, {"Canceled", 16}, {"Completed", 32},
+        {"New", 1}, {"Done", 2}, {"Ongoing", 4}, {"Hiatus", 8}, {"Canceled", 16}, {"Completed", 32},
     };
     for (const auto& [label, bit] : icon_badges) {
         const std::string gate = "x-show=\"detail.status_flags & " + std::to_string(bit) + "\"";
@@ -233,10 +233,16 @@ TEST_CASE("templates: card badge reads stored status_flags bits") {
     CHECK(done.find("dataset.total") == std::string::npos);
     CHECK(done.find("dataset.update") == std::string::npos);
 
-    const std::string upd = open_tag("New");
-    CHECK(upd.find("x-show") != std::string::npos);
-    CHECK(upd.find(".news") != std::string::npos);   // gated by the stored bit0
-    CHECK(upd.find("dataset.update") == std::string::npos);
+    // locate New badge by title tooltip (icon-only, no text label)
+    const auto new_at = got.find(R"(title="New")");
+    REQUIRE(new_at != std::string::npos);
+    const auto new_start = got.rfind("<span", new_at);
+    REQUIRE(new_start != std::string::npos);
+    const std::string new_badge = got.substr(new_start, new_at - new_start);
+    CHECK(new_badge.find("x-show") != std::string::npos); // span matched
+    CHECK(new_badge.find(".news") != std::string::npos);   // gated by the stored bit0
+    CHECK(got.find(">New</span>") == std::string::npos); // no text label left
+    CHECK(new_badge.find("dataset.update") == std::string::npos);
 
     // the row carries the bitfield the grid reads.
     CHECK(got.find("data-status-flags=") != std::string::npos);
