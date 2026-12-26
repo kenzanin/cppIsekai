@@ -26,7 +26,10 @@ return function(params)
       name = clean(d.name),
       cover = d.image or "",
       description = clean(d.description),
-      status = host.text.normalize_status(clean(d.status)),
+      -- mangade's /view API always returns status="Completed" (verified unreliable: ongoing,
+      -- still-updating and brand-new titles all report Completed). Store "unknown" instead so
+      -- pinned entries stay in the autoupdate schedule (it skips status LIKE '%complete%').
+      status = "unknown",
       tags = (type(d.genre_names) == "string" and split_names(d.genre_names)) or names(d.genres),
       genres = names(d.genres),
       release_at = epoch(d.published_date),
