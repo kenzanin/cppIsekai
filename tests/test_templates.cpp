@@ -175,10 +175,8 @@ TEST_CASE("templates: detail badges are gated on their status_flags bit") {
     crow::mustache::set_base(CPPISEKAI_TEMPLATES_DIR);
     const std::string got = crow::mustache::load("detail.mustache").render(active("library")).dump();
 
-    const std::pair<const char*, int> badges[] = {
-        {"New", 1}, {"Done", 2}, {"Ongoing", 4}, {"Hiatus", 8}, {"Canceled", 16}, {"Completed", 32}, {"Dim", 64},
-    };
-    for (const auto& [label, bit] : badges) {
+    const std::pair<const char*, int> text_badges[] = {{"New", 1}, {"Dim", 64}};
+    for (const auto& [label, bit] : text_badges) {
         const std::string gate = "x-show=\"detail.status_flags & " + std::to_string(bit) + "\"";
         const auto at = got.find(">" + std::string(label) + "</span>");
         REQUIRE(at != std::string::npos);
@@ -186,6 +184,20 @@ TEST_CASE("templates: detail badges are gated on their status_flags bit") {
         REQUIRE(start != std::string::npos);
         const std::string span = got.substr(start, at - start);
         CHECK(span.find(gate) != std::string::npos);
+    }
+    // status chips changed to icon-only badges (title tooltip names the state)
+    const std::pair<const char*, int> icon_badges[] = {
+        {"Done", 2}, {"Ongoing", 4}, {"Hiatus", 8}, {"Canceled", 16}, {"Completed", 32},
+    };
+    for (const auto& [label, bit] : icon_badges) {
+        const std::string gate = "x-show=\"detail.status_flags & " + std::to_string(bit) + "\"";
+        const auto at = got.find(std::string("title=\"") + label + "\"");
+        REQUIRE(at != std::string::npos);
+        const auto start = got.rfind("<span", at);
+        REQUIRE(start != std::string::npos);
+        const std::string span = got.substr(start, at - start);
+        CHECK(span.find(gate) != std::string::npos);
+        CHECK(got.find(">" + std::string(label) + "</span>") == std::string::npos);
     }
     // the dead progressPct/isDone reference is gone
     CHECK(got.find("progressPct") == std::string::npos);
@@ -208,9 +220,15 @@ TEST_CASE("templates: card badge reads stored status_flags bits") {
         return start == std::string::npos ? std::string() : got.substr(start, at - start);
     };
 
-    const std::string done = open_tag("Done");
+    // Done is now an icon badge: locate it by its title tooltip.
+    const auto done_at = got.find(R"(title="Done")");
+    REQUIRE(done_at != std::string::npos);
+    const auto done_start = got.rfind("<span", done_at);
+    REQUIRE(done_start != std::string::npos);
+    const std::string done = got.substr(done_start, done_at - done_start);
     CHECK(done.find("x-show") != std::string::npos); // span matched, not a degenerate
     CHECK(done.find(".done") != std::string::npos);    // gated by the stored bit1
+    CHECK(got.find(">Done</span>") == std::string::npos); // no text label left
     CHECK(done.find("dataset.read") == std::string::npos);  // no client-side arithmetic
     CHECK(done.find("dataset.total") == std::string::npos);
     CHECK(done.find("dataset.update") == std::string::npos);

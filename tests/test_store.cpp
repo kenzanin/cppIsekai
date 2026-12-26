@@ -651,6 +651,12 @@ TEST_CASE("Store: update_candidates per-plugin cap, ordering, backoff exclusion 
     for (int i = 0; i < 30; ++i) save("Flame", "f" + std::to_string(i), 0);
     save("Flame", "f_wellread", 5); // was excluded by read_ch <= 1; now eligible
     save("Flame", "f_unpinned", 0, false); // pinned-only: never a candidate
+    { // web status Complete: auto-update never targets finished titles
+        SavedManga m;
+        m.plugin = "Flame"; m.slug = "f_complete"; m.name = "f_complete"; m.cover = "";
+        m.read_ch = 0; m.pinned = true; m.status = "Completed";
+        store.save_manga(m);
+    }
 
     SUBCASE("cap 10 per plugin: 2 plugins -> 20") {
         auto c = store.update_candidates(now, 10);
@@ -681,6 +687,16 @@ TEST_CASE("Store: update_candidates per-plugin cap, ordering, backoff exclusion 
         for (const auto& a : c)
             if (a.plugin == "Asura") { ++asura_seen; CHECK(a.slug != "a0"); CHECK(a.slug != "a1"); }
         CHECK(asura_seen == 2);
+    }
+    SUBCASE("completed web status excluded, ongoing kept") {
+        for (const auto& a : store.update_candidates(now, 100)) {
+            CHECK(a.slug != "f_complete");
+            CHECK(a.slug != "f_unpinned");
+        }
+        bool found = false;
+        for (const auto& a : store.update_candidates(now, 100))
+            if (a.slug == "f_wellread") found = true;
+        CHECK(found); // empty status -> still eligible
     }
     SUBCASE("backed-off title excluded") {
         store.upsert_update_attempt("Asura", "a0", "error", "boom"); // backoff_until = now + 2h

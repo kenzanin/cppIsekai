@@ -71,7 +71,7 @@ std::vector<UpdateAttempt> Store::update_candidates(std::int64_t now, int per_pl
                       "                 ORDER BY (a.last_attempt_at IS NULL) DESC, a.last_attempt_at ASC) AS rn "
                       "      FROM saved_manga s LEFT JOIN update_attempts a "
                       "           ON a.plugin = s.plugin AND a.slug = s.slug "
-                      "      WHERE s.pinned = 1 AND (a.backoff_until IS NULL OR a.backoff_until <= ?) "
+                      "      WHERE s.pinned = 1 AND (s.status IS NULL OR s.status NOT LIKE '%complete%') AND (a.backoff_until IS NULL OR a.backoff_until <= ?) "
                       "        AND EXISTS(SELECT 1 FROM plugin p WHERE p.plugin_id = s.plugin AND p.enabled = 1)) "
                       "WHERE rn <= ? ORDER BY plugin, (last_attempt_at IS NULL) DESC, last_attempt_at ASC";
     sqlite3_stmt* stmt = nullptr;

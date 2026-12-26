@@ -1,9 +1,14 @@
 {{>top.mustache}}
 <div id="migrate-root" x-data="migratePage" x-init="boot()"
      data-plugin="{{plugin}}" data-slug="{{slug}}" data-name="{{name}}"
-     data-altkeys="{{altkeys}}" data-src-ch="{{src_ch}}" data-src-read="{{src_read}}">
-  <div class="flex items-center justify-between mb-4">
-    <div class="min-w-0">
+     data-altkeys="{{altkeys}}" data-src-ch="{{src_ch}}" data-src-read="{{src_read}}"
+     data-cover="{{cover}}">
+  <div class="flex items-center gap-3 mb-4">
+    <img x-show="srcCover" x-cloak
+         :src="'/cache/img?url='+encodeURIComponent(srcCover)+'&cover=1&plugin='+encodeURIComponent(plugin)+'&slug='+encodeURIComponent(slug)"
+         class="w-14 h-20 sm:w-16 sm:h-24 object-contain rounded bg-zinc-900 border border-zinc-800 shrink-0"
+         @error="srcCover=''" alt="">
+    <div class="min-w-0 flex-1">
       <h1 class="text-xl font-semibold truncate" x-text="name"></h1>
       <p class="text-sm text-zinc-400">Migrate source &middot; now on <span class="text-zinc-300" x-text="srcPluginName"></span> &middot; <span x-text="srcRead"></span>/<span x-text="srcCh"></span> ch read</p>
     </div>
@@ -86,7 +91,7 @@ function migratePage() {
   // would leave the entity literal (script content is not entity-decoded).
   const seed = document.getElementById('migrate-root').dataset;
   return {
-    plugin: seed.plugin, slug: seed.slug, name: seed.name || '',
+    plugin: seed.plugin, slug: seed.slug, name: seed.name || '', srcCover: seed.cover || '',
     keys: (seed.altkeys || '').split(',').filter(Boolean),
     srcCh: +seed.srcCh, srcRead: +seed.srcRead,
     plugins: [], sel: {}, q: '', results: [], page: 1, pageSize: 12,
@@ -106,12 +111,19 @@ function migratePage() {
     go(p) { if (p >= 1 && p <= this.pages) { this.page = p; this.loadCh() } },
     norm(s) { return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '') },
     async boot() {
+      this.loadSrcCover()
       const j = await (await fetch('/api/plugins')).json()
       this.plugins = (j.plugins || []).filter(p => p.enabled && p.key && p.key !== this.plugin)
       // default: none selected — the caller picks the target source(s) explicitly.
       // Selecting everything fans out to every site and floods the picker with
       // loose fuzzy matches (incl. the guest-language example plugins).
       if (this.name) this.q = this.name
+    },
+    async loadSrcCover() { // resolve live cover when the saved row has none (existing plugins)
+      try {
+        const j = await (await fetch(`/api/detail/${encodeURIComponent(this.plugin)}/${encodeURIComponent(this.slug)}`)).json()
+        if (j && j.ok && j.data && j.data.cover) this.srcCover = j.data.cover
+      } catch { /* keep saved cover */ }
     },
     async run() {
       if (!this.q.trim() || !this.selected.length) return

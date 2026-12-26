@@ -104,6 +104,7 @@ void register_pages_library(crow::SimpleApp& app, Store& store, BS::thread_pool<
         ctx["plugin"] = plugin;
         ctx["slug"] = slug;
         ctx["name"] = row->name;
+        ctx["cover"] = row->cover;
         ctx["src_ch"] = row->total_ch;
         ctx["src_read"] = row->read_ch;
         // exact-badge corpus: normalized name + alt titles, comma-joined (the

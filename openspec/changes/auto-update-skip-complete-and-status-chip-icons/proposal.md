@@ -1,0 +1,1 @@
+Auto-update scheduler skips manga whose stored web status is Complete; library card/detail status chips (Pin/Done/Ongoing/Hiatus/Canceled/Completed) become inline SVG icon badges with tooltips instead of text labels, since the words are too long when several stack on small covers.
