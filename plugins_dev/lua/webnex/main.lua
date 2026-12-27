@@ -1,20 +1,34 @@
 -- Webnex (webnex.cc): Next.js app-router site, fully server-rendered HTML and
--- no Cloudflare. The RSC flight payload in <script> repeats the same text but
--- with every quote escaped, so the class="..."-shaped regexes below can only
--- match the DOM. Chapters are paged 50 at a time on the detail page
--- (?page=N#chapters), one row per group upload (same number, different group)
--- -> dedupe by number. Page images come from /read/<manga>-<chapter>/pages,
--- which answers only a browser session standing on that chapter's reader page
--- (reader cookie plus a server-side "opened" record); a plain fetch 403s even
--- with the cookies, so the list is fetched in-page from the daemon's browser.
--- No genres capability: the browse taxonomy is client-rendered, the site
--- exposes no list endpoint, and it ignores genre params anyway (`?genre[0]=`
--- and `?tags=` both return the plain first browse page). Envelope { ok, data |
--- error }.
+-- no Cloudflare (cf_clearance is minted by the browser on first visit). The RSC
+-- flight payload in <script> repeats the same text but with every quote escaped,
+-- so the class="..."-shaped regexes below can only match the DOM. Chapters are
+-- paged 50 at a time on the detail page (?page=N#chapters), one row per group
+-- upload (same number, different group) -> dedupe by number.
+--
+-- Page images come from /read/<manga>-<chapter>/pages, which only returns
+-- real URLs after the chapter is "opened" via a Next.js Server Action POST:
+--   POST /read/<cid>  header: next-action: <40-char hex>
+--   body: ["<uploadId>", "<group>", false]   (open the chapter)
+--   body: ["<uploadId>", "<group>"]          (confirm, returns chapter list)
+-- The two next-action IDs are stable server action references (observed across
+-- multiple chapters and redeploys in the HAR). The POST must run inside the
+-- browser session (has cf_clearance + wnx_reader_v3 cookies), so pages() uses
+-- host.browser.call("goto" + "evaluate") with synchronous XHR.
+--
+-- Content rating filter: browse supports ?rating=<level> with levels
+-- safe / suggestive / erotica / pornographic (from SeriesRatingsProvider).
+-- Envelope { ok, data | error }.
 local SITE = "https://webnex.cc"
 local UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 local SITE_PAGE = 36 -- cover-grid cards per browse page
 local MAXPAGES = 40   -- ponytail: 2000 chapters; raise if a series outgrows it
+
+-- Next.js Server Action IDs for /read/<cid> (observed stable in HAR captures).
+local NEXT_ACTION_OPEN    = "70699248731563328c16d20debdc70300f42dfae4e"
+local NEXT_ACTION_CONFIRM = "60f517b833fca7f3c409773fd682afd0028dc4dee5"
+
+-- Content rating levels supported by webnex browse filter.
+local RATING_LEVELS = { safe = true, suggestive = true, erotica = true, pornographic = true }
 
 local function find1(s, pattern)
   return host.re2.capture(pattern, tostring(s or ""))
@@ -79,6 +93,10 @@ end
 
 local function search(p)
   local q = strip(p.q or p.query or p.title or p.name or "")
+  local rating = tostring(p.rating or "")
+  if rating ~= "" and not RATING_LEVELS[rating] then
+    rating = ""
+  end
   local page = math.max(1, tonumber(p.page) or 1)
   local limit = math.max(1, tonumber(p.limit) or SITE_PAGE)
   -- The host asks for a (page, limit) slice while the site pages by 36, so the
@@ -89,6 +107,9 @@ local function search(p)
     local url = SITE .. "/browse?page=" .. string.format("%d", sp)
     if q ~= "" then
       url = url .. "&q=" .. host.url_encode(q)
+    end
+    if rating ~= "" then
+      url = url .. "&rating=" .. rating
     end
     local body, err = html(url)
     if not body then
@@ -228,34 +249,114 @@ local function chapters(p)
   return { ok = true, data = dedupe(rows) }
 end
 
+-- Pages: open the chapter in the browser (Next.js Server Action), then read
+-- image URLs from the rendered DOM. The /read/<cid>/pages endpoint returns
+-- encrypted RSC payload, so images are extracted from <img> tags after the
+-- page renders them client-side.
 local function pages(p)
   local cid = tostring(p.id or p.ch_id or p.chapter or "")
   if not cid:match("^[%w%-_]+$") then
     return { ok = false, error = "webnex: missing or bad chapter id" }
   end
+
+  -- Step 1: load the reader page so the browser session has cf_clearance + wnx_reader_v3
   if not host.browser.call("goto", { url = SITE .. "/read/" .. cid }) then
     return { ok = false, error = "webnex: browser goto failed for " .. cid }
   end
-  local body = host.browser.call("evaluate", {
-    script = "fetch('/read/" .. cid .. "/pages').then(r => r.text())",
-  })
-  local okj, doc = pcall(json.decode, tostring(body or ""))
-  if not okj or type(doc) ~= "table" then
-    return { ok = false, error = "webnex: invalid pages JSON for " .. cid }
+
+  -- Step 2: wait for the page to hydrate (reader container present)
+  if not host.browser.call("wait", { expression = "document.querySelector('.reader') || document.querySelector('img') || !!window.__NEXT_DATA__", timeout_ms = 15000 }) then
+    -- Not fatal: continue to the POST step anyway
   end
+
+  -- Step 3: open the chapter via Next.js Server Action POST (inside browser session)
+  local script = string.format([[
+    (function() {
+      var html = document.documentElement.innerHTML;
+      var m = html.match(/chapter-[A-Za-z0-9_-]+/);
+      var uploadId = m ? m[0] : null;
+      if (!uploadId) return JSON.stringify({pages: [], msg: 'no upload id found'});
+      var gm = html.match(/"group":"([^"]+)"/) || html.match(/"uploader":"([^"]+)"/);
+      var group = gm ? gm[1] : "";
+
+      function post(action, body) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/read/%s', false);
+        xhr.setRequestHeader('next-action', action);
+        xhr.setRequestHeader('accept', 'text/x-component');
+        xhr.setRequestHeader('content-type', 'text/plain;charset=UTF-8');
+        xhr.send(JSON.stringify(body));
+        return xhr.responseText;
+      }
+
+      var r1 = post('%s', [uploadId, group, false]);
+      var r2 = post('%s', [uploadId, group]);
+      return JSON.stringify({ok: true, r1: String(r1).slice(0,100), r2: String(r2).slice(0,100)});
+    })()
+  ]], cid, NEXT_ACTION_OPEN, NEXT_ACTION_CONFIRM, cid)
+
+  local result = host.browser.call("evaluate", { script = script })
+  if not result or result == "" then
+    return { ok = false, error = "webnex: browser evaluate returned empty for " .. cid }
+  end
+
+  local okj, doc = pcall(json.decode, result)
+  if not okj or type(doc) ~= "table" or not doc.ok then
+    return { ok = false, error = "webnex: server action failed for " .. cid .. ": " .. tostring(result) }
+  end
+
+  -- Step 4: wait for images to render, then extract src attributes
+  if not host.browser.call("wait", { expression = "document.querySelectorAll('img[src]').length > 0", timeout_ms = 10000 }) then
+    return { ok = false, error = "webnex: no images rendered for " .. cid }
+  end
+
+  local extract = string.format([[
+    (function() {
+      var imgs = document.querySelectorAll('img[src]');
+      var out = [];
+      for (var i = 0; i < imgs.length; i++) {
+        var src = imgs[i].src;
+        if (src && src.startsWith('http')) out.push(src);
+      }
+      return JSON.stringify({pages: out});
+    })()
+  ]])
+
+  result = host.browser.call("evaluate", { script = extract })
+  if not result or result == "" then
+    return { ok = false, error = "webnex: image extract failed for " .. cid }
+  end
+
+  okj, doc = pcall(json.decode, result)
+  if not okj or type(doc) ~= "table" or type(doc.pages) ~= "table" then
+    return { ok = false, error = "webnex: invalid image JSON for " .. cid .. ": " .. tostring(result) }
+  end
+
   local out = {}
-  for _, u in ipairs(doc.pages or {}) do
+  for _, u in ipairs(doc.pages) do
     if type(u) == "string" and u ~= "" then
-      out[#out + 1] = abs(u)
+      out[#out + 1] = u
     end
   end
   if #out == 0 then
-    return { ok = false, error = "webnex: no page images for " .. cid }
+    return { ok = false, error = "webnex: no page images found in DOM for " .. cid }
   end
   return { ok = true, data = out }
 end
 
-local M = { search = search, detail = detail, chapters = chapters, pages = pages }
+local M = {
+  search = search,
+  detail = detail,
+  chapters = chapters,
+  pages = pages,
+  -- Test-only helpers: parse HTML directly, no network.
+  cards = function(p) return { ok = true, data = cards(p.html or p.text or "") } end,
+  badge_facts = function(p)
+    local status, year = badge_facts(p.html or p.text or "")
+    return { ok = true, data = { status = status, year = year } }
+  end,
+  chapters_of = function(p) return { ok = true, data = ch_rows(p.html or p.text or "") } end,
+}
 function handle(req)
   local fn = M[req.method]
   if not fn then

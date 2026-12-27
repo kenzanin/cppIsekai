@@ -1793,15 +1793,6 @@ TEST_CASE("webnex: cover cards, badge facts, and group-upload dedupe") {
     CHECK(chapters.find("\"number\":47") < chapters.find("\"number\":47.5"));
     CHECK(chapters.find("\"release_at\":1792") != std::string::npos); // 2026-10-18 UTC
 
-    // Pages JSON: relative /api/image/ entries resolve against the site, the
-    // absolute images.webnex.cc ones pass through unchanged.
-    const std::string pages = call("pages_of", "text",
-        "{\"pages\":[\"/api/image/official/AQAA/x/001.webp\","
-        "\"https://images.webnex.cc/catalog/v1/chapter-pages/dc/dcf9.jpg\"]}");
-    CHECK(pages.find("\"https://webnex.cc/api/image/official/AQAA/x/001.webp\"") != std::string::npos);
-    CHECK(pages.find("\"https://images.webnex.cc/catalog/v1/chapter-pages/dc/dcf9.jpg\"") != std::string::npos);
-    CHECK(host.call("webnex", "pages_of", "{\"text\":\"not json\"}")
-              .find("\"ok\":false") != std::string::npos);
 
     std::error_code ec;
     std::filesystem::remove("test_webnex.db", ec);
