@@ -1,0 +1,26 @@
+{
+  "api": 1,
+  "contract_version": 1,
+  "runtime": "lua",
+  "id": "nyraxmanga",
+  "name": "Nyrax Manga",
+  "version": "1.0.0",
+  "site_url": "https://nyraxmanga.com",
+  "website": "https://nyraxmanga.com",
+  "verify_url": "https://nyraxmanga.com",
+  "logo": "logo.png",
+  "image_referer": "https://nyraxmanga.com/",
+  "thumb_ratio": 0.7,
+  "capabilities": [
+    "search",
+    "detail",
+    "chapters",
+    "pages",
+    "genres"
+  ],
+  "image_profile": "chrome150",
+  "image_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+  "params": {
+    "site_url": "https://nyraxmanga.com"
+  }
+}
