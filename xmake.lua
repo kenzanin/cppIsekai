@@ -38,16 +38,16 @@ local TP = "third_party"
 -- is no link-time engine choice.
 
 -- shared source groups
-local STORE_SRC = os.files("src/store/**.cpp")
-local CACHE_SRC = os.files("src/cache/**.cpp")
-local ENRICH_SRC = os.files("src/enrich_core/**.cpp")
+local STORE_SRC = os.files("src/core/store/**.cpp")
+local CACHE_SRC = os.files("src/core/cache/**.cpp")
+local ENRICH_SRC = os.files("src/core/enrich_core/**.cpp")
 -- enrich_source*.cpp calls Host::enrich (daemon-only), so the http tests link the rest.
 local ENRICH_TEST_SRC = {}
 for _, f in ipairs(ENRICH_SRC) do
     if not (f:endswith("enrich_source.cpp") or f:endswith("enrich_source_retry.cpp")) then table.insert(ENRICH_TEST_SRC, f) end
 end
-local PLUGIN_SRC = table.join(os.files("src/plugin/**.cpp"), {"src/browser/chrome.cpp", "src/browser/chrome_call.cpp"})
-local FETCH_SRC = os.files("src/fetch/*.cpp")
+local PLUGIN_SRC = table.join(os.files("src/core/plugin/**.cpp"), {"src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp"})
+local FETCH_SRC = os.files("src/core/fetch/*.cpp")
 
 -- system shared libs via pkg-config; the rest pinned from xrepo (locked in xmake-requires.lock)
 add_requires("pkgconfig::vips", {system = true})
@@ -234,8 +234,7 @@ target("cppisekai_core")
     set_kind("static")
     set_warnings("all", "extra")
     set_languages("c++23")
-    add_files({"src/store/**.cpp", "src/cache/**.cpp", "src/fetch/*.cpp", "src/plugin/**.cpp", "src/browser/*.cpp",
-        "src/reader/*.cpp", "src/enrich_core/**.cpp", "src/update/*.cpp", "src/core/**.cpp"})
+    add_files({"src/core/**.cpp"})
     add_includedirs("src", {public = true})
     add_deps("wasm3", "tiny-aes256", "cdp-cpp")
     add_packages("pkgconfig::vips", "pkgconfig::libwebp")
@@ -246,7 +245,7 @@ target_end()
 
 --- daemon ---
 cxx_bin("cppIsekai", {
-    files = {"src/**.cpp|dgui/**.cpp|dgui2/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
+    files = {"src/main.cpp", "src/transport/http/**.cpp", TP .. "/traypp/tray/src/core/*.cpp", TP .. "/traypp/tray/src/core/linux/*.cpp", TP .. "/traypp/tray/src/components/*.cpp"},
     incs = {"src", TP .. "/traypp/tray/include"},
     deps = {"cppisekai_core"},
     pkgs = {"vips"},
@@ -257,10 +256,10 @@ cxx_bin("cppIsekai", {
 
 --- desktop gui (isolated, opt-in: needs GLFW/GL/X11, useless on a headless box) ---
 cxx_bin("cppIsekai-dgui", {
-    -- "|" excludes are relative to the glob root (src/dgui): tests live next
+    -- "|" excludes are relative to the glob root (src/ui/dgui): tests live next
     -- to the code but never link into the app binary (they have their own main).
-    files = {"src/dgui/**.cpp|tests/**.cpp"},
-    incs = {"src/dgui", "src"},
+    files = {"src/ui/dgui/**.cpp|tests/**.cpp"},
+    incs = {"src/ui/dgui", "src"},
     pkgs = {"vips"}, -- avif/jxl decode; the same lib the cache transcodes with
     reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
     default = false, -- `xmake -y` stays headless; build with `xmake build cppIsekai-dgui`
@@ -268,7 +267,7 @@ cxx_bin("cppIsekai-dgui", {
 
 -- --- tests (doctest, system package; `xmake test` runs all) ---
 cxx_bin("test_fetch", {
-    files = {"tests/test_fetch.cpp", FETCH_SRC, "src/browser/chrome.cpp", "src/browser/chrome_call.cpp"},
+    files = {"tests/test_fetch.cpp", FETCH_SRC, "src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp"},
     incs = {"src"},
     deps = {"cdp-cpp"},
     reqs = {"glaze", "spdlog"},
@@ -346,7 +345,7 @@ cxx_bin("test_config", {
 })
 
 cxx_bin("test_assets", {
-    files = {"tests/test_assets.cpp", "src/assets/assets.cpp"},
+    files = {"tests/test_assets.cpp", "src/core/assets/assets.cpp"},
     incs = {"src"},
     reqs = {"crow", "libzippp", "spdlog"},
     test = true,
@@ -397,7 +396,7 @@ cxx_bin("test_position", {
 })
 
 cxx_bin("test_window", {
-    files = {"tests/test_window.cpp", "src/reader/window.cpp"},
+    files = {"tests/test_window.cpp", "src/core/reader/window.cpp"},
     incs = {"src"},
     test = true,
 })
@@ -429,7 +428,7 @@ cxx_bin("test_templates", {
 
 cxx_bin("test_routes", {
     files = {"tests/test_routes.cpp"},
-    defs = {'CPPISEKAI_HTTP_DIR="$(projectdir)/src/http"'},
+    defs = {'CPPISEKAI_HTTP_DIR="$(projectdir)/src/transport/http"'},
     test = true,
 })
 
@@ -447,8 +446,8 @@ cxx_bin("test_gridjs", {
 })
 
 cxx_bin("test_dgui", {
-    files = {"src/dgui/tests/test_dgui.cpp", "src/dgui/image_loader.cpp", "src/dgui/view_search.cpp"},
-    incs = {"src/dgui", "src"},
+    files = {"src/ui/dgui/tests/test_dgui.cpp", "src/ui/dgui/image_loader.cpp", "src/ui/dgui/view_search.cpp"},
+    incs = {"src/ui/dgui", "src"},
     pkgs = {"vips"}, -- avif/jxl decode tests run against the real libvips
 
     reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
@@ -460,8 +459,8 @@ cxx_bin("test_dgui", {
 -- WebView2 on Windows; its own header body is old-C++, so it is included as a
 -- system header (-isystem) to keep the zero-warning gate on our code only.
 cxx_bin("cppIsekai-dgui2", {
-    files = {"src/dgui2/**.cpp|tests/**.cpp"}, -- "|" excludes are relative to the glob root
-    incs = {"src/dgui2", "@" .. TP .. "/webview/include"},
+    files = {"src/ui/dgui2/**.cpp|tests/**.cpp"}, -- "|" excludes are relative to the glob root
+    incs = {"src/ui/dgui2", "@" .. TP .. "/webview/include"},
     pkgconfig = {"webkit2gtk-4.1", "gtk+-3.0"},
     langs = "c++20", -- ponytail: webview 0.12's header does not compile as C++23 (clang); drop when upstream does
     default = false,
@@ -469,8 +468,8 @@ cxx_bin("cppIsekai-dgui2", {
 
 -- Pure URL helper of the webview shell; the shell itself needs a display.
 cxx_bin("test_dgui2", {
-    files = {"src/dgui2/tests/test_dgui2.cpp"},
-    incs = {"src/dgui2"},
+    files = {"src/ui/dgui2/tests/test_dgui2.cpp"},
+    incs = {"src/ui/dgui2"},
     test = true,
 })
 

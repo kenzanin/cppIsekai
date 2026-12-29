@@ -1,6 +1,6 @@
 #include "core/export_cbz.hpp"
 
-#include "cache/slug.hpp"
+#include "core/cache/slug.hpp"
 
 #include <algorithm>
 #include <libzippp/libzippp.h>

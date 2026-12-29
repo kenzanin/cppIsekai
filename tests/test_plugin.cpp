@@ -1,18 +1,18 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "fetch/fetch_engine.hpp"
-#include "log/log.hpp"
-#include "http/crow_log.hpp"
+#include "core/fetch/fetch_engine.hpp"
+#include "core/log/log.hpp"
+#include "transport/http/crow_log.hpp"
 #include "core/stale.hpp"
-#include "plugin/http_client.hpp"
-#include "plugin/plugin.hpp"
-#include "plugin/host_codecs.hpp"
-#include "plugin/host_crypto.hpp"
-#include "plugin/host_text.hpp"
-#include "plugin/host_xpath.hpp"
-#include "plugin/htmltext.hpp"
-#include "store/store.hpp"
+#include "core/plugin/http_client.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/plugin/host_codecs.hpp"
+#include "core/plugin/host_crypto.hpp"
+#include "core/plugin/host_text.hpp"
+#include "core/plugin/host_xpath.hpp"
+#include "core/plugin/htmltext.hpp"
+#include "core/store/store.hpp"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>

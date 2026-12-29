@@ -14,7 +14,7 @@
 #include <thread>
 
 #include "core/stale.hpp"
-#include "store/store.hpp"
+#include "core/store/store.hpp"
 
 namespace fs = std::filesystem;
 

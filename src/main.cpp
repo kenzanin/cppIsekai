@@ -1,6 +1,6 @@
 #include "main.hpp"
-#include "assets/assets.hpp"
-#include "fetch/fetch_engine.hpp"
+#include "core/assets/assets.hpp"
+#include "core/fetch/fetch_engine.hpp"
 #include "tray.hpp"
 
 int main(int argc, char** argv) {

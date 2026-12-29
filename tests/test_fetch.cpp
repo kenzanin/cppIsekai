@@ -1,11 +1,11 @@
 // fetch-gate unit tests: pure helpers only -- no live sockets (D6 regression).
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "browser/chrome.hpp"
-#include "browser/cloexec.hpp"
-#include "fetch/fetch.hpp"
-#include "fetch/fetch_engine.hpp"
-#include "plugin/fetch_defaults.hpp"
-#include "plugin/http_client.hpp" // checked_profile: manifest pin -> engine profile
+#include "core/browser/chrome.hpp"
+#include "core/browser/cloexec.hpp"
+#include "core/fetch/fetch.hpp"
+#include "core/fetch/fetch_engine.hpp"
+#include "core/plugin/fetch_defaults.hpp"
+#include "core/plugin/http_client.hpp" // checked_profile: manifest pin -> engine profile
 
 #include <doctest/doctest.h>
 #include <spdlog/spdlog.h>

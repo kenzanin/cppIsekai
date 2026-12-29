@@ -11,7 +11,7 @@
 #include <crow/json.h>
 #include <crow/mustache.h>
 
-#include "plugin/url_codec.hpp"
+#include "core/plugin/url_codec.hpp"
 
 namespace {
 

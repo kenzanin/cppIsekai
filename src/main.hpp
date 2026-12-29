@@ -1,14 +1,14 @@
 #pragma once
 
-#include "cache/slug.hpp"
-#include "config/config.hpp"
-#include "http/http.hpp"
-#include "http/crow_log.hpp"
-#include "browser/chrome.hpp"
-#include "log/log.hpp"
-#include "plugin/plugin.hpp"
-#include "store/store.hpp"
-#include "update/scheduler.hpp"
+#include "core/cache/slug.hpp"
+#include "core/config/config.hpp"
+#include "transport/http/http.hpp"
+#include "transport/http/crow_log.hpp"
+#include "core/browser/chrome.hpp"
+#include "core/log/log.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/store/store.hpp"
+#include "core/update/scheduler.hpp"
 
 #include <CLI/CLI.hpp> // system 2.7.2: flag parsing
 #include <BS_thread_pool.hpp>

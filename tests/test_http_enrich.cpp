@@ -9,10 +9,10 @@
 #include <filesystem>
 #include <string>
 
-#include "enrich/enrich_internal.hpp"
-#include "http/http_routes.hpp"
+#include "core/enrich/enrich_internal.hpp"
+#include "transport/http/http_routes.hpp"
 #include "core/stale.hpp"
-#include "store/store.hpp"
+#include "core/store/store.hpp"
 
 #include <spdlog/sinks/base_sink.h>
 #include <spdlog/spdlog.h>

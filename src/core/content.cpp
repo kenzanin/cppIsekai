@@ -1,7 +1,7 @@
 #include "core/content.hpp"
 
-#include "cache/chapter_key.hpp"
-#include "cache/slug.hpp"
+#include "core/cache/chapter_key.hpp"
+#include "core/cache/slug.hpp"
 
 #include <filesystem>
 

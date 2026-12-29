@@ -20,7 +20,7 @@
 
 #include <optional>
 
-#include "cache/chapter_key.hpp"
+#include "core/cache/chapter_key.hpp"
 
 namespace http::api {
 

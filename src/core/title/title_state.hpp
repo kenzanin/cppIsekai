@@ -9,11 +9,11 @@
 #include "core/envelope.hpp"
 #include "core/pool.hpp"
 
-#include "enrich_core/enrich.hpp" // chosen overlay + detail write-through (same core layer)
+#include "core/enrich_core/enrich.hpp" // chosen overlay + detail write-through (same core layer)
 
-#include "plugin/host_text_status.hpp" // status vocabulary is host-owned
-#include "plugin/plugin.hpp"
-#include "store/store.hpp"
+#include "core/plugin/host_text_status.hpp" // status vocabulary is host-owned
+#include "core/plugin/plugin.hpp"
+#include "core/store/store.hpp"
 
 #include <spdlog/spdlog.h>
 

@@ -4,7 +4,7 @@
  *  \brief Core ABI-envelope helpers: parse a plugin envelope, read its `data`,
  *  and key the api_cache. Transport-independent (no crow). */
 
-#include "cache/sha1.hpp"
+#include "core/cache/sha1.hpp"
 
 #include <glaze/glaze.hpp>
 

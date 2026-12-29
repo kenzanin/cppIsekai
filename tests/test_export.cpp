@@ -8,7 +8,7 @@
 
 #include "core/export_cbz.hpp"
 
-#include "cache/slug.hpp"
+#include "core/cache/slug.hpp"
 
 namespace fs = std::filesystem;
 

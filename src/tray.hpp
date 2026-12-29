@@ -19,8 +19,8 @@
 
 #include <spdlog/spdlog.h>
 
-#include "assets/assets.hpp"
-#include "config/config.hpp"
+#include "core/assets/assets.hpp"
+#include "core/config/config.hpp"
 
 #include <atomic>
 #include <csignal>

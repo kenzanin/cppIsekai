@@ -10,9 +10,9 @@
 #include "core/pool.hpp"
 #include "core/stale.hpp"
 
-#include "plugin/plugin.hpp"
-#include "reader/window.hpp"
-#include "store/store.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/reader/window.hpp"
+#include "core/store/store.hpp"
 
 #include <glaze/glaze.hpp>
 #include <spdlog/spdlog.h>

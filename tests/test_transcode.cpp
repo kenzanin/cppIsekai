@@ -4,7 +4,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "cache/transcode.hpp"
+#include "core/cache/transcode.hpp"
 
 #include <vips/vips.h>
 

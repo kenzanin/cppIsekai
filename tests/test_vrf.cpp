@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "plugin/vrf.hpp"
+#include "core/plugin/vrf.hpp"
 
 namespace {
 

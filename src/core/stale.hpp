@@ -13,8 +13,8 @@
 
 #include "core/envelope.hpp"
 
-#include "plugin/plugin.hpp"
-#include "store/store.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/store/store.hpp"
 
 #include <glaze/glaze.hpp>
 

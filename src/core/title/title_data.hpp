@@ -11,10 +11,10 @@
 #include "core/stale.hpp"
 #include "core/title/title_state.hpp"
 
-#include "enrich_core/enrich.hpp"
+#include "core/enrich_core/enrich.hpp"
 
-#include "plugin/plugin.hpp"
-#include "store/store.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/store/store.hpp"
 
 #include <glaze/glaze.hpp>
 

@@ -1,0 +1,1 @@
+Refactor src/ physical layout to make separation of concerns explicit: core domain/runtime modules under src/core/, HTTP/Crow transport under src/transport/, and all desktop UI under src/ui/. Mechanical move only, no behavior change.

@@ -12,9 +12,9 @@
 #include <thread>
 #include <vector>
 
-#include "cache/cache.hpp"
-#include "cache/sha1.hpp"
-#include "cache/slug.hpp"
+#include "core/cache/cache.hpp"
+#include "core/cache/sha1.hpp"
+#include "core/cache/slug.hpp"
 
 namespace fs = std::filesystem;
 

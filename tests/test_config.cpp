@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "config/config.hpp"
+#include "core/config/config.hpp"
 #include "tray.hpp" // resolve_dgui: the tray entry is skipped when the binary is gone
 
 using namespace config;

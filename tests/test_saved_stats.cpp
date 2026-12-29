@@ -7,7 +7,7 @@
 #include <string>
 
 #include "core/title/title_state.hpp"
-#include "store/store.hpp"
+#include "core/store/store.hpp"
 
 namespace {
 

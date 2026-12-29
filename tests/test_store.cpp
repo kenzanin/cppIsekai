@@ -12,7 +12,7 @@
 #include <thread>
 #include <ctime>
 
-#include "store/store.hpp"
+#include "core/store/store.hpp"
 
 // Dummy seed plugins (Asura/Flame/Reaper/Void) were removed from the store;
 // this fixture inserts its own rows via raw SQL so tests stay self-contained.

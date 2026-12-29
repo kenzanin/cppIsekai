@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "reader/window.hpp"
+#include "core/reader/window.hpp"
 
 namespace {
 

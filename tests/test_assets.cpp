@@ -1,8 +1,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "assets/assets.hpp"
-#include "http/assets_loader.hpp"
+#include "core/assets/assets.hpp"
+#include "transport/http/assets_loader.hpp"
 
 #include <crow/mustache.h>
 #include <libzippp/libzippp.h>

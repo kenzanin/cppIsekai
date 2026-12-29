@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "cache/slug.hpp"
+#include "core/cache/slug.hpp"
 
 namespace {
 

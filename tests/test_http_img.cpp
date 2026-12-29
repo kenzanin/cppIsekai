@@ -10,8 +10,8 @@
 
 #include "core/img.hpp"
 
-#include "cache/cache_internal.hpp"
-#include "cache/slug.hpp"
+#include "core/cache/cache_internal.hpp"
+#include "core/cache/slug.hpp"
 
 namespace fs = std::filesystem;
 

@@ -5,7 +5,7 @@
  *  server: cache hit serves disk, miss fetches+stores then serves, failed
  *  fetch 404s. */
 
-#include "cache/cache.hpp"
+#include "core/cache/cache.hpp"
 
 #include <filesystem>
 #include <fstream>

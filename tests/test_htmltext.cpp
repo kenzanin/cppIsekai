@@ -6,11 +6,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
-#include "plugin/htmltext.hpp"
-#include "plugin/host_text.hpp"
-#include "plugin/url_codec.hpp"
-#include "plugin/plugin.hpp"
-#include "store/store.hpp"
+#include "core/plugin/htmltext.hpp"
+#include "core/plugin/host_text.hpp"
+#include "core/plugin/url_codec.hpp"
+#include "core/plugin/plugin.hpp"
+#include "core/store/store.hpp"
 
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>

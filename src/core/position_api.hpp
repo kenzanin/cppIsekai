@@ -6,7 +6,7 @@
  *  unit tested directly (test_position).
  */
 
-#include "store/store.hpp"
+#include "core/store/store.hpp"
 
 #include <optional>
 
