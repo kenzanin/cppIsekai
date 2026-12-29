@@ -1,6 +1,7 @@
 #include "cdp/CDP.hpp"
 #include <glaze/glaze.hpp>
 #include "core/browser/chrome.hpp"
+#include "core/browser/chrome_internal.hpp"
 
 #include "core/browser/cloexec.hpp"
 
@@ -13,7 +14,7 @@
 
 namespace browser {
 
-
+Config s_cfg;
 std::string s_command;                     // configure(); empty = auto-discover
 std::string s_args;                        // space-split -> additionalFlags
 bool s_headless = true;                    // [chrome] headless, "0" = headed (xvfb)
@@ -156,11 +157,15 @@ std::mutex& mutex() {
     return m;
 }
 
-void configure(std::string command, std::string args, const std::string& headless) {
+const Config& config() { return s_cfg; }
+bool use_browse() { return s_cfg.backend == "browse"; }
+
+void configure(Config cfg) {
     std::lock_guard lock(mutex());
-    s_command = std::move(command);
-    s_args = std::move(args);
-    s_headless = headless != "0"; // empty/1 => headless, "0" => headed (xvfb)
+    s_cfg = std::move(cfg);
+    s_command = s_cfg.chrome_command;
+    s_args = s_cfg.chrome_args;
+    s_headless = s_cfg.chrome_headless != "0"; // empty/1 => headless, "0" => headed (xvfb)
     s_dead = false;
 }
 
@@ -174,6 +179,9 @@ bool boot(std::string* err) {
 
 /** \brief boot() without the lock; call() already holds it. */
 bool boot_locked(std::string* err) {
+    if (use_browse()) {
+        return true; // browse relay is lazy per call
+    }
     if (alive()) {
         return true; // idempotent
     }
@@ -182,7 +190,7 @@ bool boot_locked(std::string* err) {
         s_dead = true;
         return false;
     }
-        spdlog::info("browser: ready ({})", s_command.empty() ? "auto-discovered" : s_command);
+    spdlog::info("browser: ready ({})", s_command.empty() ? "auto-discovered" : s_command);
     return true;
 }
 
@@ -192,7 +200,7 @@ bool boot_locked(std::string* err) {
  *  behind the reaper. Returns true when a child was actually stopped. */
 bool shutdown_if_idle(int idle_seconds) {
     std::unique_lock lock(mutex(), std::try_to_lock);
-    if (!lock.owns_lock() || !alive() || idle_seconds <= 0) {
+    if (!lock.owns_lock() || use_browse() || !alive() || idle_seconds <= 0) {
         return false;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -208,6 +216,10 @@ bool shutdown_if_idle(int idle_seconds) {
 
 void shutdown() {
     std::lock_guard lock(mutex());
+    if (use_browse()) {
+        browse_shutdown();
+        return;
+    }
     teardown();
     s_dead = false;
 }

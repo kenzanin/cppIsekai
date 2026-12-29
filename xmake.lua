@@ -46,7 +46,7 @@ local ENRICH_TEST_SRC = {}
 for _, f in ipairs(ENRICH_SRC) do
     if not (f:endswith("enrich_source.cpp") or f:endswith("enrich_source_retry.cpp")) then table.insert(ENRICH_TEST_SRC, f) end
 end
-local PLUGIN_SRC = table.join(os.files("src/core/plugin/**.cpp"), {"src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp"})
+local PLUGIN_SRC = table.join(os.files("src/core/plugin/**.cpp"), {"src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp", "src/core/browser/browse_backend.cpp"})
 local FETCH_SRC = os.files("src/core/fetch/*.cpp")
 
 -- system shared libs via pkg-config; the rest pinned from xrepo (locked in xmake-requires.lock)
@@ -256,7 +256,7 @@ cxx_bin("cppIsekai", {
 
 -- --- tests (doctest, system package; `xmake test` runs all) ---
 cxx_bin("test_fetch", {
-    files = {"tests/test_fetch.cpp", FETCH_SRC, "src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp"},
+    files = {"tests/test_fetch.cpp", FETCH_SRC, "src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp", "src/core/browser/browse_backend.cpp"},
     incs = {"src"},
     deps = {"cdp-cpp"},
     reqs = {"glaze", "spdlog"},

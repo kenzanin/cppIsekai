@@ -1,9 +1,10 @@
 #pragma once
 
 /** \file chrome_internal.hpp
- *  \brief Seams between the Chrome lifecycle TU and the tool-dispatch TU. */
+ *  \brief Seams between browser backend TUs. */
 
 #include "cdp/CDP.hpp"
+#include "core/browser/chrome.hpp"
 
 #include <glaze/glaze.hpp>
 
@@ -20,5 +21,12 @@ std::string arg_str(const glz::generic& args, const char* key);
 int nav_timeout_ms();
 /** Stamp the last plugin call so the idle reaper knows when Chrome went quiet. */
 void touch();
+
+const Config& config();
+bool use_browse();
+
+/** browse backend (anomalyco/browse relay). */
+std::string browse_call(const std::string& tool, const std::string& args_json, std::string* err);
+void browse_shutdown();
 
 } // namespace browser

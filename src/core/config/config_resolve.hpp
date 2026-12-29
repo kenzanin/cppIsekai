@@ -119,6 +119,9 @@ inline Config to_config(const std::array<std::string, kEntryCount>& v) {
     if (c.log_max_files < 1) {
         c.log_max_files = num_or<int>(kEntries[38].def, kEntries[38].def);
     }
+    c.browser_backend = v[39];
+    c.browser_endpoint = v[40];
+    c.browser_token_file = v[41];
     if (c.port <= 0) {
         c.port = num_or<int>(kEntries[0].def, kEntries[0].def); // design ceiling: port > 0
     }

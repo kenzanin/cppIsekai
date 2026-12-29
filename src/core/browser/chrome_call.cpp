@@ -17,6 +17,9 @@ namespace browser {
 std::string call(const std::string& tool, const std::string& args_json, std::string* err) {
     std::scoped_lock lock(mutex());
     touch();
+    if (use_browse()) {
+        return browse_call(tool, args_json, err);
+    }
     const auto fail = [&](const std::string& why) {
         spdlog::debug("[browser] {} failed: {}", tool, why);
         if (err != nullptr) {

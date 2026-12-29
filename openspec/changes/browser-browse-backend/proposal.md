@@ -1,0 +1,1 @@
+Add a selectable host.browser backend that can drive the user's already-running Chrome through anomalyco/browse relay, while keeping the existing local Chrome/CDP backend as default.

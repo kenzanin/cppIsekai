@@ -49,6 +49,9 @@ struct Config {
     std::string chrome_command; // [chrome] command: browser binary/wrapper; empty = auto-discover (ini-only)
     std::string chrome_args;    // [chrome] args: extra flags, space-split (ini-only)
     std::string chrome_headless; // [chrome] headless: "1"/"0", default headed-off (ini-only)
+    std::string browser_backend;   // [browser] backend: chrome|browse
+    std::string browser_endpoint;  // [browser] endpoint: browse relay base URL
+    std::string browser_token_file;// [browser] token_file: browse relay bearer token file
     int backup_interval_h{}; // [backup] interval_h: hours between VACUUM+snapshot runs, 0 = off
     int backup_keep{};       // [backup] keep: snapshot files kept under <db dir>/backups
     std::string tray_enabled;      // [tray] enabled: "1" shows the tray, "0" leaves it off

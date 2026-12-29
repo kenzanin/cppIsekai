@@ -68,7 +68,14 @@ int main(int argc, char** argv) {
     }
 
     std::filesystem::create_directories(cfg.data_dir); // [paths] data_dir, boot-created (D6)
-    browser::configure(cfg.chrome_command, cfg.chrome_args, cfg.chrome_headless);
+    browser::Config bcfg;
+    bcfg.backend = cfg.browser_backend;
+    bcfg.chrome_command = cfg.chrome_command;
+    bcfg.chrome_args = cfg.chrome_args;
+    bcfg.chrome_headless = cfg.chrome_headless;
+    bcfg.browse_endpoint = cfg.browser_endpoint;
+    bcfg.browse_token_file = cfg.browser_token_file;
+    browser::configure(std::move(bcfg));
     constexpr int kBrowserIdleSeconds = 300; // idle chrome reap; 0 = never
     // Chrome is NOT started here: browser::call() boots it on first use, so an
     // idle daemon costs nothing (reaped again by browser::shutdown_if_idle).

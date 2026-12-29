@@ -29,7 +29,7 @@ struct Entry {
 };
 
 // Order is the projection order consumed by config.hpp -- do not reorder.
-inline constexpr std::array<Entry, 39> kEntries{
+inline constexpr std::array<Entry, 42> kEntries{
     {
         // section      key                   flag                 alias          env def doc
         // type
@@ -440,6 +440,38 @@ inline constexpr std::array<Entry, 39> kEntries{
             .doc = "Rotated log files kept",
             .type = Type::Int,
             .min_value = 1,
+        },
+        {
+            .section = "browser",
+            .key = "backend",
+            .flag = "browser-backend",
+            .alias = "",
+            .env = "CPPISEKAI_BROWSER_BACKEND",
+            .def = "chrome",
+            .doc = "host.browser backend: chrome (local CDP, default) | browse (anomalyco/browse relay using your running browser session)",
+            .type = Type::Str,
+            .options = "chrome,browse",
+            .restart = true,
+        },
+        {
+            .section = "browser",
+            .key = "endpoint",
+            .flag = "browser-endpoint",
+            .alias = "",
+            .env = "CPPISEKAI_BROWSER_ENDPOINT",
+            .def = "http://127.0.0.1:19988",
+            .doc = "browse relay HTTP endpoint (used when backend=browse)",
+            .type = Type::Str,
+        },
+        {
+            .section = "browser",
+            .key = "token_file",
+            .flag = "browser-token-file",
+            .alias = "",
+            .env = "CPPISEKAI_BROWSER_TOKEN_FILE",
+            .def = "",
+            .doc = "browse relay bearer token file; empty = ~/.local/share/browse/relay-token",
+            .type = Type::Str,
         },
     },
 };
