@@ -147,14 +147,14 @@ TEST_CASE("config: layered resolve default < ini < env < flag") {
 
     SUBCASE("tray knobs resolve from ini and env") {
         auto ini = tmp_ini(
-            "[tray]\nenabled = 0\nicon = assets/crimson.png\nlabel = lib :{port}\ndgui_path = /opt/x/cppIsekai-dgui\n");
+            "[tray]\nenabled = 0\nicon = assets/crimson.png\nlabel = lib :{port}\ndgui_path = /opt/x/cppIsekai-desktop\n");
         Config a = resolve(none, ini, fake_env({}));
         CHECK(a.tray_enabled == "0");
         CHECK(a.tray_icon == "assets/crimson.png");
         CHECK(a.tray_label == "lib :{port}");
         CHECK(a.tray_title == "cppIsekai");      // registry default
         CHECK(a.tray_open_label == "Open Reader"); // registry default
-        CHECK(a.tray_dgui_path == "/opt/x/cppIsekai-dgui");
+        CHECK(a.tray_dgui_path == "/opt/x/cppIsekai-desktop");
         CHECK(a.tray_dgui_label == "Open Desktop UI"); // registry default
         // Index-shift guard: the knobs registered after [tray] still read themselves.
         CHECK(a.assets_path.empty());
@@ -183,7 +183,7 @@ TEST_CASE("bind + lua_debug knobs: safe defaults, env override") {
 TEST_CASE("tray: dgui entry disappears when the binary is missing") {
     // Empty knob and a path that is not there both mean "no menu entry".
     CHECK(tray::resolve_dgui("").empty());
-    CHECK(tray::resolve_dgui("no/such/cppIsekai-dgui").empty());
+    CHECK(tray::resolve_dgui("no/such/cppIsekai-desktop").empty());
 
     const auto exe = std::filesystem::temp_directory_path() /
                      ("cppisekai_dgui_test_" + std::to_string(++tmp_seq));

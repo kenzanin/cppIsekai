@@ -164,7 +164,7 @@ inline constexpr std::array<Entry, 39> kEntries{
             .flag = "templates-dir",
             .alias = "",
             .env = "CPPISEKAI_TEMPLATES_DIR",
-            .def = "templates",
+            .def = "src/ui/web/templates",
             .doc = "Template directory (mustache partials read from disk per request)",
             .type = Type::Str,
         },

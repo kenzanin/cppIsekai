@@ -8,10 +8,13 @@ import { brotliCompressSync, constants } from "node:zlib";
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+const STATIC_DIR = "src/ui/web/static";
+const TEMPLATES_DIR = "src/ui/web/templates";
+
 let n = 0;
-for (const f of readdirSync("static")) {
+for (const f of readdirSync(STATIC_DIR)) {
   if (!f.endsWith(".js") || f.includes(".min.")) continue;
-  const src = path.join("static", f);
+  const src = path.join(STATIC_DIR, f);
   const p = Bun.spawnSync(["bunx", "--package", "uglify-js", "uglifyjs", src, "-c", "-m", "--keep-fnames"], {
     stdout: "pipe",
     stderr: "inherit",
@@ -32,14 +35,14 @@ for (const f of readdirSync("static")) {
 // The old static/tailwind.min.js was the Play CDN runtime hosted locally;
 // this is the real compiled stylesheet, so no CDN-style JIT in the browser.
 const tw = Bun.spawnSync(
-  ["tailwindcss", "-i", "static/input.css", "-o", "static/app.css", "--minify"],
-  { stdout: "pipe", stderr: "inherit" },
+  ["tailwindcss", "-i", path.join(STATIC_DIR, "input.css"), "-o", path.join(STATIC_DIR, "app.css"), "--minify"],
+  { stdout: "pipe", stderr: "inherit", cwd: "." },
 );
 if (!tw.success || tw.exitCode !== 0) {
   console.error(`tailwindcss failed (exit ${tw.exitCode})`);
   process.exit(1);
 }
-const css = "static/app.css";
+const css = path.join(STATIC_DIR, "app.css");
 const cssBr = brotliCompressSync(statSync(css).size ? readFileSync(css) : Buffer.alloc(0), {
   params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
 });

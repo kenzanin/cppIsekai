@@ -57,20 +57,21 @@ void br_asset(const crow::request& req, crow::response& res, const char* path, c
     if (!found) {
         // Vendored assets ship .br only; fall back to it even for clients that
         // did not advertise br (brotli is universal in modern browsers).
-        std::string file = wants_br ? std::string(path) + ".br" : std::string(path);
-        std::ifstream f(file, std::ios::binary);
-        if (!f) {
-            file = std::string(path) + ".br";
-            f.open(file, std::ios::binary);
-            served_br = true;
-        } else {
-            served_br = wants_br;
-        }
+        // Disk layout: src/ui/web/<path> (repo) with legacy <path> fallback.
+        const std::string rel = std::string(path);
+        const std::string web = "src/ui/web/" + rel;
+        auto try_open = [&](const std::string& p) { return std::ifstream(p, std::ios::binary); };
+        std::string file = wants_br ? web + ".br" : web;
+        std::ifstream f = try_open(file);
+        if (!f) { file = wants_br ? rel + ".br" : rel; f = try_open(file); }
+        if (!f) { file = web + ".br"; f = try_open(file); served_br = true; }
+        if (!f) { file = rel + ".br"; f = try_open(file); served_br = true; }
         if (!f) {
             res.code = 404;
             res.end();
             return;
         }
+        if (!served_br) served_br = wants_br || file.ends_with(".br");
         std::stringstream ss;
         ss << f.rdbuf();
         body = ss.str();

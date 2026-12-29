@@ -254,17 +254,6 @@ cxx_bin("cppIsekai", {
     defs = {"CROW_USE_LOCALTIMEZONE", "CROW_ENABLE_COMPRESSION"},
 })
 
---- desktop gui (isolated, opt-in: needs GLFW/GL/X11, useless on a headless box) ---
-cxx_bin("cppIsekai-dgui", {
-    -- "|" excludes are relative to the glob root (src/ui/dgui): tests live next
-    -- to the code but never link into the app binary (they have their own main).
-    files = {"src/ui/dgui/**.cpp|tests/**.cpp"},
-    incs = {"src/ui/dgui", "src"},
-    pkgs = {"vips"}, -- avif/jxl decode; the same lib the cache transcodes with
-    reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
-    default = false, -- `xmake -y` stays headless; build with `xmake build cppIsekai-dgui`
-})
-
 -- --- tests (doctest, system package; `xmake test` runs all) ---
 cxx_bin("test_fetch", {
     files = {"tests/test_fetch.cpp", FETCH_SRC, "src/core/browser/chrome.cpp", "src/core/browser/chrome_call.cpp"},
@@ -420,7 +409,7 @@ cxx_bin("test_saved_stats", {
 cxx_bin("test_templates", {
     files = {"tests/test_templates.cpp"},
     incs = {"src"},
-    defs = {'CPPISEKAI_TEMPLATES_DIR="$(projectdir)/templates"',
+    defs = {'CPPISEKAI_TEMPLATES_DIR="$(projectdir)/src/ui/web/templates"',
             'CPPISEKAI_GOLDEN_DIR="$(projectdir)/tests/fixtures/golden"'},
     reqs = {"crow"},
     test = true,
@@ -440,21 +429,12 @@ cxx_bin("test_state_fields", {
 
 cxx_bin("test_gridjs", {
     files = {"tests/test_gridjs.cpp"},
-    defs = {'CPPISEKAI_GRID_SRC="$(projectdir)/templates/grid_body.mustache"'},
+    defs = {'CPPISEKAI_GRID_SRC="$(projectdir)/src/ui/web/templates/grid_body.mustache"'},
     reqs = {"quickjs-ng"},
     test = true,
 })
 
-cxx_bin("test_dgui", {
-    files = {"src/ui/dgui/tests/test_dgui.cpp", "src/ui/dgui/image_loader.cpp", "src/ui/dgui/view_search.cpp"},
-    incs = {"src/ui/dgui", "src"},
-    pkgs = {"vips"}, -- avif/jxl decode tests run against the real libvips
-
-    reqs = {"glfw", "imgui", "glaze", "cpp-httplib", "stb", "pkgconfig::libwebp"},
-    test = true,
-})
-
---- webview desktop shell (dgui2, opt-in like cppIsekai-dgui) ---
+--- webview desktop shell (dgui2, opt-in) ---
 -- The vendored webview header (third_party/webview) wraps WebKitGTK on Linux and
 -- WebView2 on Windows; its own header body is old-C++, so it is included as a
 -- system header (-isystem) to keep the zero-warning gate on our code only.
@@ -475,7 +455,7 @@ cxx_bin("test_dgui2", {
 
 -- --- web assets: minify+brotli custom static js (bun; sources untouched) ---
 task("js")
-    set_menu {usage = "xmake js", description = "minify+brotli static/*.js + compile Tailwind CSS -> static/app.css via scripts/minbr.ts"}
+    set_menu {usage = "xmake js", description = "minify+brotli src/ui/web/static/*.js + compile Tailwind CSS via scripts/minbr.ts"}
     on_run(function()
         os.exec("bun scripts/minbr.ts")
     end)
@@ -485,15 +465,17 @@ task("js")
 -- docs libs (marked/mermaid ~1.25 MB) stay on disk -- those routes fall back
 -- to disk on a cache miss. Extend the drop list if a new route needs one.
 task("pack-assets")
-    set_menu {usage = "xmake pack-assets", description = "pack templates + vendored .br statics into assets.zip (tray icon stays on disk)"}
+    set_menu {usage = "xmake pack-assets", description = "pack src/ui/web/templates + vendored .br statics into assets.zip (tray icon stays on disk)"}
     on_run(function()
         local out = path.absolute("assets.zip")
         -- -FS = filesync: drop stale entries from earlier archives.
-        -- Keep every brotli body the app serves (incl. /about's marked+mermaid);
-        -- drop plain .js/.css build sources. The tray/favicon PNG is read from
-        -- [tray] icon on disk, never from the archive.
-        os.exec("zip -qr -FS " .. out .. " templates static")
+        -- Pack under the logical keys the server looks up (templates/, static/).
+        os.exec("rm -rf .pack-assets-tmp && mkdir -p .pack-assets-tmp")
+        os.exec("cp -r src/ui/web/templates .pack-assets-tmp/templates")
+        os.exec("cp -r src/ui/web/static .pack-assets-tmp/static")
+        os.exec("cd .pack-assets-tmp && zip -qr -FS " .. out .. " templates static")
         os.exec("zip -qd " .. out .. " 'static/*.js' 'static/*.css'")
+        os.exec("rm -rf .pack-assets-tmp")
         print("packed " .. out .. " (templates + brotli bodies, no icon)")
     end)
 
