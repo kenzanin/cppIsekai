@@ -5,23 +5,7 @@
 #include "assets_loader.hpp"
 
 
-#include "core/img.hpp" // img_looks_image
-
-#include <string_view>
-
-namespace {
-bool looks_like_challenge_html(const std::string& b) {
-    return b.contains("<!DOCTYPE html") || b.contains("<!doctype html") ||
-           b.contains("<html") || b.contains("cf-chl") ||
-           b.contains("Browser verification") || b.contains("Just a moment");
-}
-std::string url_host(const std::string& url) {
-    const auto scheme = url.find("://");
-    if (scheme == std::string::npos) return url;
-    const auto end = url.find('/', scheme + 3);
-    return end == std::string::npos ? url.substr(scheme + 3) : url.substr(scheme + 3, end - scheme - 3);
-}
-} // namespace
+#include "core/img.hpp" // img_looks_image, core::img helpers
 
 #include "core/fetch/fetch.hpp"
 #include "core/plugin/http_client.hpp" // cookie_jar_path: one owner for the plugin jar path
@@ -91,7 +75,7 @@ cache::ImgFetcher makeRichCurlFetcher(const std::string& proxy, const plugin::Ho
             const auto it = res.headers.find("content-type");
             return it == res.headers.end() ? std::string{} : it->second;
         };
-        const std::string host = url_host(url);
+        const std::string host = core::img::url_host(url);
         if (r.error.empty() && img_looks_image(r.status, content_type(r), r.body)) {
             return {r.body, {}};
         }
@@ -125,7 +109,7 @@ cache::ImgFetcher makeRichCurlFetcher(const std::string& proxy, const plugin::Ho
         }
         const fetch::Result& bad = (r2.error.empty() ? r2 : r);
         const std::string ct = content_type(bad);
-        const bool challenge = bad.error.empty() && looks_like_challenge_html(bad.body);
+        const bool challenge = bad.error.empty() && core::img::looks_like_challenge_html(bad.body);
         if (!bad.error.empty()) {
             const bool timeout = bad.error.contains("timeout") || bad.error.contains("Timeout") || bad.error.contains("timed out");
             return {{}, {timeout ? "timeout" : "transport_error",

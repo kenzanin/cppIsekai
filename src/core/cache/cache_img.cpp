@@ -11,29 +11,7 @@
 
 namespace fs = std::filesystem;
 
-namespace {
-// transcode() falls back to raw bytes on decode failure, so a 200 HTML
-// challenge page would otherwise be cached as an image.
-bool looks_like_challenge_html(const std::string& b) {
-    const auto contains = [&](std::string_view s) {
-        return b.contains(s);
-    };
-    return contains("<!DOCTYPE html") || contains("<!doctype html") ||
-           contains("<html") || contains("cf-chl") ||
-           contains("Browser verification");
-}
-
-/** \brief Host of an http(s) URL, between "scheme://" and the next "/";
- *  the whole key when no scheme separator is present (test fake keys). */
-std::string url_host(const std::string& url) {
-    const auto scheme = url.find("://");
-    if (scheme == std::string::npos) {
-        return url;
-    }
-    const auto end = url.find('/', scheme + 3);
-    return end == std::string::npos ? url.substr(scheme + 3) : url.substr(scheme + 3, end - scheme - 3);
-}
-} // namespace
+#include "core/img.hpp"
 
 namespace cache {
 
@@ -164,7 +142,7 @@ Cache::ImgEnsureResult Cache::img_ensure_ex(const std::string& key, const CoverC
     // never held across fetch_.
     std::counting_semaphore<>* gate = nullptr;
     if (!cover_ctx.cover) { // covers stay parallel: grids fan out, CDNs don't gate them
-        const std::string gkey = url_host(key) + '|' + plugin;
+        const std::string gkey = core::img::url_host(key) + '|' + plugin;
         const std::scoped_lock hlock(host_mu_);
         const auto [it, inserted] = host_gates_.try_emplace(gkey, img_limit_ ? img_limit_(plugin) : 1);
         gate = &it->second;
@@ -192,7 +170,7 @@ Cache::ImgEnsureResult Cache::img_ensure_ex(const std::string& key, const CoverC
         if (fr.error.code.empty()) fr.error = {"fetch_failed","image fetch failed",502,0};
         return {{}, fr.error};
     }
-    if (looks_like_challenge_html(*fr.body)) {
+    if (core::img::looks_like_challenge_html(*fr.body)) {
         spdlog::warn("cache: img rejected non-image body {} ({} B, plugin={})", key, fr.body->size(), plugin);
         return {{}, {"cloudflare_challenge","upstream returned HTML/challenge page instead of image (possible Cloudflare/bot block)",502,0}};
     }

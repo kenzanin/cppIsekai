@@ -38,10 +38,8 @@
 
 namespace http {
 
-/** \brief Pool hop (core/pool.hpp), same call shape every route already uses. */
-template <class Fn> auto on_pool(BS::thread_pool<>& pool, Fn fn) -> decltype(fn()) {
-    return core::on_pool(pool, std::move(fn));
-}
+/** \brief Pool hop seam: core owns the implementation. */
+using core::on_pool;
 
 /** \brief Query parameter or empty string. */
 inline std::string param(const crow::request& req, const char* key) {

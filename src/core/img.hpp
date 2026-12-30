@@ -7,6 +7,34 @@
 
 #include "core/cache/cache.hpp"
 
+#include <string>
+#include <string_view>
+
+namespace core::img {
+
+/** \brief Host of an http(s) URL, between "scheme://" and the next "/";
+ *  the whole key when no scheme separator is present. */
+inline std::string url_host(std::string_view url) {
+    const auto scheme = url.find("://");
+    if (scheme == std::string_view::npos) {
+        return std::string(url);
+    }
+    const auto end = url.find('/', scheme + 3);
+    return end == std::string_view::npos ? std::string(url.substr(scheme + 3)) : std::string(url.substr(scheme + 3, end - scheme - 3));
+}
+
+/** \brief True when body is an HTML/challenge page instead of an image. */
+inline bool looks_like_challenge_html(std::string_view b) {
+    const auto contains = [&](std::string_view s) { return b.contains(s); };
+    return contains("<!DOCTYPE html") || contains("<!doctype html") ||
+           contains("<html") || contains("cf-chl") ||
+           contains("Browser verification") || contains("Just a moment") ||
+           contains("livehash.js");
+}
+
+} // namespace core::img
+
+
 #include <filesystem>
 #include <fstream>
 #include <map>
