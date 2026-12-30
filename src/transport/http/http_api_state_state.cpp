@@ -94,6 +94,7 @@ void register_state_state(Ctx& c) {
             return std::nullopt;
         };
         crow::json::wvalue out;
+        out = crow::json::wvalue::object();
         on_pool(db, [&] {
             // chapter-store 3.2: skip/read DONE come from the flags bitfield,
             // progress from the master row, total from the pages table -- the

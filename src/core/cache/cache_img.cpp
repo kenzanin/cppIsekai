@@ -72,6 +72,11 @@ void Cache::set_img_enabled(std::function<bool(const std::string&)> enabled) { i
 
 std::optional<std::string> Cache::img_ensure(const std::string& key, const CoverCtx& cover_ctx,
                                              const PageCtx& page_ctx) {
+    return img_ensure_ex(key, cover_ctx, page_ctx).path;
+}
+
+Cache::ImgEnsureResult Cache::img_ensure_ex(const std::string& key, const CoverCtx& cover_ctx,
+                                            const PageCtx& page_ctx) {
     // Hit: extension-free lookup, any stored format serves (mid-flight
     // format switch, D2). Miss: fetch -> transcode -> img_store layout.
     // ponytail: lock/unlock per section — cover_serve takes mu_ itself,
@@ -97,7 +102,7 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     if (!cover_ctx.cover && (page_ctx.plugin.empty() || page_ctx.slug.empty() || page_ctx.chapter < 0 ||
                              page_ctx.page < 1)) {
         spdlog::debug("cache: img no placement context, refusing {}", key);
-        return std::nullopt;
+        return {{}, {"missing_context","missing image placement context (need cover or plugin+slug+ch+page)",400,0}};
     }
 
     std::optional<std::string> hit; // candidate chosen under lock, verified outside
@@ -129,7 +134,7 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
             it->second.tick = ++tick_; // recency bump
         }
         spdlog::debug("cache: img hit {} ({})", *hit, key);
-        return hit;
+        return {*hit, {}};
     }
     if (cover_ctx.cover) {
         auto hit = cover_serve(cover_ctx.plugin, cover_ctx.url.empty() ? key : cover_ctx.url);
@@ -139,7 +144,7 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
             if (it != entries_.end()) {
                 it->second.tick = ++tick_;
             }
-            return hit;
+            return {*hit, {}};
         }
         spdlog::debug("cache: img cover-miss, fetching {} (plugin={})", key, cover_ctx.plugin);
     }
@@ -149,7 +154,7 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     // connection (plugin-lifecycle read-only promise, extended to images).
     if (img_enabled_ && !img_enabled_(plugin)) {
         spdlog::debug("cache: img miss, plugin disabled (no fetch) {} (plugin={})", key, plugin);
-        return std::nullopt;
+        return {{}, {"plugin_disabled","plugin is disabled: " + plugin,409,0}};
     }
     // Per-(host, plugin) in-flight gate (REQ-cache-layout-14, was serial per
     // host in -13): CF-hosted CDNs (mkissa's ytimgf) 403/tarpit bursts, so
@@ -164,7 +169,7 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
         const auto [it, inserted] = host_gates_.try_emplace(gkey, img_limit_ ? img_limit_(plugin) : 1);
         gate = &it->second;
     }
-    std::optional<std::string> raw;
+    ImgFetchResult fr;
     {
         struct Permit { // RAII: acquire before fetch, release after (no-op for covers)
             std::counting_semaphore<>* s{};
@@ -179,22 +184,24 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
                 }
             }
         } p(gate);
-        raw = fetch_ ? fetch_(key, plugin) : std::nullopt;
+        fr = img_fetch_ ? img_fetch_(key, plugin) : ImgFetchResult{{}, {"fetch_unavailable","image fetcher unavailable",500,0}};
     }
-    if (!raw) {
-        spdlog::debug("cache: img fetch failed {} (cover={} plugin={} slug={} ch{} p{})", key, cover_ctx.cover,
-                      cover_ctx.plugin, page_ctx.slug, page_ctx.chapter, page_ctx.page);
-        return std::nullopt;
+    if (!fr.body) {
+        spdlog::debug("cache: img fetch failed {} ({}) (cover={} plugin={} slug={} ch{} p{})", key,
+                      fr.error.detail, cover_ctx.cover, cover_ctx.plugin, page_ctx.slug, page_ctx.chapter, page_ctx.page);
+        if (fr.error.code.empty()) fr.error = {"fetch_failed","image fetch failed",502,0};
+        return {{}, fr.error};
     }
-    if (looks_like_challenge_html(*raw)) {
-        spdlog::warn("cache: img rejected non-image body {} ({} B, plugin={})", key, raw->size(), plugin);
-        return std::nullopt;
+    if (looks_like_challenge_html(*fr.body)) {
+        spdlog::warn("cache: img rejected non-image body {} ({} B, plugin={})", key, fr.body->size(), plugin);
+        return {{}, {"cloudflare_challenge","upstream returned HTML/challenge page instead of image (possible Cloudflare/bot block)",502,0}};
     }
+    const std::string raw = std::move(*fr.body);
 
-    const auto tc = transcode(*raw, conf_.image_format, cover_ctx.cover ? static_cast<int>(conf_.cover_max_px) : 0);
+    const auto tc = transcode(raw, conf_.image_format, cover_ctx.cover ? static_cast<int>(conf_.cover_max_px) : 0);
     if (tc.bytes.empty()) {
-        spdlog::debug("cache: img transcode failed {} ({} B raw)", key, raw->size());
-        return std::nullopt;
+        spdlog::debug("cache: img transcode failed {} ({} B raw)", key, raw.size());
+        return {{}, {"transcode_failed","image decode/transcode failed",502,0}};
     }
     CoverCtx ctx = cover_ctx;
     if (tc.width > 0) { // decoded: host dims are source of truth (D3)
@@ -204,8 +211,9 @@ std::optional<std::string> Cache::img_ensure(const std::string& key, const Cover
     auto stored = img_store(key, tc.bytes, ctx, page_ctx, tc.ext);
     if (stored) {
         spdlog::debug("cache: img stored {} ({} B)", *stored, tc.bytes.size());
+        return {*stored, {}};
     }
-    return stored;
+    return {{}, {"store_failed","failed to store image in cache",500,0}};
 }
 
 std::optional<std::string> Cache::cover_serve(const std::string& plugin, const std::string& url) {

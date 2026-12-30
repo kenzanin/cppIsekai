@@ -190,6 +190,12 @@ void migrate_nested_chapter_dirs(const fs::path& root) {
 
 Cache::Cache(Config conf, Fetcher fetch, NsResolver ns)
     : conf_(std::move(conf)), fetch_(std::move(fetch)), ns_(std::move(ns)) {
+    img_fetch_ = [this](const std::string& key, const std::string& plugin) -> ImgFetchResult {
+        if (!fetch_) return {{}, {"fetch_unavailable","image fetcher unavailable",500,0}};
+        auto b = fetch_(key, plugin);
+        if (b) return {*b, {}};
+        return {{}, {"fetch_failed","image fetch failed (see logs)",502,0}};
+    };
     // Boot rebuild (design D1): every file on disk counts toward the cap and
     // keeps serving; mtime order seeds the recency ticks. The walk is the whole
     // root tree (D3) -- structured <plugin>/<slug>/... pools index alongside the
@@ -276,6 +282,96 @@ Cache::~Cache() {
         scan_.join();
     }
 }
+
+Cache::Cache(Config conf, ImgFetcher fetch, NsResolver ns)
+    : conf_(std::move(conf)), img_fetch_(std::move(fetch)), ns_(std::move(ns)) {
+    fetch_ = [this](const std::string& key, const std::string& plugin) -> std::optional<std::string> {
+        if (!img_fetch_) return std::nullopt;
+        auto r = img_fetch_(key, plugin);
+        return r.body;
+    };
+    // Boot rebuild (design D1): every file on disk counts toward the cap and
+    // keeps serving; mtime order seeds the recency ticks. The walk is the whole
+    // root tree (D3) -- structured <plugin>/<slug>/... pools index alongside the
+    // flat sha fallback with no special casing.
+    const fs::path root(conf_.root);
+
+    std::error_code ec;
+    for (const char* kind : {"img"}) {
+        fs::create_directories(root / kind, ec);
+    }
+    std::vector<fs::path> stale; // rollback copies left by earlier boots
+    for (const fs::directory_entry& e : fs::directory_iterator(root, ec)) {
+        if (e.path().filename().string().starts_with(".legacy-")) {
+            stale.push_back(e.path());
+        }
+    }
+    for (const fs::path& p : stale) {
+        std::error_code rec;
+        fs::remove_all(p, rec);
+    }
+
+    // One-time purge (D4): a pure sha-flat img/api tree is v1 residue. Move it
+    // aside under .legacy- (rollback copy); the next boot's sweep deletes it.
+    // The stamp keeps this to the first v2 boot -- later sha files are the live
+    // context-free fallback, not residue.
+    const fs::path stamp = root / ".cache-v2";
+    if (!fs::exists(stamp, ec)) {
+        if (internal::legacy_v1(root)) {
+            for (const char* kind : {"img"}) {
+                std::error_code rec;
+                const fs::path from = root / kind;
+                if (fs::exists(from, rec)) {
+                    fs::rename(from, root / (std::string(".legacy-") + kind), rec);
+                }
+            }
+        }
+        std::ofstream marker(stamp, std::ios::binary); // v2 era begins: never purge again
+    }
+
+    // Namespace cutover: <root>/img/<dir> is keyed by the plugin display name
+    // (cache::cache_ns) instead of the plugin id, so every existing id-keyed
+    // directory is stale by definition. Move the whole img pool aside once --
+    // the next boot's sweep above deletes it. A cold cache is the accepted
+    // cost; there is no id -> name migration to get wrong. Guarded on ns_:
+    // without a resolver the id IS the namespace, so those pools are live.
+    const fs::path ns_stamp = root / ".cache-ns-name";
+    if (ns_ && !fs::exists(ns_stamp, ec)) {
+        std::error_code rec;
+        const fs::path from = root / "img";
+        if (fs::exists(from, rec)) {
+            fs::rename(from, root / ".legacy-img", rec);
+        }
+        fs::create_directories(root / "img", rec);
+        std::ofstream marker(ns_stamp, std::ios::binary);
+    }
+
+    // Slug-dir cutover: manga folders are now "<slug40>-<sha1-8>" (uniform
+    // bound, collision-safe); pre-v4 folders carry the raw slug. One-shot
+    // aside, next boot's .legacy sweep deletes it. A cold image cache is the
+    // accepted cost; every file is refetchable and DB rows keep the URLs.
+    const fs::path v4_stamp = root / ".cache-v4-slugdir";
+    if (!fs::exists(v4_stamp, ec)) {
+        std::error_code rec;
+        const fs::path from = root / "img";
+        if (fs::exists(from, rec)) {
+            fs::rename(from, root / ".legacy-img", rec);
+        }
+        fs::create_directories(root / "img", rec);
+        std::ofstream marker(v4_stamp, std::ios::binary);
+    }
+
+    migrate_nested_chapter_dirs(root);
+
+    // The walk is the slow part of a large cache. Stamps above stay on the
+    // caller (a later request must not race the cutover); indexing does not.
+    scan_ = std::thread([this] {
+        index_tree();
+        scan_done_.store(true, std::memory_order_release);
+    });
+}
+
+
 
 void Cache::index_tree() {
     const fs::path root(conf_.root);

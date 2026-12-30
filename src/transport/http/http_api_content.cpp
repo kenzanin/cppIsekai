@@ -265,12 +265,13 @@ void register_content(Ctx& c) {
             pctx = {.plugin = plugin, .slug = slug, .chapter = ch, .page = page, .chapter_id = ch_id};
         }
         const ImgReply r = serve_cached_image(images, url, cctx, pctx);
-        // Hotlink-fail refresh (REQ-7): a page-context 404 means the stored url
-        // is dead or the CDN refused it -- schedule one silent page-list re-parse
-        // per plugin|slug per window (hotlink_refresh_due, img.hpp) so the
-        // release's rows get fresh urls on the next /api/pages read. ch_id comes
-        // from the query; without it there is no release to re-parse.
-        if (r.code == 404 && !pctx.plugin.empty() && !ch_id.empty() && store.plugin_enabled(plugin) &&
+        // Hotlink-fail refresh (REQ-7): a page-context fetch failure can mean
+        // the stored url is dead/hotlink-protected -- schedule one silent
+        // page-list re-parse per plugin|slug per window (hotlink_refresh_due,
+        // img.hpp) so the release's rows get fresh urls on the next /api/pages
+        // read. ch_id comes from the query; without it there is no release.
+        const bool refreshable = r.code == 404 || r.code == 502 || r.code == 504;
+        if (refreshable && !pctx.plugin.empty() && !ch_id.empty() && store.plugin_enabled(plugin) &&
             claim_hotlink(plugin, slug,
                           std::chrono::duration_cast<std::chrono::milliseconds>(
                               std::chrono::steady_clock::now().time_since_epoch())
@@ -304,11 +305,31 @@ void register_content(Ctx& c) {
         }
         crow::response res;
         res.code = r.code;
-        res.body = r.body;
         res.compressed = false; // images are already compressed bytes
-        res.set_header("Content-Type", std::string(r.mime));
-        if (r.ratio_header) {
-            res.set_header("X-Image-Ratio", *r.ratio_header);
+        if (r.code >= 400) {
+            crow::json::wvalue err;
+            err["ok"] = false;
+            err["error"] = r.error_code.empty() ? "image_error" : r.error_code;
+            err["detail"] = r.error_detail;
+            err["url"] = url;
+            err["plugin"] = plugin;
+            err["slug"] = slug;
+            err["chapter"] = ch;
+            err["page"] = page;
+            err["status"] = r.code;
+            res.body = err.dump();
+            res.set_header("Content-Type", "application/json");
+            res.set_header("X-Img-Error", r.error_code.empty() ? "image_error" : r.error_code);
+            // Keep detail header simple/copyable (single line).
+            std::string detail = r.error_detail;
+            for (char& c : detail) { if (c == '\n' || c == '\r') c = ' '; }
+            res.set_header("X-Img-Error-Detail", detail);
+        } else {
+            res.body = r.body;
+            res.set_header("Content-Type", std::string(r.mime));
+            if (r.ratio_header) {
+                res.set_header("X-Image-Ratio", *r.ratio_header);
+            }
         }
         return res;
     });

@@ -6,6 +6,20 @@
   <p class="text-sm text-red-400 py-2" x-show="err" x-text="err"></p>
   <p class="text-sm text-zinc-500 py-8" x-show="!err && !pages.length">Loading&#8230;</p>
 
+  <div x-show="imgErr" x-cloak class="fixed bottom-16 left-1/2 z-30 w-[min(96vw,56rem)] -translate-x-1/2 rounded border border-red-500/60 bg-zinc-950/95 p-3 text-xs text-zinc-200 shadow-lg">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="font-semibold text-red-300">Image load failed</div>
+        <div class="text-zinc-400">Copy ini buat debug.</div>
+      </div>
+      <div class="flex gap-2">
+        <button class="px-2 py-1 rounded border border-zinc-600 hover:bg-zinc-800" @click="copyImgErr()" x-text="imgErrCopied ? 'Copied' : 'Copy'"></button>
+        <button class="px-2 py-1 rounded border border-zinc-600 hover:bg-zinc-800" @click="imgErr='';imgErrCopied=false">Hide</button>
+      </div>
+    </div>
+    <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-zinc-300" x-text="imgErr"></pre>
+  </div>
+
   <!-- done overlay: last chapter finished -->
   <div x-show="done" x-cloak
        class="fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black/90">

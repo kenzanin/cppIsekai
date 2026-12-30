@@ -40,6 +40,22 @@ namespace cache {
  *  fetcher can attach per-site headers (image Referer). */
 using Fetcher = std::function<std::optional<std::string>(const std::string& key, const std::string& plugin)>;
 
+/** \brief Structured failure for image fetch/serve (/cache/img). */
+struct ImgError {
+    std::string code;    // timeout|upstream_http|upstream_not_image|cloudflare_challenge|plugin_disabled|missing_context|store_failed
+    std::string detail;  // copyable human detail
+    int http_status = 502;
+    long upstream_status = 0;
+};
+
+/** \brief Rich image fetch result so /cache/img can explain failures. */
+struct ImgFetchResult {
+    std::optional<std::string> body;
+    ImgError error;
+};
+
+using ImgFetcher = std::function<ImgFetchResult(const std::string& key, const std::string& plugin)>;
+
 /** \brief plugin id -> cache namespace (the on-disk directory component).
  *  Injected so the cache does not depend on the Store or the plugin registry;
  *  an empty resolver keeps the plugin id as-is. */
@@ -58,6 +74,7 @@ public:
      *  thread. Existing files keep serving and count toward the cap once the
      *  scan finishes; `ready()` is false until then. */
     Cache(Config conf, Fetcher fetch, NsResolver ns = {});
+    Cache(Config conf, ImgFetcher fetch, NsResolver ns = {});
     ~Cache();
 
     Cache(const Cache&) = delete;
@@ -124,6 +141,11 @@ public:
      *  (covers also resized to cover_max_px), stores via the img_store
      *  layout + sidecar. nullopt on fetch/write failure. */
     std::optional<std::string> img_ensure(const std::string& key, const CoverCtx& cover_ctx, const PageCtx& page_ctx);
+    struct ImgEnsureResult {
+        std::optional<std::string> path;
+        ImgError error;
+    };
+    ImgEnsureResult img_ensure_ex(const std::string& key, const CoverCtx& cover_ctx, const PageCtx& page_ctx);
 
     /** \brief Inject the per-plugin in-flight fetch limit source (manifest
      *  image_concurrency). Called once at wiring; absent -> serial default. */
@@ -175,6 +197,7 @@ private:
 
     Config conf_;
     Fetcher fetch_;
+    ImgFetcher img_fetch_;
     NsResolver ns_;
     std::unordered_map<std::string, Entry> entries_; // by file path
     std::int64_t bytes_{};

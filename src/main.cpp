@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
     std::map<std::string, std::string> cache_ns_by_id;
     for (const auto& p : store.plugins())
         cache_ns_by_id[p.plugin_id] = cache::cache_ns(p.plugin_id, p.name);
-    cache::Cache images{ccfg, makeCurlFetcher(cfg.proxy, plugins),
+    cache::Cache images{ccfg, makeRichCurlFetcher(cfg.proxy, plugins),
                         [ns = std::move(cache_ns_by_id)](const std::string& id) {
                             const auto it = ns.find(id);
                             return it == ns.end() ? id : it->second;

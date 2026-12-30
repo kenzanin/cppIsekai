@@ -256,12 +256,12 @@ TEST_CASE("cache: slug-dir cutover -- raw-slug manga trees aside once, swept nex
     fs::create_directories(root / "img/md/manga/some-long-slug/ch001");
     std::ofstream(root / "img/md/manga/some-long-slug/ch001/p001.webp", std::ios::binary) << forty('a');
 
-    cache::Cache first(cache::Config{root.string(), 1 << 20}, {});
+    cache::Cache first(cache::Config{root.string(), 1 << 20}, cache::Fetcher{});
     CHECK(fs::exists(root / ".legacy-img/md/manga/some-long-slug/ch001/p001.webp"));
     CHECK(fs::exists(root / "img")); // recreated empty, ready for hashed dirs
     CHECK(fs::exists(root / ".cache-v4-slugdir"));
 
-    cache::Cache again(cache::Config{root.string(), 1 << 20}, {});
+    cache::Cache again(cache::Config{root.string(), 1 << 20}, cache::Fetcher{});
     CHECK_FALSE(fs::exists(root / ".legacy-img")); // prior copy swept
     std::error_code ec;
     fs::remove_all(root, ec);
@@ -273,21 +273,21 @@ TEST_CASE("cache: one-time purge flattens v1 pools; rollback copy swept next boo
     put(img / (sha1_hex("u") + ".png"), forty('u')); // pure sha-flat: the v1 signature
     put(root.path / ".legacy-api-old" / "x.json", "{}"); // stale rollback, even earlier boot
 
-    cache::Cache first(cache::Config{root.path.string(), 1 << 20}, {});
+    cache::Cache first(cache::Config{root.path.string(), 1 << 20}, cache::Fetcher{});
     CHECK_FALSE(fs::exists(img));                                // pool renamed away...
     CHECK(fs::exists(root.path / ".legacy-img"));                // ...under the rollback name
     CHECK(fs::exists(root.path / ".legacy-img" / (sha1_hex("u") + ".png")));
     CHECK_FALSE(fs::exists(root.path / ".legacy-api-old"));      // earlier copy swept now
 
     put(img / (sha1_hex("v") + ".png"), forty('v')); // flat pool refills post-purge
-    cache::Cache again(cache::Config{root.path.string(), 1 << 20}, {});
+    cache::Cache again(cache::Config{root.path.string(), 1 << 20}, cache::Fetcher{});
     CHECK(fs::exists(img / (sha1_hex("v") + ".png")));           // purge is once: stamped
     CHECK_FALSE(fs::exists(root.path / ".legacy-img"));          // prior copy swept
 
     // Non-sha names are live data, not residue: untouched, stamp or not.
     TempRoot live;
     put(live.path / "img" / "custom-note.txt", "{}");
-    cache::Cache third(cache::Config{live.path.string(), 1 << 20}, {});
+    cache::Cache third(cache::Config{live.path.string(), 1 << 20}, cache::Fetcher{});
     CHECK(fs::exists(live.path / "img" / "custom-note.txt"));
 }
 

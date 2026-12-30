@@ -35,22 +35,23 @@ local function is_challenge(body)
   if type(body) ~= "string" or #body < 50 then
     return true
   end
-  if body:match("^%s*{") then
+  if body:match("^%s*{") or body:match("^%s*%[") then
     return false
   end
-  if #body < 2000 then
+  if body:find("livehash.js", 1, true) or body:find("x36673", 1, true) or body:find("<title></title>", 1, true) then
     return true
   end
-  if body:find("<title></title>", 1, true) or body:find("x36673", 1, true) then
+  if #body < 2000 then
     return true
   end
   return not body:find("<html", 1, true)
 end
 
-local function seed_browser()
-  host.browser.call("goto", { url = BASE .. "/", timeout_ms = 60000 })
+local function seed_browser(target)
+  local url = (type(target) == "string" and target ~= "") and target or (BASE .. "/")
+  host.browser.call("goto", { url = url, timeout_ms = 60000 })
   host.browser.call("wait", {
-    expression = "document.readyState==='complete'&&location.href.indexOf('yomu-manga.com')!==-1&&!!document.querySelector('.header__search')",
+    expression = "location.href.indexOf('yomu-manga.com')!==-1&&!document.querySelector('script[src*=\"livehash\"]')&&document.title!==''",
     timeout_ms = 30000,
   })
   host.browser.call("seed-jar", { plugin = "yomumanga", domain = "yomu-manga" })
@@ -63,13 +64,16 @@ local function fetch(url)
   end
   if not seeded then
     seeded = true
-    pcall(seed_browser)
+    pcall(seed_browser, url)
+  else
+    -- one more attempt: challenge may have expired mid-session
+    pcall(seed_browser, url)
   end
   ok, body = pcall(host.http.fetch_body, url, { timeout_ms = 30000, user_agent = UA, cookie = true })
   if ok and not is_challenge(body) then
     return body
   end
-  return nil
+  return nil, body
 end
 
 local function slug_of(href)
@@ -355,13 +359,21 @@ local pages = function(p)
   if not news_id then
     return { ok = false, error = "yomumanga: chapter id must be news:chapter, got " .. composite }
   end
-  local body = fetch(BASE .. "/reader/" .. news_id .. "/" .. ch_id .. "?fmt=json")
+  local url = BASE .. "/reader/" .. news_id .. "/" .. ch_id .. "?fmt=json"
+  local body, raw = fetch(url)
   if not body then
-    return { ok = false, error = "fetch failed" }
+    local reason = "fetch failed"
+    if type(raw) == "string" and is_challenge(raw) then
+      reason = "blocked by yomu-manga anti-bot challenge (open chapter in browser/cookie seed failed)"
+    elseif type(raw) == "string" and raw:find("<html", 1, true) then
+      reason = "unexpected HTML response (not reader JSON)"
+    end
+    return { ok = false, error = "yomumanga: " .. reason }
   end
   local ok, doc = pcall(json.decode, body)
   if not ok or type(doc) ~= "table" then
-    return { ok = false, error = "yomumanga: invalid reader JSON" }
+    local snippet = tostring(body):gsub("%s+", " "):sub(1, 120)
+    return { ok = false, error = "yomumanga: invalid reader JSON: " .. snippet }
   end
   local out = {}
   for _, u in ipairs(doc.images or {}) do

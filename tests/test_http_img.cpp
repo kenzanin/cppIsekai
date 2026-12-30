@@ -63,14 +63,16 @@ TEST_CASE("img: hotlink refresh gate admits once per plugin|slug per window") {
     CHECK(hotlink_refresh_due(last, 1000, "mkissa", "other")); // other slug unaffected
 }
 
-TEST_CASE("img: page-context miss triggers refresh path through serve_cached_image 404") {
+TEST_CASE("img: page-context miss returns structured fetch error (refreshable)") {
     TempRoot root;
     auto state = std::make_shared<FakeState>(); // empty: every fetch fails
     cache::Cache images = fake_cache(root.path.string(), state);
     const cache::Cache::PageCtx pctx{.plugin = "mkissa", .slug = "abc", .chapter = 13, .page = 1,
                                      .chapter_id = "abc/chapter-13-sub"};
     const ImgReply miss = serve_cached_image(images, "https://cdn/13/1.jpg", {}, pctx);
-    CHECK(miss.code == 404); // the route branches the refresh on exactly this shape
+    CHECK(miss.code == 502);
+    CHECK(miss.error_code == "fetch_failed");
+    CHECK(miss.error_detail.find("image fetch failed") != std::string::npos);
 }
 
 TEST_CASE("img: content-type by extension, octet-stream fallback") {
@@ -106,18 +108,19 @@ TEST_CASE("img: miss fetches+stores+serves; second view comes from disk") {
     CHECK(state->calls == 1); // no refetch: disk, not network
 }
 
-TEST_CASE("img: offline miss is 404 with empty body") {
+TEST_CASE("img: offline miss returns structured error") {
     TempRoot root;
     auto state = std::make_shared<FakeState>();
     cache::Cache cache = fake_cache(root.path.string(), state);
 
     const ImgReply miss = serve_cached_image(cache, "http://x/none.webp", {}, {"mangadex", "slug-x", 3, 1, ""});
-    CHECK(miss.code == 404);
+    CHECK(miss.code == 502);
+    CHECK(miss.error_code == "fetch_failed");
     CHECK(miss.body.empty());
     CHECK(state->calls == 1);
 }
 
-TEST_CASE("img: no placement context is 404 and costs no fetch") {
+TEST_CASE("img: no placement context returns structured 400 and costs no fetch") {
     TempRoot root;
     auto state = std::make_shared<FakeState>();
     state->bodies = {{"http://x/a.jpg", "JPEGBYTES"}};
@@ -126,7 +129,8 @@ TEST_CASE("img: no placement context is 404 and costs no fetch") {
     // Neither a cover nor a complete page: no path to serve, none to store.
     // Regression: this used to fetch and drop the bytes at img/<sha1>.<ext>.
     const ImgReply bare = serve_cached_image(cache, "http://x/a.jpg");
-    CHECK(bare.code == 404);
+    CHECK(bare.code == 400);
+    CHECK(bare.error_code == "missing_context");
     CHECK(bare.body.empty());
     CHECK(state->calls == 0);
 
@@ -178,11 +182,13 @@ TEST_CASE("img: plugin identity rides the fetch (referer plumbing)") {
     REQUIRE(serve_cached_image(cache, "http://x/p1.jpg", {}, ctx).code == 200);
     CHECK(state->last_plugin == "mangadex");
 
-    // A contextless request has no placement path: 404, and the fetcher is
-    // never called (the img pool has no sha fallback).
+    // A contextless request has no placement path: structured error, and the
+    // fetcher is never called (the img pool has no sha fallback).
     state->bodies = {{"http://x/bare.jpg", "BYTES"}};
     const int calls = state->calls;
-    CHECK(serve_cached_image(cache, "http://x/bare.jpg").code == 404);
+    const auto bare = serve_cached_image(cache, "http://x/bare.jpg");
+    CHECK(bare.code == 400);
+    CHECK(bare.error_code == "missing_context");
     CHECK(state->calls == calls);
     CHECK(state->last_plugin == "mangadex"); // unchanged: no fetch happened
 }

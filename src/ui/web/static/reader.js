@@ -321,21 +321,47 @@ function readerPage() {
     loaded(i) { return this.seen.indexOf(i) >= 0; },
     // per-URL decode tracking: keyed by url, so regrouping into pairs/spreads
     // never invalidates it (unlike per-view counters).
+    imgErr: '',
+    imgErrCopied: false,
     ok(u) { if (u !== this.spacer && !this.okList.includes(u)) this.okList.push(u); },
+    async explainImg(u, ev) {
+      const el = ev && ev.target;
+      const src = (el && el.src) ? el.src : u;
+      try {
+        const r = await fetch(src, { headers: { 'Accept': 'application/json' } });
+        const ct = r.headers.get('content-type') || '';
+        let body = '';
+        if (ct.includes('application/json')) {
+          const j = await r.json();
+          body = JSON.stringify(j, null, 2);
+        } else {
+          body = (await r.text()).slice(0, 1200);
+        }
+        this.imgErr = `GET ${src}\nHTTP ${r.status}\n${body || '(no body)'}`;
+      } catch (e) {
+        this.imgErr = `GET ${src}\nrequest failed: ${e && e.message ? e.message : e}`;
+      }
+      this.imgErrCopied = false;
+    },
+    async copyImgErr() {
+      try { await navigator.clipboard.writeText(this.imgErr || ''); this.imgErrCopied = true; }
+      catch (_) { this.imgErrCopied = false; }
+    },
     // REQ-8: one retry per failed page image, after the host has scheduled its
     // silent page-list re-parse; only page urls (with ch_id) get the second
     // chance, once per element.
     _retryTried: new Set(),
     retry(u, ev) {
-      if (this._retryTried.has(u)) return;
+      if (this._retryTried.has(u)) { this.explainImg(u, ev); return true; }
       const el = ev.target;
-      if (!el || !el.src || !el.src.includes('ch_id=')) return;
+      if (!el || !el.src || !el.src.includes('ch_id=')) { this.explainImg(u, ev); return true; }
       this._retryTried.add(u);
       setTimeout(() => {
         const fresh = new URL(el.src);
         fresh.searchParams.set('r', Date.now()); // force the refetch past browser cache
         el.src = fresh.toString();
       }, 1500);
+      return true;
     },
     viewReady(i) { return this.loaded(i) && this.views[i].every(u => this.okList.includes(u)); },
     busy() { return this.pages.length > 0 && this.mode !== 'webtoon' && !this.viewReady(this.cur()); },

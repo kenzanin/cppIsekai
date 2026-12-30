@@ -19,6 +19,7 @@
  *  plugin (when non-empty) attaches that plugin's image Referer -- manifest
  *  `image_referer` override, else the origin of `website`. */
 cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plugins);
+cache::ImgFetcher makeRichCurlFetcher(const std::string& proxy, const plugin::Host& plugins);
 
 /** \brief Composition root: registers every route on a fresh crow app and
  *  blocks in run() until shutdown. */

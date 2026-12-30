@@ -7,6 +7,22 @@
 
 #include "core/img.hpp" // img_looks_image
 
+#include <string_view>
+
+namespace {
+bool looks_like_challenge_html(const std::string& b) {
+    return b.contains("<!DOCTYPE html") || b.contains("<!doctype html") ||
+           b.contains("<html") || b.contains("cf-chl") ||
+           b.contains("Browser verification") || b.contains("Just a moment");
+}
+std::string url_host(const std::string& url) {
+    const auto scheme = url.find("://");
+    if (scheme == std::string::npos) return url;
+    const auto end = url.find('/', scheme + 3);
+    return end == std::string::npos ? url.substr(scheme + 3) : url.substr(scheme + 3, end - scheme - 3);
+}
+} // namespace
+
 #include "core/fetch/fetch.hpp"
 #include "core/plugin/http_client.hpp" // cookie_jar_path: one owner for the plugin jar path
 #include "core/reader/cover_worker.hpp"
@@ -22,7 +38,14 @@
 // stack and the MangaDex exception are gone. Range slices, jar, UA and Referer
 // are plain request fields now.
 cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plugins) {
-    return [&plugins, proxy](const std::string& raw_url, const std::string& plugin) -> std::optional<std::string> {
+    auto rich = makeRichCurlFetcher(proxy, plugins);
+    return [rich](const std::string& raw_url, const std::string& plugin) -> std::optional<std::string> {
+        return rich(raw_url, plugin).body;
+    };
+}
+
+cache::ImgFetcher makeRichCurlFetcher(const std::string& proxy, const plugin::Host& plugins) {
+    return [&plugins, proxy](const std::string& raw_url, const std::string& plugin) -> cache::ImgFetchResult {
         // Byte-slice convention for packed chapters (reimanga: one .rpk is a
         // concatenation of webp pages): a page URL carries `#bytes=a-b`, the
         // fragment never reaches the wire, and a Range GET pulls one page out.
@@ -68,14 +91,20 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
             const auto it = res.headers.find("content-type");
             return it == res.headers.end() ? std::string{} : it->second;
         };
+        const std::string host = url_host(url);
         if (r.error.empty() && img_looks_image(r.status, content_type(r), r.body)) {
-            return r.body;
+            return {r.body, {}};
         }
         // No response at all (timeout/reset): the plain retry would only repeat
         // the same dead wait, so fail once. The retry below is for a RESPONSE
         // that was a bot interstitial, which a transport error never is.
         if (!r.error.empty()) {
-            return std::nullopt;
+            const bool timeout = r.error.contains("timeout") || r.error.contains("Timeout") || r.error.contains("timed out");
+            return {{}, {timeout ? "timeout" : "transport_error",
+                         std::string(timeout ? "image fetch timeout" : "image fetch transport error") +
+                             " after " + std::to_string(rq.timeout_ms) + "ms: " + r.error +
+                             " (host=" + host + ", plugin=" + plugin + ")",
+                         timeout ? 504 : 502, r.status}};
         }
         // Browser-fingerprinted requests get a bot/hotlink interstitial from some
         // edges (uploads.mangadex.org answers 200 text/html to a Chrome profile),
@@ -92,9 +121,24 @@ cache::Fetcher makeCurlFetcher(const std::string& proxy, const plugin::Host& plu
         }
         const fetch::Result r2 = fetch::sync(honest, proxy);
         if (r2.error.empty() && img_looks_image(r2.status, content_type(r2), r2.body)) {
-            return r2.body;
+            return {r2.body, {}};
         }
-        return std::nullopt;
+        const fetch::Result& bad = (r2.error.empty() ? r2 : r);
+        const std::string ct = content_type(bad);
+        const bool challenge = bad.error.empty() && looks_like_challenge_html(bad.body);
+        if (!bad.error.empty()) {
+            const bool timeout = bad.error.contains("timeout") || bad.error.contains("Timeout") || bad.error.contains("timed out");
+            return {{}, {timeout ? "timeout" : "transport_error",
+                         std::string(timeout ? "image fetch timeout" : "image fetch transport error") +
+                             ": " + bad.error + " (host=" + host + ", plugin=" + plugin + ")",
+                         timeout ? 504 : 502, bad.status}};
+        }
+        return {{}, {challenge ? "cloudflare_challenge" : "upstream_not_image",
+                     std::string(challenge ? "upstream returned HTML/challenge page instead of image (possible Cloudflare/bot block/hotlink protection)"
+                                           : "upstream returned non-image response") +
+                         " (status=" + std::to_string(bad.status) + ", content-type=" + (ct.empty()?"?":ct) +
+                         ", host=" + host + ", plugin=" + plugin + ")",
+                     bad.status >= 400 ? static_cast<int>(bad.status) : 502, bad.status}};
     };
 }
 

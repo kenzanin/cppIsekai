@@ -106,28 +106,31 @@ struct ImgReply {
     std::string body;
     std::string_view mime = "application/octet-stream";
     std::optional<std::string> ratio_header; // X-Image-Ratio, covers only
+    std::string error_code;   // machine-readable failure code
+    std::string error_detail; // copyable detail
 };
 
-/** \brief The /cache/img answer for \p url: 200+body+mime on hit, the 404
- *  shape otherwise. Context (cover/page) routes through Cache::img_ensure —
- *  v3 layout + transcode + sidecar (D1-D3). A call with neither a cover nor a
- *  complete page context has no placement path, so it is a 404 and costs no
- *  fetch. cover=true adds the X-Image-Ratio header from the stored sidecar
- *  (D3). */
+/** \brief The /cache/img answer for \p url: 200+body+mime on hit, structured
+ *  error on miss/failure. */
 inline ImgReply serve_cached_image(
     cache::Cache& images, std::string_view url,
     const cache::Cache::CoverCtx& cover_ctx = {},
     const cache::Cache::PageCtx& page_ctx = {}) {
-    const auto path = images.img_ensure(std::string(url), cover_ctx, page_ctx);
-    if (!path) {
-        return {.code = 404, .body = {}, .mime = "application/octet-stream", .ratio_header = std::nullopt};
+    const auto out = images.img_ensure_ex(std::string(url), cover_ctx, page_ctx);
+    if (!out.path) {
+        return {.code = out.error.http_status != 0 ? out.error.http_status : 404,
+                .body = {},
+                .mime = "application/json",
+                .ratio_header = std::nullopt,
+                .error_code = out.error.code.empty() ? "image_error" : out.error.code,
+                .error_detail = out.error.detail};
     }
-    std::ifstream f(*path, std::ios::binary);
+    std::ifstream f(*out.path, std::ios::binary);
     std::stringstream ss;
     ss << f.rdbuf();
-    auto reply = ImgReply{.code = 200, .body = ss.str(), .mime = image_mime(*path), .ratio_header = std::nullopt};
+    auto reply = ImgReply{.code = 200, .body = ss.str(), .mime = image_mime(*out.path), .ratio_header = std::nullopt};
     if (cover_ctx.cover) {
-        const double ratio = cache::Cache::ratio_of_name(std::filesystem::path(*path).filename().string());
+        const double ratio = cache::Cache::ratio_of_name(std::filesystem::path(*out.path).filename().string());
         if (ratio > 0.0) {
             reply.ratio_header = std::to_string(ratio);
         }
