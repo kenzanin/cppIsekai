@@ -30,3 +30,12 @@ schema: spec-driven
 #     archive:
 #       guidance:
 #         - Summarize the archive outcome before finishing
+
+# Rules about tests. The command is "test" in the section [workflow] of anam.ini.
+rules:
+  tasks:
+    - "Each behaviour is one task: write a failing test, run `anam-v2 test`, change the code, run it again. Tick the task only after the green run."
+operations:
+  apply:
+    guidance:
+      - "Do not change code before `anam-v2 test` has failed for the task."

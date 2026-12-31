@@ -18,14 +18,22 @@ Welcome to the **cppIsekai** repository. Define domain-specific behavioral rules
 This project uses Anam, a memory that outlives sessions. The MCP tools have the same names as the commands: `okf_search` is `anam-v2 okf search`.
 
 - Search before a design, a new dependency or a larger change: `okf_search`, then `archive_search` for older conversations. Never say "I do not remember" before that.
+- A question that needs reading many files: `library_search` first, then `library_ask`. It takes minutes, so go on with other work and read the answer later with `library_get`.
+- Before a decision about an approach, a library or an algorithm: `oracle_search` first, then `oracle_ask`. Describe the problem and our solution in the question, without secrets. It takes minutes, so go on with other work and read the answer later with `oracle_get`.
 - Save decisions, requirements and hard-won findings with `okf_write`. The same id makes a new revision.
 - Never edit or scan `knowledge/`; it is written from the store. Never record a check of a person with `okf verify`.
 - Never run `anam-v2 archive delete` unless the user asked for that delete.
-- Test first: a failing test, then the code. Commit only when the tests pass.
+- Specs: this project works with openspec. A change of behaviour starts with a spec and `spec_submit`, not with code.
+- The user approves a spec. Ask in the chat, and wait for the answer.
+- A small change needs no spec, only a failing test first: write the test, run `anam-v2 test -why "the reason in one line"`, change the code, run it again. Commit the file that it writes in `anam-tdd/` with the code, and never write one yourself.
+- While an approved spec is open, add `-no-spec` to `anam-v2 test` for a change that does not belong to it.
+- Commit only when the tests pass.
 
 More, when you need it:
 
 - `anam-v2 guide`: all rules for facts, search and governance
+- `anam-v2 plugin show openspec`: how to write and finish a spec
+- `anam-v2 spec list` and `anam-v2 docs list`: what waits, and the next task
 <!-- END KNOWLEDGE STORE (anam-v2) -->
 
 ---
