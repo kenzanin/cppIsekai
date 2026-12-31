@@ -22,7 +22,7 @@ Save manga to a personal library: a `saved_manga` store table, JSON routes to sa
 - **THEN** the entry is deleted and the button becomes "Add to library"
 
 ### Requirement: Saved entries are listed
-`GET /api/library` SHALL return the saved entries (name, cover, plugin, slug, and the stat fields `status, total_ch, read_ch, last_read_at, updated_at, status_flags`) ordered by `added_at` descending. The `has_update` stat field SHALL NOT be returned; the New state is carried by `status_flags` bit0. The home/Library grid SHALL render saved entries as cover cards linking to `/view/manga/<plugin>/<slug>`; an empty library SHALL show the empty state instead of the search-cache grid. In saved mode the grid is client-paginated (12/page) instead of server-paginated. The response SHALL also carry the stored display-detail fields (`authors`, `artists`, `tags`).
+`GET /api/library` SHALL return the saved entries (name, cover, plugin, slug, and the stat fields `status, total_ch, read_ch, last_read_at, updated_at, status_flags`) ordered by `added_at` descending. The `has_update` stat field SHALL NOT be returned; the New state is carried by `status_flags` bit0. The home/Library grid SHALL render saved entries as cover cards linking to `/view/manga/<plugin>/<slug>`; an empty library SHALL show the empty state instead of the search-cache grid. In saved mode the grid is **server-paginated** (one page per response, responsive `perPage` 10/20/30) instead of client-paginated; filtering, sorting and pagination SHALL follow the `Server-authoritative Library grid query` requirement. The response SHALL also carry the stored display-detail fields (`authors`, `artists`, `tags`).
 
 `status_flags` SHALL be the single per-manga state integer on `saved_manga`, with this layout:
 
@@ -52,11 +52,11 @@ The grid's "Complete" filter SHALL gate on bit5 (`status_flags & 32`) instead of
 
 #### Scenario: Saved view ignores search filters (2026-11-10)
 - **WHEN** the request carries `?plugin=`, `?q=`, or `?page=` and saved entries exist
-- **THEN** the grid renders the saved entries regardless of the filter values (client-side controls may then apply `?plugin=` as the initial chip)
+- **THEN** the grid renders the saved entries (server-filtered by those same grid params) regardless of search-cache state
 
 #### Scenario: Deep-link plugin filter
 - **WHEN** the home page is opened with `?plugin=<id>` and saved entries exist
-- **THEN** the grid pre-filters to that plugin client-side
+- **THEN** the server filters the rendered cards to that plugin and the sidebar highlights it
 
 #### Scenario: Category bit matches the source status
 - **WHEN** a saved entry's source status is `"Hiatus"` (or any case variant of a known category)
@@ -68,7 +68,7 @@ The grid's "Complete" filter SHALL gate on bit5 (`status_flags & 32`) instead of
 
 #### Scenario: Complete filter uses the stored bit
 - **WHEN** the user activates the "Complete" grid filter
-- **THEN** only cards whose `data-status-flags` has bit5 set are shown (no string comparison of `data-status`)
+- **THEN** only cards whose `status_flags` has bit5 set are shown (no string comparison of `data-status`)
 
 #### Scenario: Stat writers preserve the dim bit
 - **WHEN** a stats refresh or reader rollout updates a dimmed entry
@@ -358,7 +358,6 @@ re-adding the pair SHALL equal adding a never-opened title.
 - **WHEN** the pair is added again after the remove
 - **THEN** its row carries no display detail and the next detail open pays a cold cache miss
 
-
 ### Requirement: REQ-LIBRARY-SAVE-01
 
 `POST /api/migrate` SHALL carry the reader position of the replaced entry onto the target in the same transaction that rekeys the saved row: the target resumes at the same chapter number and page, and every target chapter strictly before the position chapter becomes read. When the target serves no chapter with that number, the nearest earlier chapter takes the position at page 1. The read boundary remains the union of the source's read chapters and the chapters before the position chapter, OR-ed onto the target's existing flags.
@@ -377,3 +376,33 @@ re-adding the pair SHALL equal adding a never-opened title.
 
 - **WHEN** the target serves no chapter 10
 - **THEN** the nearest earlier chapter holds the position at page 1
+
+### Requirement: Server-authoritative Library grid query
+The home/Library grid SHALL render only one page of saved cards. `GET /` and `GET /library/grid` SHALL render the page from `?page=` via `home_context()`; `GET /library/grid/cards?<query>` SHALL return that page's card fragment with `X-Grid-Total`, `X-Grid-Pages`, `X-Grid-Page` and `X-Grid-Per-Page` headers. A single `saved_list()` read SHALL feed pure core filter/sort/page functions, full-shelf sidebar/stat/chip aggregates, and page-only `title_meta` overlay + cover prefetch.
+
+#### Scenario: Filter and sort semantics match the retired grid
+- **WHEN** a query carries `q`, `plugin`, `pin`, `dup`, `f=<kind>:show|hide|off`, `sort`, `dir`, `page` or `perPage`
+- **THEN** `q` matches name + alt titles + synopsis case-insensitively, 3-state chips gate `status_flags` bits 0–5 and orphan upstream state, sort keys are `added|title|progress|read|update|dup` with `dir=asc|desc` (`read` defaults desc, others asc, `added` desc tiebreak), and `perPage` is clamped to 1..60 (default 30)
+
+#### Scenario: Large shelf sends one page
+- **WHEN** 500 saved entries exist and the Library is opened at `?page=3` with `perPage=30`
+- **THEN** the HTML contains at most 30 card `<li>` elements, `X-Grid-Total`-equivalent count is 500, and cover prefetch receives at most 30 URLs
+
+#### Scenario: Filter and sort go to the server
+- **WHEN** the user sets `q`, a status filter chip, a sort key or clicks a pager button
+- **THEN** the grid requests `/library/grid/cards` with the full query state and replaces `#saved-cards` with the returned fragment, preserving shareable URL state and `localStorage` prefs
+
+#### Scenario: Out-of-range page deep link
+- **WHEN** the Library is opened with `?page=999` for a shelf of 500 entries at 30/page
+- **THEN** the server clamps to the last page (17) and renders that page
+
+#### Scenario: Orphan chip works on first paint
+- **WHEN** the shelf contains an orphan entry
+- **THEN** the SSR context sets `has_orphan` and cards carry `data-state` so the orphan chip and badge render without client-side scanning
+
+### Requirement: Detail membership is fetched by pair
+`GET /api/library/membership?plugin=&slug=` SHALL return `{ok:true, saved:<bool>, pinned:<bool>}` for the requested pair without reading the whole shelf. The detail page SHALL use this endpoint to initialize its Add-to-library button and pinned state. `GET /api/library` SHALL keep its full-array response contract.
+
+#### Scenario: Detail page loads membership
+- **WHEN** a detail page opens for a saved and pinned pair in a 500-entry library
+- **THEN** the membership request returns `saved:true, pinned:true` without returning the other 499 rows

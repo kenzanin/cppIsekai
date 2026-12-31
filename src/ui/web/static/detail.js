@@ -416,12 +416,11 @@ function detailPage() {
     },
     async loadLibrary() {
       try {
-        const r = await fetch('/api/library');
+        const r = await fetch('/api/library/membership?plugin=' + encodeURIComponent(this.plugin) + '&slug=' + encodeURIComponent(this.slug));
         if (r.ok) {
           const j = await r.json();
-          const me = (j.data || []).find(m => m.plugin === this.plugin && m.slug === this.slug);
-          this.inLibrary = !!me;
-          this.pinned = !!(me && me.pinned);
+          this.inLibrary = !!j.saved;
+          this.pinned = !!j.pinned;
         }
       } catch (e) { /* toggle stays at default false; err line untouched */ }
     },

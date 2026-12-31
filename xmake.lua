@@ -434,6 +434,13 @@ cxx_bin("test_gridjs", {
     test = true,
 })
 
+cxx_bin("test_library_grid", {
+    files = {"tests/test_library_grid.cpp"},
+    incs = {"src"},
+    reqs = {"glaze"},
+    test = true,
+})
+
 --- webview desktop shell (dgui2, opt-in) ---
 -- The vendored webview header (third_party/webview) wraps WebKitGTK on Linux and
 -- WebView2 on Windows; its own header body is old-C++, so it is included as a

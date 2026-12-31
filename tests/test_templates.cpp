@@ -95,6 +95,14 @@ crow::json::wvalue home_ctx() {
     c["total"] = "2";
     c["saved_mode"] = true;
     c["empty_saved"] = false;
+    c["saved_total_all"] = "2";
+    c["grid_total"] = 2;
+    c["grid_pages"] = 1;
+    c["grid_page"] = 1;
+    c["grid_per_page"] = 30;
+    c["has_dup"] = true;
+    c["has_stats"] = false;
+    c["has_orphan"] = false;
 
     std::vector<crow::json::wvalue> plugins;
     {

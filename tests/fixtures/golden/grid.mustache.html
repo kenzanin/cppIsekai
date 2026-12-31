@@ -3,67 +3,92 @@
 function gridPage() {
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('grid_prefs') || '{}'); } catch (_) { prefs = {}; }
-  const V2 = prefs.v === 2 || prefs.v === 3; // v2: default sort is recent-read; older prefs fall back to defaults once
+  const V2 = prefs.v === 2 || prefs.v === 3;
   return {
     q: prefs.q || '', plugin: V2 ? (prefs.plugin || '') : '', sort: V2 ? (prefs.sort || 'read') : 'read',
     sortDir: V2 ? (prefs.sortDir || {}) : { read: 'desc' }, dup: V2 && !!prefs.dup, pinOnly: prefs.v === 3 && !!prefs.pinOnly,
     filterState: Object.assign({ new: 'off', done: 'off', ongoing: 'off', hiatus: 'off', canceled: 'off', completed: 'off', orphan: 'off' }, prefs.filterState || {}),
     page: 1, perPage: 30,
-    pages: 1, count: 0, total: 0, pins: 0, hasDup: false, hasStats: false,
+    pages: 1, count: 2, total: 2,
+    pins: 0, hasDup: true, hasStats: false, hasOrphan: false,
+    _sig: '', _timer: null,
     init() {
       if (this.dup) this.sort = 'dup'; // restored chip keeps cluster order
-      this.rescan();
       this.updatePerPage();
-      // shareable URL beats saved prefs (same state the reader puts in the address bar)
       this.fromUrl();
+      this._sig = this.requestQuery(); // SSR already rendered this exact state
+      this.save();
       const inp = document.getElementById('lib-q');
       if (inp) {
         if (this.q) inp.value = this.q;
-        inp.addEventListener('input', () => { this.q = inp.value; this.page = 1; this.apply(); });
+        inp.addEventListener('input', () => {
+          this.q = inp.value; this.page = 1;
+          clearTimeout(this._timer);
+          this._timer = setTimeout(() => this.apply(), 120);
+        });
       }
       window.addEventListener('grid:reset', () => this.reset());
       window.addEventListener('grid:plugin', (e) => { this.plugin = e.detail || ''; this.page = 1; this.apply(); });
       window.addEventListener('grid:toggle-dup', () => this.toggleDup());
       window.addEventListener('grid:toggle-pin', () => this.togglePinned());
       window.addEventListener('resize', () => this.updatePerPage());
-      document.body.addEventListener('htmx:afterSwap', () => { this.rescan(); this.apply(); });
-      this.apply();
+      document.body.addEventListener('htmx:afterRequest', (e) => this.afterCards(e));
     },
     updatePerPage() { // 6 cols × 5 rows = 30; scales with responsive grid columns
       const cols = window.innerWidth >= 1024 ? 6 : window.innerWidth >= 768 ? 4 : 2;
-      this.perPage = cols * 5;
+      const next = cols * 5;
+      if (next !== this.perPage) { this.perPage = next; this.apply(); }
     },
-    syncSidebar() {
-      document.querySelectorAll('[data-grid-plugin]').forEach(el => el.classList.toggle('bg-zinc-800', (el.dataset.gridPlugin || '') === this.plugin));
-      const dup = document.getElementById('side-dup');
-      if (dup) {
-        dup.classList.toggle('border-violet-500', this.dup);
-        dup.classList.toggle('bg-violet-900/40', this.dup);
-        dup.classList.toggle('text-violet-300', this.dup);
-        dup.classList.toggle('border-zinc-700', !this.dup);
-        dup.classList.toggle('bg-zinc-900', !this.dup);
-        dup.classList.toggle('text-zinc-100', !this.dup);
+    dir(sortKey) { return (this.sortDir[sortKey] || 'asc') === 'desc' ? 'desc' : 'asc'; },
+    effectiveDir() { return this.dir(this.sort); },
+    requestQuery() {
+      const p = [];
+      if (this.q) p.push('q=' + encodeURIComponent(this.q));
+      if (this.plugin) p.push('plugin=' + encodeURIComponent(this.plugin));
+      p.push('sort=' + this.sort, 'dir=' + this.effectiveDir());
+      if (this.dup) p.push('dup=1');
+      if (this.pinOnly) p.push('pin=1');
+      const f = Object.keys(this.filterState).filter(k => this.filterState[k] && this.filterState[k] !== 'off').map(k => k + ':' + this.filterState[k]);
+      if (f.length) p.push('f=' + f.join(','));
+      if (this.page > 1) p.push('page=' + this.page);
+      p.push('perPage=' + this.perPage);
+      return p.join('&');
+    },
+    apply() {
+      const sig = this.requestQuery();
+      if (sig === this._sig) return;
+      this._sig = sig;
+      this.syncSidebar();
+      this.save();
+      this.sync();
+      if (typeof htmx !== 'undefined') {
+        htmx.ajax('GET', '/library/grid/cards?' + sig, { target: '#saved-cards', swap: 'innerHTML' });
       }
-      const pin = document.getElementById('side-pin');
-      if (pin) {
-        pin.classList.toggle('border-amber-500', this.pinOnly);
-        pin.classList.toggle('bg-amber-900/40', this.pinOnly);
-        pin.classList.toggle('text-amber-300', this.pinOnly);
-        pin.classList.toggle('border-zinc-700', !this.pinOnly);
-        pin.classList.toggle('bg-zinc-900', !this.pinOnly);
-        pin.classList.toggle('text-zinc-100', !this.pinOnly);
-      }
+    },
+    afterCards(e) {
+      const path = e.detail && (e.detail.path || (e.detail.requestConfig && e.detail.requestConfig.path));
+      if (!path || path.indexOf('/library/grid/cards') !== 0) return;
+      const qs = path.indexOf('?');
+      if (qs >= 0 && path.slice(qs + 1) !== this.requestQuery()) return; // stale response
+      const xhr = e.detail && e.detail.xhr;
+      if (!xhr) return;
+      const num = (k, fallback) => { const v = parseInt(xhr.getResponseHeader(k), 10); return isNaN(v) ? fallback : v; };
+      this.total = num('X-Grid-Total', this.total);
+      this.count = this.total;
+      this.pages = num('X-Grid-Pages', 1);
+      this.page = num('X-Grid-Page', 1);
+      this.perPage = num('X-Grid-Per-Page', this.perPage);
+      this.rescan();
+      this.save();
+      this.sync();
     },
     rescan() {
       this.cards = typeof document !== 'undefined'
         ? Array.from(document.querySelectorAll('#saved-cards > li'))
         : [];
-      this.total = this.cards.length;
-      this.hasDup = this.cards.some(c => (+c.dataset.dup || 0) > 0);
-      this.hasStats = this.cards.some(c => (+c.dataset.total || 0) > 0);
+      this.pins = this.cards.filter(c => c.dataset.pinned === '1' || c.dataset.pinned === 'true').length;
     },
     save() { try { localStorage.setItem('grid_prefs', JSON.stringify({ v: 3, q: this.q, plugin: this.plugin, sort: this.sort, sortDir: this.sortDir, dup: this.dup, pinOnly: this.pinOnly, filterState: this.filterState })); } catch (_) {} },
-    togglePinned() { this.pinOnly = !this.pinOnly; this.page = 1; this.apply(); },
     fromUrl() { // shareable grid state: ?q&plugin&sort&dir&dup&f=new:show,done:hide&page
       const sp = new URLSearchParams(location.search);
       if (sp.has('q')) this.q = sp.get('q');
@@ -87,7 +112,7 @@ function gridPage() {
       const p = {};
       if (this.q) p.q = this.q;
       if (this.plugin) p.plugin = this.plugin;
-      if (this.sort !== 'read' || (this.sortDir.read || 'desc') !== 'desc') { p.sort = this.sort; p.dir = this.sortDir[this.sort] || 'asc'; }
+      if (this.sort !== 'read' || (this.sortDir.read || 'desc') !== 'desc') { p.sort = this.sort; p.dir = this.effectiveDir(); }
       if (this.dup) p.dup = '1';
       if (this.pinOnly) p.pin = '1';
       const f = Object.keys(this.filterState).filter(k => this.filterState[k] && this.filterState[k] !== 'off').map(k => k + ':' + this.filterState[k]);
@@ -97,13 +122,35 @@ function gridPage() {
       for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v);
       history.replaceState({}, '', u);
     },
+    syncSidebar() {
+      document.querySelectorAll('[data-grid-plugin]').forEach(el => el.classList.toggle('bg-zinc-800', (el.dataset.gridPlugin || '') === this.plugin));
+      const dup = document.getElementById('side-dup');
+      if (dup) {
+        dup.classList.toggle('border-violet-500', this.dup);
+        dup.classList.toggle('bg-violet-900/40', this.dup);
+        dup.classList.toggle('text-violet-300', this.dup);
+        dup.classList.toggle('border-zinc-700', !this.dup);
+        dup.classList.toggle('bg-zinc-900', !this.dup);
+        dup.classList.toggle('text-zinc-100', !this.dup);
+      }
+      const pin = document.getElementById('side-pin');
+      if (pin) {
+        pin.classList.toggle('border-amber-500', this.pinOnly);
+        pin.classList.toggle('bg-amber-900/40', this.pinOnly);
+        pin.classList.toggle('text-amber-300', this.pinOnly);
+        pin.classList.toggle('border-zinc-700', !this.pinOnly);
+        pin.classList.toggle('bg-zinc-900', !this.pinOnly);
+        pin.classList.toggle('text-zinc-100', !this.pinOnly);
+      }
+    },
+    togglePinned() { this.pinOnly = !this.pinOnly; this.page = 1; this.apply(); },
     toggleBadge(kind) { // 3-state per badge: off -> show -> hide -> off
       const st = this.filterState;
       const cur = st[kind] || 'off';
       st[kind] = cur === 'off' ? 'show' : cur === 'show' ? 'hide' : 'off';
       this.page = 1; this.apply();
     },
-    toggleDup() { // chip re-engages cluster order (library-dedup 3.2; regressed in the prefs-v2 rewrite)
+    toggleDup() { // chip re-engages cluster order
       this.dup = !this.dup;
       if (this.dup) { this.sort = 'dup'; }
       else if (this.sort === 'dup') { this.sort = 'read'; this.sortDir.read = 'desc'; }
@@ -119,86 +166,13 @@ function gridPage() {
       this.page = 1; this.apply();
     },
     scls(k) { return this.sort === k ? 'text-zinc-50 bg-zinc-800 rounded' : 'text-zinc-500 hover:text-zinc-200'; },
-    sarrow(k) { return this.sort === k ? ((this.sortDir[k] || 'asc') === 'desc' ? ' \u2193' : ' \u2191') : ''; },
+    sarrow(k) { return this.sort === k ? ((this.dir(k) === 'desc') ? ' \u2193' : ' \u2191') : ''; },
     reset() { this.q = ''; const i = document.getElementById('lib-q'); if (i) i.value = '';
       this.plugin = ''; this.sort = 'read'; this.sortDir = { read: 'desc' }; this.dup = false; this.pinOnly = false;
       this.filterState = { new: 'off', done: 'off', ongoing: 'off', hiatus: 'off', canceled: 'off', completed: 'off', orphan: 'off' }; this.page = 1; this.apply(); },
-    hasOrphan() { return this.cards.some(c => c.dataset.state === 'orphan'); },
-    ratio(c) { const t = +c.dataset.total || 0; return t > 0 ? (+c.dataset.read || 0) / t : -1; },
     badge(c) { // New/Done from stored status_flags bits (bit0=is_new, bit1=is_done); Done priority kept by caller
       const f = +c.dataset.statusFlags || 0;
       return { news: !!(f & 1), done: !!(f & 2) };
-    },
-    haystack(c) { // name + alt titles + synopsis, memoized per node
-      if (!c._hay) {
-        let alt = '';
-        try { const a = JSON.parse(c.dataset.alt || '[]'); alt = Array.isArray(a) ? a.join(' ') : String(c.dataset.alt || ''); }
-        catch (_) { alt = c.dataset.alt || ''; }
-        c._hay = ((c.dataset.name || '') + ' ' + alt + ' ' + (c.dataset.syn || '')).toLowerCase();
-      }
-      return c._hay;
-    },
-    matches(c) {
-      if (this.pinOnly && !this.isPinned(c)) return false;
-      if (this.plugin && c.dataset.plugin !== this.plugin) return false;
-      const q = this.q.trim().toLowerCase();
-      if (q && !this.haystack(c).includes(q)) return false;
-      if (this.dup && !((+c.dataset.dup || 0) > 0)) return false;
-      const { news, done } = this.badge(c);
-      const ns = this.filterState;
-      if (ns.new === 'show' && !news) return false;
-      if (ns.new === 'hide' && news) return false;
-      if (ns.done === 'show' && !done) return false;
-      if (ns.done === 'hide' && done) return false;
-      const f = +c.dataset.statusFlags || 0;
-      if (ns.ongoing === 'show' && !(f & 4)) return false;
-      if (ns.ongoing === 'hide' && (f & 4)) return false;
-      if (ns.hiatus === 'show' && !(f & 8)) return false;
-      if (ns.hiatus === 'hide' && (f & 8)) return false;
-      if (ns.canceled === 'show' && !(f & 16)) return false;
-      if (ns.canceled === 'hide' && (f & 16)) return false;
-      if (ns.completed === 'show' && !(f & 32)) return false;
-      if (ns.completed === 'hide' && (f & 32)) return false;
-      if (ns.orphan === 'show' && c.dataset.state !== 'orphan') return false;
-      if (ns.orphan === 'hide' && c.dataset.state === 'orphan') return false;
-      return true;
-    },
-    dir(sortKey) { return (this.sortDir[sortKey] || 'asc') === 'desc' ? -1 : 1; },
-    cmpFn() { // single ordering shared by the Pinned and Library sections
-      const d = this.dir(this.sort);
-      return (a, b) => {
-        if (this.sort === 'title') return d * a.dataset.name.localeCompare(b.dataset.name) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
-        if (this.sort === 'progress') return d * (this.ratio(b) - this.ratio(a)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
-        if (this.sort === 'read') return d * ((+b.dataset.lastread || 0) - (+a.dataset.lastread || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
-        if (this.sort === 'update') return d * ((+b.dataset.updated || 0) - (+a.dataset.updated || 0)) || (+b.dataset.added || 0) - (+a.dataset.added || 0);
-        if (this.sort === 'dup') return d * ((+a.dataset.dup || 0) === 0 ? -1 : (+b.dataset.dup || 0) === 0 ? 1 : (+b.dataset.dup || 0) - (+a.dataset.dup || 0)) || a.dataset.name.localeCompare(b.dataset.name);
-        return d * ((+b.dataset.added || 0) - (+a.dataset.added || 0)); // 'added'
-      };
-    },
-    isPinned(c) { return c.dataset.pinned === '1' || c.dataset.pinned === 'true'; },
-    apply() {
-      const ul = document.getElementById('saved-cards');
-      if (!ul) return;
-      const cmp = this.cmpFn();
-      const vis = this.cards.filter(c => this.matches(c)).sort(cmp);
-      this.pins = vis.filter(c => this.isPinned(c)).length;
-      this.count = vis.length;
-      // one grid, like dgui: pins stay in the natural order and only carry the
-      // chip; the Pinned view narrows the same row set (library-pinned-page D1/D2).
-      for (const c of vis) ul.appendChild(c);
-      const visSet = new Set(vis);
-      for (const c of this.cards) {
-        if (!visSet.has(c)) { ul.appendChild(c); c.style.display = 'none'; }
-      }
-      const pages = Math.max(1, Math.ceil(vis.length / this.perPage)); // pins are paged too: no unbounded cover burst
-      this.pages = pages;
-      if (this.page > pages) this.page = pages;
-      const start = (this.page - 1) * this.perPage, end = this.page * this.perPage;
-      const shown = new Set(vis.slice(start, end));
-      for (const c of vis) c.style.display = shown.has(c) ? '' : 'none';
-      this.syncSidebar();
-      this.save();
-      this.sync(); // URL mirrors the visible state so any grid view can be shared
     },
   };
 }
@@ -211,7 +185,7 @@ function gridPage() {
   <button @click="toggleBadge('hiatus')" aria-label="Filter hiatus" class="px-2.5 py-1 text-xs rounded-full border" :class="filterState.hiatus === 'show' ? 'border-amber-500 bg-amber-900/40 text-amber-300' : filterState.hiatus === 'hide' ? 'border-amber-700 bg-amber-500/10 text-amber-400/70' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'" :title="filterState.hiatus === 'show' ? 'show hiatus' : filterState.hiatus === 'hide' ? 'hide hiatus' : 'hiatus off'">Hiatus</button>
   <button @click="toggleBadge('canceled')" aria-label="Filter canceled" class="px-2.5 py-1 text-xs rounded-full border" :class="filterState.canceled === 'show' ? 'border-rose-500 bg-rose-900/40 text-rose-300' : filterState.canceled === 'hide' ? 'border-rose-700 bg-rose-500/10 text-rose-400/70' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'" :title="filterState.canceled === 'show' ? 'show canceled' : filterState.canceled === 'hide' ? 'hide canceled' : 'canceled off'">Canceled</button>
   <button @click="toggleBadge('completed')" aria-label="Filter completed" class="px-2.5 py-1 text-xs rounded-full border" :class="filterState.completed === 'show' ? 'border-violet-500 bg-violet-900/40 text-violet-300' : filterState.completed === 'hide' ? 'border-violet-700 bg-violet-500/10 text-violet-400/70' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'" :title="filterState.completed === 'show' ? 'show completed' : filterState.completed === 'hide' ? 'hide completed' : 'completed off'">Completed</button>
- <button x-show="hasOrphan()" @click="toggleBadge('orphan')" aria-label="Filter orphan" class="px-2.5 py-1 text-xs rounded-full border" :class="filterState.orphan === 'show' ? 'border-amber-500 bg-amber-900/40 text-amber-300' : filterState.orphan === 'hide' ? 'border-amber-700 bg-amber-500/10 text-amber-400/70' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'">Orphan</button>
+ <button x-show="hasOrphan" @click="toggleBadge('orphan')" aria-label="Filter orphan" class="px-2.5 py-1 text-xs rounded-full border" :class="filterState.orphan === 'show' ? 'border-amber-500 bg-amber-900/40 text-amber-300' : filterState.orphan === 'hide' ? 'border-amber-700 bg-amber-500/10 text-amber-400/70' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'">Orphan</button>
  <div class="flex items-center gap-1 text-xs border border-zinc-700 rounded px-1 py-0.5">
    <span class="text-zinc-500 px-1">Sort:</span>
    <button @click="setSort('added')" :class="scls('added')" class="px-1 py-0.5" :title="sort==='added' ? ('added ' + (sortDir.added || 'asc')) : 'sort added'">added<span x-text="sarrow('added')"></span></button>

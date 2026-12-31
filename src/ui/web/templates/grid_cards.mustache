@@ -1,0 +1,30 @@
+  {{#saved_list}}
+  <li data-name="{{name}}" data-plugin="{{plugin}}" data-status="{{status}}" data-total="{{total_ch}}" data-read="{{read_ch}}" data-status-flags="{{status_flags}}" data-added="{{added_at}}" data-lastread="{{last_read_at}}" data-updated="{{updated_at}}" data-dup="{{dup}}" data-pinned="{{pinned}}" data-syn="{{syn}}" data-alt="{{alt}}" data-state="{{state}}">
+    <a href="{{url}}" class="group block min-w-0">
+      <div class="relative">
+        {{#cover}}
+          <img src="/cache/img?url={{cover_q}}&cover=1&plugin={{plugin}}&slug={{slug}}"
+               class="w-full aspect-[2/3] object-contain rounded-lg border border-zinc-800 transition duration-150 group-hover:border-zinc-700{{#dimmed}} cover-dim{{/dimmed}}" alt="{{name}}" loading="lazy" decoding="async"
+               onerror="this.style.display='none';this.parentNode.querySelector('[data-fallback]').style.display='flex'">
+        {{/cover}}
+        <div class="aspect-[2/3] w-full rounded-lg flex items-center justify-center text-center text-2xl text-zinc-400 bg-zinc-800" data-fallback
+             style="{{#cover}}display:none;{{/cover}}">{{name}}</div>
+        <div class="absolute left-2 top-2 flex items-center gap-1">
+          {{#pinned}}<span class="rounded bg-amber-500/85 px-1.5 py-0.5 inline-flex items-center text-[12px] font-semibold text-amber-950" title="pinned"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z"/></svg></span>{{/pinned}}
+          <span x-show="badge($el.closest('li')).news" class="rounded bg-red-600/70 text-white px-2 py-0.5 inline-flex items-center gap-1" title="New"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 8h20l-8-3z"/></svg></span>
+          <span x-show="badge($el.closest('li')).done" class="rounded bg-emerald-400 px-1.5 py-0.5 inline-flex items-center text-[12px] font-semibold text-emerald-950" title="Done"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span>
+          <span x-show="$el.closest('li').dataset.state === 'orphan'" class="rounded bg-amber-600/70 text-white px-2 py-0.5 inline-flex items-center gap-1" title="plugin not installed"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></span>
+          <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 4)" class="rounded bg-sky-900/60 border border-sky-700 px-1.5 py-0.5 inline-flex items-center text-[12px] font-medium  text-sky-200" title="Ongoing"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="12" x2="12" y2="6"/><line x1="12" y1="12" x2="15.5" y2="12"/></svg></span>
+          <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 8)" class="rounded bg-amber-900/60 border border-amber-700 px-1.5 py-0.5 inline-flex items-center text-[12px] font-medium  text-amber-200" title="Hiatus"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg></span>
+          <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 16)" class="rounded bg-rose-900/60 border border-rose-700 px-1.5 py-0.5 inline-flex items-center text-[12px] font-medium  text-rose-200" title="Canceled"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+          <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 32)" class="rounded bg-violet-900/60 border border-violet-700 px-1.5 py-0.5 inline-flex items-center text-[12px] font-medium  text-violet-200" title="Completed"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12.5 2 2L16 9"/></svg></span>
+          <span x-show="((+$el.closest('li').dataset.statusFlags || 0) & 128)" class="rounded bg-indigo-900/60 border border-indigo-700 px-1.5 py-0.5 inline-flex items-center text-[12px] font-medium text-indigo-200" title="Upcoming"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+          <span x-show="!((+$el.closest('li').dataset.statusFlags || 0) & 188) && $el.closest('li').dataset.status && $el.closest('li').dataset.status !== 'unknown'" class="rounded bg-black/75 px-2 py-0.5 text-[12px] font-medium uppercase tracking-wide text-zinc-100" x-text="$el.closest('li').dataset.status"></span>
+        </div>
+        <button class="absolute left-2 bottom-2 rounded bg-black/75 px-2 py-0.5 text-[12px] text-zinc-100 hover:bg-black/90 flex items-center gap-1.5" @click.prevent="setPlugin('{{plugin}}')" aria-label="Filter by plugin {{plugin_name}}"><img src="/plugin/{{plugin}}/logo" alt="" class="w-5 h-5 rounded-sm" onerror="this.style.display='none'">{{plugin_name}}</button>
+      </div>
+      <p class="mt-1 text-sm truncate text-zinc-300 group-hover:text-zinc-100 transition-colors" title="{{name}}">{{name}}</p>
+      <p class="text-sm font-medium text-zinc-200 tabular-nums" x-show="(+$el.closest('li').dataset.total || 0) > 0"><span x-text="$el.closest('li').dataset.read"></span> / <span x-text="$el.closest('li').dataset.total"></span> read</p>
+    </a>
+  </li>
+  {{/saved_list}}

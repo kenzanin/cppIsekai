@@ -11,7 +11,9 @@
 
 
 #include <algorithm>
+#include <map>
 #include <string>
+#include <unordered_set>
 
 #include "http_pages_context.hpp"
 
@@ -25,6 +27,29 @@ void register_pages_library(crow::SimpleApp& app, Store& store, BS::thread_pool<
     // htmx swaps only the grid; the sidebar and top bar stay put.
     CROW_ROUTE(app, "/library/grid")
     ([&](const crow::request& req) { return html("grid.mustache", home_context(store, db, req, covers)); });
+
+    // Server-side page fragment for the Library grid: same card partial as SSR,
+    // headers carry the pager numbers so Alpine never scans/filters the DOM.
+    CROW_ROUTE(app, "/library/grid/cards")
+    ([&](const crow::request& req) {
+        const auto query = request_grid_query(req);
+        const auto plugins = on_pool(db, [&] { return store.plugins(); });
+        std::unordered_set<std::string> registered;
+        std::map<std::string, std::string> plugin_names;
+        for (const auto& p : plugins) {
+            registered.insert(p.plugin_id);
+            plugin_names[p.plugin_id] = p.name;
+        }
+        const auto saved = on_pool(db, [&] { return store.saved_list(); });
+        core::library::GridPage page;
+        const auto ctx = grid_cards_context(store, db, saved, registered, plugin_names, query, covers, &page);
+        crow::response r = html("grid_cards.mustache", ctx);
+        r.set_header("X-Grid-Total", std::to_string(page.total));
+        r.set_header("X-Grid-Pages", std::to_string(page.pages));
+        r.set_header("X-Grid-Page", std::to_string(page.page));
+        r.set_header("X-Grid-Per-Page", std::to_string(page.per_page));
+        return r;
+    });
 
     CROW_ROUTE(app, "/search")([&] { return html("search.mustache", layout(store, db, "search")); });
 

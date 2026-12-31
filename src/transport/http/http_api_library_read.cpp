@@ -75,6 +75,19 @@ void register_library_read(Ctx& c) {
         return r;
     });
 
+    CROW_ROUTE(app, "/api/library/membership")([&](const crow::request& req) -> crow::response {
+        const std::string plugin = param(req, "plugin");
+        const std::string slug = param(req, "slug");
+        const auto row = on_pool(db, [&] { return store.saved_get(plugin, slug); });
+        crow::json::wvalue out;
+        out["ok"] = true;
+        out["saved"] = row.has_value();
+        out["pinned"] = row.has_value() && row->pinned != 0;
+        crow::response r{out};
+        r.set_header("Content-Type", "application/json");
+        return r;
+    });
+
     CROW_ROUTE(app, "/api/library").methods(crow::HTTPMethod::POST)([&](const crow::request& req) -> crow::response {
         const std::string body = req.body;
         const auto json = crow::json::load(body);
