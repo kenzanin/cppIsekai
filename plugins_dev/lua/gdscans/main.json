@@ -1,0 +1,19 @@
+{
+  "id": "gdscans",
+  "name": "GD Scans",
+  "version": "1.0.0",
+  "runtime": "lua",
+  "api": 1,
+  "site_url": "https://gdscans.com",
+  "verify_url": "https://gdscans.com",
+  "image_referer": "https://gdscans.com/",
+  "thumb_ratio": 0.7,
+  "contract_version": 1,
+  "paginates": true,
+  "capabilities": ["search", "detail", "chapters", "pages", "genres"],
+  "params": { "site_url": "https://gdscans.com" },
+  "logo": "logo.png",
+  "timeout": 45,
+  "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "image_profile": "chrome131"
+}
